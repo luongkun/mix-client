@@ -237,7 +237,11 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
     
 	@Redirect(method = "createDisplay", at = @At(value = "INVOKE", target = "Lorg/lwjgl/opengl/Display;setTitle(Ljava/lang/String;)V"))
 	public void overrideTitle(String title) {
-		Display.setTitle("Mix Client " + Mix.getInstance().getVersion() + " for " + title);
+		/* Tiêu đề cửa sổ: "Mix Client <phiên bản Minecraft>" — vd "Mix Client 1.8.9".
+		   Vanilla truyền vào "Minecraft 1.8.9" nên bỏ tiền tố "Minecraft" đi. */
+		String gameVersion = title == null ? "" : title.replaceFirst("(?i)^Minecraft\\s*", "").trim();
+
+		Display.setTitle(gameVersion.isEmpty() ? "Mix Client" : "Mix Client " + gameVersion);
 	}
 	
     @Inject(method = "updateFramebufferSize", at = @At("HEAD"))
