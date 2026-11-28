@@ -12,7 +12,6 @@ import mix.client.mixui.management.mods.SimpleHUDMod;
 import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
-import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.GlUtils;
 import mix.client.mixui.utils.PlayerUtils;
@@ -20,7 +19,6 @@ import net.minecraft.client.renderer.GlStateManager;
 
 public class SpeedometerMod extends SimpleHUDMod {
 
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	private BooleanSetting graphSetting = new BooleanSetting(TranslateText.GRAPH, this, true);
 	
 	private int speedCount = 200;
@@ -88,10 +86,6 @@ public class SpeedometerMod extends SimpleHUDMod {
 		return "Speed: " + speedFormat.format(PlayerUtils.getSpeed()) + " m/s";
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.ACTIVITY : null;
-	}
 	
 	private void addSpeed(double speed) {
 		

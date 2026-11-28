@@ -1,9 +1,8 @@
 package mix.client.mixui.visuals.furiah.setting;
 
 import com.google.gson.JsonElement;
-import mix.client.mixui.visuals.furiah.gui.widget.Widget;
 
-public class EnumSetSetting<E extends Enum<E>> extends StringListSetting implements HasWidget, EnumChoices {
+public class EnumSetSetting<E extends Enum<E>> extends StringListSetting implements EnumChoices {
     private final E[] values;
     private final boolean atLeastOne;
     private int cachedVersion = -1;
@@ -71,8 +70,5 @@ public class EnumSetSetting<E extends Enum<E>> extends StringListSetting impleme
         return true;
     }
 
-    @Override
-    public Widget createWidget() {
-        return new Widget();
-    }
+
 }

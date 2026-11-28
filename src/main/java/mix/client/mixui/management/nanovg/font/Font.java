@@ -10,6 +10,8 @@ public class Font {
 	private ResourceLocation resourceLocation;
 	private boolean loaded;
 	private ByteBuffer buffer;
+	/* the NanoVG font handle returned by nvgCreateFontMem; 0 until loaded */
+	private int handle;
 	
 	public Font(String name, ResourceLocation resourceLocation) {
 		this.name = name;
@@ -40,5 +42,13 @@ public class Font {
 
 	public String getName() {
 		return name;
+	}
+
+	public int getHandle() {
+		return handle;
+	}
+
+	public void setHandle(int handle) {
+		this.handle = handle;
 	}
 }

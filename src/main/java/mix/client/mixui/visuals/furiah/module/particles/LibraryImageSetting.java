@@ -3,12 +3,10 @@ package mix.client.mixui.visuals.furiah.module.particles;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
-import mix.client.mixui.visuals.furiah.gui.widget.Widget;
 import mix.client.mixui.visuals.furiah.module.Module;
-import mix.client.mixui.visuals.furiah.setting.HasWidget;
 import mix.client.mixui.visuals.furiah.setting.Setting;
 
-public class LibraryImageSetting extends Setting implements HasWidget {
+public class LibraryImageSetting extends Setting {
    private String name = "";
    private String checkedName;
    private String warnedName;
@@ -65,10 +63,7 @@ public class LibraryImageSetting extends Setting implements HasWidget {
       }
    }
 
-   @Override
-   public Widget createWidget() {
-      return new LibraryImageWidget(this);
-   }
+
 
    @Override
    public void reset() {

@@ -14,6 +14,7 @@ import mix.client.mixui.gui.mainmenu.impl.MainScene;
 import mix.client.mixui.gui.mainmenu.impl.MicrosoftLoginScene;
 import mix.client.mixui.gui.mainmenu.impl.ShopScene;
 import mix.client.mixui.gui.mainmenu.impl.TokenLoginScene;
+import mix.client.mixui.gui.mainmenu.impl.WardrobeScene;
 import mix.client.mixui.gui.mainmenu.impl.welcome.AccentColorSelectScene;
 import mix.client.mixui.gui.mainmenu.impl.welcome.CheckingDataScene;
 import mix.client.mixui.gui.mainmenu.impl.welcome.FirstLoginScene;
@@ -22,17 +23,17 @@ import mix.client.mixui.gui.mainmenu.impl.welcome.LoginMessageScene;
 import mix.client.mixui.gui.mainmenu.impl.welcome.ThemeSelectScene;
 import mix.client.mixui.gui.mainmenu.impl.welcome.WelcomeMessageScene;
 import mix.client.mixui.injection.interfaces.IMixinMinecraft;
-import mix.client.mixui.integration.dango.DangoMusicApi;
 import mix.client.mixui.management.account.Account;
 import mix.client.mixui.management.account.AccountManager;
 import mix.client.mixui.management.account.AccountType;
-import mix.client.mixui.management.account.skin.SkinDownloader;
-import mix.client.mixui.management.account.token.TokenAuthentication;
-import mix.client.mixui.management.color.palette.ColorPalette;
+import mix.client.mixui.management.account.AvatarManager;
 import mix.client.mixui.management.event.impl.EventRenderNotification;
+import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.music.MusicGate;
 import mix.client.mixui.management.music.MusicManager;
 import mix.client.mixui.management.nanovg.NanoVGManager;
+import mix.client.mixui.gui.MixLogo;
+import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.management.profile.mainmenu.impl.Background;
@@ -51,31 +52,26 @@ import net.minecraft.util.Session;
 
 public class GuiMixMainMenu extends GuiScreen {
 
+	/* Account chip: compact header with avatar, name and presence line, plus an
+	   overflow button that sits just outside the chip (18:49 mockup). */
+	private static final float ACCOUNT_HEADER = 26F;
+	private static final float ACCOUNT_ROW = 22F;
+	private static final float ACCOUNT_DOTS = 20F;
+	private static final float ACCOUNT_MARGIN = 12F;
+
 	private MainMenuScene currentScene;
 	
-	private SimpleAnimation closeFocusAnimation = new SimpleAnimation();
-	private SimpleAnimation shopFocusAnimation = new SimpleAnimation();
-	private SimpleAnimation backgroundSelectFocusAnimation = new SimpleAnimation();
 	private SimpleAnimation[] backgroundAnimations = new SimpleAnimation[2];
-	
-    private boolean openAccount;
-    private SimpleAnimation accountAnimation = new SimpleAnimation();
-    
-    private ArrayList<MainMenuScene> scenes = new ArrayList<MainMenuScene>();
-    
-    private Account removeAccount;
-	private boolean sessionHeadRequested;
-    
-    private Animation fadeIconAnimation, fadeBackgroundAnimation;
 
-    // 右上角那组按钮的「切换」过渡：0 = 刚切过去（透明 + 偏右），1 = 稳定状态。
-    // 主菜单右上角是唯一常驻的控件（关窗 / 换背景 / 商店），场景一变它就"该有新东西"，
-    // 但它是同一个界面画的、不会重建，所以只能靠这条动画让切换有可见反馈。
-    private final SimpleAnimation buttonSwapAnimation = new SimpleAnimation(1.0F);
+	private boolean openAccount;
+	private SimpleAnimation accountAnimation = new SimpleAnimation();
+	private float accountX, accountY, accountWidth, accountHeight;
 
-    // 动画进行中的横向偏移量。mouseClicked 也要用它：按钮在滑动时如果命中判定还按原位算，
-    // 就会出现"看得见点不着"或者"点空白却触发了关窗"。
-    private float buttonSwapOffset;
+	private ArrayList<MainMenuScene> scenes = new ArrayList<MainMenuScene>();
+
+	private Account removeAccount;
+
+	private Animation fadeIconAnimation, fadeBackgroundAnimation;
     
 	public GuiMixMainMenu() {
 		
@@ -98,6 +94,7 @@ public class GuiMixMainMenu extends GuiScreen {
 		scenes.add(new CheckingDataScene(this));
 		scenes.add(new MicrosoftLoginScene(this));
 		scenes.add(new TokenLoginScene(this));
+		scenes.add(new WardrobeScene(this));
 		
 		if(instance.getApi().isFirstLogin()) {
 			currentScene = getSceneByClass(WelcomeMessageScene.class);
@@ -146,14 +143,7 @@ public class GuiMixMainMenu extends GuiScreen {
 		backgroundAnimations[0].setAnimation(Mouse.getX(), 16);
 		backgroundAnimations[1].setAnimation(Mouse.getY(), 16);
 		
-		nvg.setupAndDraw(() -> {
-			
-			drawNanoVG(sr, instance, nvg);
-			
-			if(!isFirstLogin) {
-				drawButtons(mouseX, mouseY, sr, nvg);
-			}
-		});
+		nvg.setupAndDraw(() -> drawNanoVG(sr, instance, nvg));
 		
 		if(!isFirstLogin) {
 			drawAccount(mouseX, mouseY, instance, nvg);
@@ -191,50 +181,18 @@ public class GuiMixMainMenu extends GuiScreen {
 			nvg.drawImage(bg.getImage(), -21 + backgroundAnimations[0].getValue() / 90, backgroundAnimations[1].getValue() * -1 / 90, sr.getScaledWidth() + 21, sr.getScaledHeight() + 20);
 		}
 
-		nvg.drawText(copyright, sr.getScaledWidth() - (nvg.getTextWidth(copyright, 9, Fonts.REGULAR)) - 4, sr.getScaledHeight() - 12, new Color(255, 255, 255), 9, Fonts.REGULAR);
-		nvg.drawText("Mix Client " + instance.getVersion(), 4, sr.getScaledHeight() - 12, new Color(255, 255, 255), 9, Fonts.REGULAR);
-	}
-	
-	private void drawButtons(int mouseX, int mouseY, ScaledResolution sr, NanoVGManager nvg) {
-		
-		// 切换场景时整组按钮从右侧滑入并淡入：0 → 1 约 200ms。
-		// 位移和透明度共用同一条曲线，观感上就是"这一组是刚换出来的"，
-		// 而不是像原来那样换个界面按钮纹丝不动、只有背后的内容变了。
-		buttonSwapAnimation.setAnimation(1.0F, 14);
-		
-		float swap = Math.max(0.0F, Math.min(1.0F, buttonSwapAnimation.getValue()));
-		float eased = 1.0F - (1.0F - swap) * (1.0F - swap) * (1.0F - swap);
-		float swapDX = (1.0F - eased) * 14.0F;
-		
-		buttonSwapOffset = swapDX;
-		
-		if(eased < 0.004F) {
-			return;
-		}
-		
-		// 命中判定要按"看得见的位置"算：按钮滑到哪，点就得跟到哪。
-		int shiftedX = mouseX - Math.round(swapDX);
-		float alpha = eased;
-		
-		nvg.save();
-		nvg.setAlpha(alpha);
-		
-		closeFocusAnimation.setAnimation(MouseUtils.isInside(shiftedX, mouseY, sr.getScaledWidth() - 28, 6, 22, 22) ? 1.0F : 0.0F, 16);
-		
-		nvg.drawRoundedRect(sr.getScaledWidth() - 28 + swapDX, 6, 22, 22, 4, this.getBackgroundColor());
-		nvg.drawCenteredText(Icon.X, sr.getScaledWidth() - 19F + swapDX, 8F, new Color(255, 255 - (int) (closeFocusAnimation.getValue() * 200), 255 - (int) (closeFocusAnimation.getValue() * 200)), 18, Fonts.ICON);
-		
-		backgroundSelectFocusAnimation.setAnimation(MouseUtils.isInside(shiftedX, mouseY, sr.getScaledWidth() - 28 - 28, 6, 22, 22) ? 1.0F : 0.0F, 16);
-		
-		nvg.drawRoundedRect(sr.getScaledWidth() - 28 - 28 + swapDX, 6, 22, 22, 4, this.getBackgroundColor());
-		nvg.drawCenteredText(Icon.IMAGE, sr.getScaledWidth() - 19F - 26.5F + swapDX, 9.5F, new Color(255 - (int) (backgroundSelectFocusAnimation.getValue() * 200), 255, 255 - (int) (backgroundSelectFocusAnimation.getValue() * 200)), 15, Fonts.ICON);
-		
-		shopFocusAnimation.setAnimation(MouseUtils.isInside(shiftedX, mouseY, sr.getScaledWidth() - (28 * 3), 6, 22, 22) ? 1.0F : 0.0F, 16);
-		
-		nvg.drawRoundedRect(sr.getScaledWidth() - (28 * 3) + swapDX, 6, 22, 22, 4, this.getBackgroundColor());
-		nvg.drawCenteredText(Icon.SHOPPING, sr.getScaledWidth() - (26 * 3) + 4.5F + swapDX, 9.5F, new Color(255 - (int) (shopFocusAnimation.getValue() * 200), 255, 255), 15, Fonts.ICON);
-		
-		nvg.restore();
+		// Cool vignette: the mockup's wallpaper reads darker/navy than a raw
+		// screenshot, and it keeps the centred cards readable on any custom
+		// background without touching the image the user picked.
+		nvg.drawRect(0, 0, sr.getScaledWidth(), sr.getScaledHeight(), new Color(6, 8, 18, 62));
+		nvg.drawVerticalGradientRect(0, sr.getScaledHeight() * 0.52F, sr.getScaledWidth(),
+				sr.getScaledHeight() * 0.48F, new Color(4, 6, 14, 0), new Color(4, 6, 14, 118));
+
+		Color footer = new Color(255, 255, 255, 110);
+		nvg.drawText(copyright, 4, sr.getScaledHeight() - 12, footer, 9, Fonts.REGULAR);
+		String version = "Mix Client " + instance.getVersion();
+		nvg.drawText(version, sr.getScaledWidth() - nvg.getTextWidth(version, 9, Fonts.REGULAR) - 4,
+				sr.getScaledHeight() - 12, footer, 9, Fonts.REGULAR);
 	}
 	
 	private void drawAccount(int mouseX, int mouseY, Mix instance, NanoVGManager nvg) {
@@ -245,101 +203,101 @@ public class GuiMixMainMenu extends GuiScreen {
 	}
 	
 	private void drawAccountNanoVG(int mouseX, int mouseY, Mix instance, NanoVGManager nvg, Account currentAccount) {
-		
 		AccountManager accountManager = instance.getAccountManager();
-		ColorPalette palette = instance.getColorManager().getPalette();
-		float progress = accountAnimation.getValue();
+		ScaledResolution sr = new ScaledResolution(mc);
 		String displayName = currentAccount == null ? getSessionDisplayName() : currentAccount.getName();
-		float maxUserWidth = nvg.getTextWidth(displayName, 10.5F, Fonts.REGULAR);
-		int others = 0;
-		
-		for(Account acc : accountManager.getAccounts()) {
-			
-			float tWidth = nvg.getTextWidth(acc.getName(), 10.5F, Fonts.REGULAR);
-			
-			if(tWidth > maxUserWidth) {
-				maxUserWidth = tWidth;
-			}
-			
-			if(currentAccount == null || !acc.equals(currentAccount)) {
-				others++;
-			}
-		}
-		
-		float panelWidth = 6 + 18 + 8 + maxUserWidth + 30;
-		float panelHeight = 28 + (progress * others * 24);
-		
-		boolean isInsideAccount = MouseUtils.isInside(mouseX, mouseY, 6, 6, panelWidth, 28);
+		int others = accountOthers(accountManager, currentAccount);
+		boolean online = currentAccount != null && currentAccount.getType() != AccountType.OFFLINE;
+		String presence = online ? "Online" : "Offline";
 
-		if (openAccount) {
-			isInsideAccount = true;
-		}
+		float dotsX = sr.getScaledWidth() - ACCOUNT_MARGIN - ACCOUNT_DOTS;
+		float width = Math.max(84F, 32F + nvg.getTextWidth(displayName, 8F, Fonts.VIET_MEDIUM) + 12F);
+		float progress = accountAnimation.getValue();
+		accountAnimation.setAnimation(openAccount ? 1F : 0F, 16);
+		progress = accountAnimation.getValue();
+		accountX = dotsX - 8F - width;
+		accountY = 10F;
+		accountWidth = width;
+		accountHeight = ACCOUNT_HEADER + progress * (others + 3) * ACCOUNT_ROW;
 
-		if (MouseUtils.isInside(mouseX, mouseY, 6, 6, panelWidth, 28)) {
-		    openAccount = isInsideAccount;
+		nvg.drawRoundedRect(accountX, accountY, accountWidth, accountHeight, 10F,
+				ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainer(), 232));
+		nvg.drawOutlineRoundedRect(accountX, accountY, accountWidth, accountHeight, 10F, 1F,
+				new Color(255, 255, 255, 24));
+
+		File avatar = AvatarManager.getInstance().getAvatarFile(currentAccount);
+		if (avatar != null && avatar.isFile()) {
+			nvg.drawRoundedImage(avatar, accountX + 4.5F, accountY + 4.5F, 17F, 17F, 5F);
 		} else {
-		    openAccount = isInsideAccount && MouseUtils.isInside(mouseX, mouseY, 6, 6, panelWidth, 28 + (others * 24));
+			nvg.drawPlayerHead(new ResourceLocation("textures/entity/steve.png"),
+					accountX + 4.5F, accountY + 4.5F, 17F, 17F, 5F);
 		}
-		
-		accountAnimation.setAnimation(openAccount ? 1.0F : 0F, 16);
-		
-		nvg.drawRoundedRect(6, 6, panelWidth, panelHeight, 8, this.getBackgroundColor());
-		
-		String headName = "Login".equals(displayName) ? null : displayName;
-		File headFile = headName == null ? null : new File(instance.getFileManager().getCacheDir(), "head/" + headName + ".png");
-		// Fetch the skin head through the launcher session when the cached file is missing or is
-		// still a legacy 16x32 body sheet, so the panel never keeps showing a steve head.
-		String sessionName = getSessionDisplayName();
+		nvg.drawText(displayName, accountX + 26F, accountY + 4.5F,
+				ModMenuTheme.onSurface(), 8F, Fonts.VIET_MEDIUM);
 
-		if((headFile == null || !SkinDownloader.isFaceShaped(headFile)) && !sessionHeadRequested && sessionName.equals(displayName)) {
+		Color dotColor = online ? new Color(30, 215, 96) : new Color(150, 150, 150);
+		nvg.drawCircle(accountX + 28F, accountY + 18.5F, 2F, dotColor);
+		nvg.drawText(presence, accountX + 33F, accountY + 15.5F,
+				ModMenuTheme.onSurfaceVariant(), 6F, Fonts.VIET_REGULAR);
 
-			Session session = mc.getSession();
+		boolean dotsHovered = MouseUtils.isInside(mouseX, mouseY, dotsX, accountY, ACCOUNT_DOTS, ACCOUNT_DOTS);
+		nvg.drawRoundedRect(dotsX, accountY, ACCOUNT_DOTS, ACCOUNT_DOTS, ACCOUNT_DOTS / 2F,
+				dotsHovered || openAccount ? ModMenuTheme.surfaceContainerHigh()
+						: ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainer(), 232));
+		nvg.drawOutlineRoundedRect(dotsX, accountY, ACCOUNT_DOTS, ACCOUNT_DOTS, ACCOUNT_DOTS / 2F, 1F,
+				new Color(255, 255, 255, 24));
+		nvg.drawCenteredText(Icon.MORE_HORIZONTAL, dotsX + ACCOUNT_DOTS / 2F, accountY + (ACCOUNT_DOTS - 11F) / 2F,
+				dotsHovered || openAccount ? Color.WHITE : ModMenuTheme.onSurfaceVariant(), 11F, Fonts.ICON);
 
-			if(session != null && session.getToken() != null && session.getToken().length() > 100) {
-				sessionHeadRequested = true;
-				new TokenAuthentication().downloadHeadOnly(session.getToken());
-			}
-		}
-		
-		if(headFile == null || !SkinDownloader.isFaceShaped(headFile)) {
-			nvg.drawPlayerHead(new ResourceLocation("textures/entity/steve.png"), 12, 11, 18, 18, 4);
-		}else {
-			nvg.drawRoundedImage(headFile, 12, 11, 18, 18, 4);
-		}
-		
-		nvg.drawText(displayName, 36, 14, Color.WHITE, 10.5F, Fonts.REGULAR);
-		nvg.drawText(Icon.PLUS, 6 + panelWidth - 26, 11, new Color(255, 255, 255, 210), 14F, Fonts.ICON);
-		
-		if(others > 0 && progress > 0.01F) {
-			
-			int index = 0;
-			int alpha = (int) (progress * 255);
-			
-			for(Account acc : accountManager.getAccounts()) {
-				
-				if(currentAccount != null && acc.equals(currentAccount)) {
+		if (progress > 0.01F) {
+			nvg.save();
+			nvg.setAlpha(progress);
+			float rowY = accountY + ACCOUNT_HEADER;
+			for (Account account : accountManager.getAccounts()) {
+				if (currentAccount != null && account.equals(currentAccount)) {
 					continue;
 				}
-				
-				float rowY = 6 + 28 + (index * 24);
-				File otherHeadFile = new File(instance.getFileManager().getCacheDir(), "head/" + acc.getName() + ".png");
-				
-				nvg.drawRoundedRect(6, rowY, panelWidth, 24, 4, new Color(255, 255, 255, 22));
-				
-				if(!SkinDownloader.isFaceShaped(otherHeadFile)) {
-					nvg.drawPlayerHead(new ResourceLocation("textures/entity/steve.png"), 12, rowY + 4, 16, 16, 3, progress);
-				}else {
-					nvg.drawRoundedImage(otherHeadFile, 12, rowY + 4, 16, 16, 3, progress);
+				File otherAvatar = AvatarManager.getInstance().getAvatarFile(account);
+				nvg.drawRoundedRect(accountX + 4F, rowY, accountWidth - 8F, ACCOUNT_ROW - 2F, 6F,
+						ModMenuTheme.surfaceContainerLow());
+				if (otherAvatar != null && otherAvatar.isFile()) {
+					nvg.drawRoundedImage(otherAvatar, accountX + 8F, rowY + 3.5F, 14F, 14F, 4F);
+				} else {
+					nvg.drawPlayerHead(new ResourceLocation("textures/entity/steve.png"),
+							accountX + 8F, rowY + 3.5F, 14F, 14F, 4F);
 				}
-				
-				nvg.drawText(acc.getName(), 34, rowY + 7, new Color(255, 255, 255, alpha), 9.5F, Fonts.REGULAR);
-				nvg.drawText(Icon.TRASH, 6 + panelWidth - 25, rowY + 5, palette.getMaterialRed(alpha), 10F, Fonts.ICON);
-				
-				index++;
+				nvg.drawText(account.getName(), accountX + 28F, rowY + 13F,
+						ModMenuTheme.onSurface(), 8F, Fonts.VIET_REGULAR);
+				nvg.drawCenteredText(Icon.TRASH, accountX + accountWidth - 14F, rowY + 15F,
+						new Color(224, 112, 112), 9F, Fonts.ICON);
+				rowY += ACCOUNT_ROW;
 			}
+
+			String[] labels = {TranslateText.SELECT_BACKGROUND.getText(), "Shop", "Add account"};
+			String[] icons = {Icon.IMAGE, Icon.SHOPPING, Icon.PLUS};
+			for (int i = 0; i < labels.length; i++) {
+				nvg.drawRoundedRect(accountX + 4F, rowY, accountWidth - 8F, ACCOUNT_ROW - 2F, 6F,
+						ModMenuTheme.surfaceContainerLow());
+				nvg.drawCenteredText(icons[i], accountX + 15F, rowY + 15F,
+						ModMenuTheme.onSurfaceVariant(), 9F, Fonts.ICON);
+				nvg.drawText(labels[i], accountX + 28F, rowY + 13F,
+						ModMenuTheme.onSurface(), 8F, Fonts.VIET_REGULAR);
+				rowY += ACCOUNT_ROW;
+			}
+			nvg.restore();
 		}
 	}
 	
+	private int accountOthers(AccountManager accountManager, Account currentAccount) {
+		int others = 0;
+		for(Account account : accountManager.getAccounts()) {
+			if(currentAccount == null || !account.equals(currentAccount)) {
+				others++;
+			}
+		}
+		return others;
+	}
+
 	private String getSessionDisplayName() {
 
 		try {
@@ -379,101 +337,97 @@ public class GuiMixMainMenu extends GuiScreen {
 			}
 			
 			nvg.drawRect(0, 0, sr.getScaledWidth(), sr.getScaledHeight(), new Color(0, 0, 0, fadeBackgroundAnimation != null ? (int) (255 - (fadeBackgroundAnimation.getValue() * 255)) : 255));
-			nvg.drawCenteredText(Icon.MIX, sr.getScaledWidth() / 2, (sr.getScaledHeight() / 2) - (nvg.getTextHeight(Icon.MIX, 130, Fonts.ICON) / 2) - 1, new Color(255, 255, 255, (int) (255 - (fadeIconAnimation.getValue() * 255))), 130, Fonts.ICON);
+			MixLogo.draw(nvg, sr.getScaledWidth() / 2F, sr.getScaledHeight() / 2F, 130F, (float) (1.0F - fadeIconAnimation.getValue()));
 		}
 	}
 	
 	@Override
 	public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
 		
-		ScaledResolution sr = new ScaledResolution(mc);
-		
 		Mix instance = Mix.getInstance();
-		NanoVGManager nvg = instance.getNanoVGManager();
 		AccountManager accountManager = instance.getAccountManager();
 		boolean isFirstLogin = instance.getApi().isFirstLogin();
 		
 		if(mouseButton == 0 && !isFirstLogin) {
-			
-			// 切换动画期间按钮是滑着走的，命中判定必须跟着滑：
-			// 用绘制时的同一份偏移把鼠标坐标换算回"按钮静止时的坐标系"，
-			// 否则会出现看得见点不着、或者点到空白却关了游戏。
-			int buttonMouseX = mouseX - Math.round(buttonSwapOffset);
-			
-			if(MouseUtils.isInside(buttonMouseX, mouseY, sr.getScaledWidth() - 28, 6, 22, 22)) {
-				mc.shutdown();
-			}
-			
-			if(MouseUtils.isInside(buttonMouseX, mouseY, sr.getScaledWidth() - 28 - 28, 6, 22, 22)) {
-				this.setCurrentScene(this.getSceneByClass(BackgroundScene.class));
-			}
-			
-			if(MouseUtils.isInside(buttonMouseX, mouseY, sr.getScaledWidth() - (28 * 3), 6, 22, 22)) {
-				this.setCurrentScene(this.getSceneByClass(ShopScene.class));
-			}
-			
+			ScaledResolution sr = new ScaledResolution(mc);
 			Account currentAccount = accountManager.getCurrentAccount();
-			String displayName = currentAccount == null ? getSessionDisplayName() : currentAccount.getName();
-			float maxUserWidth = nvg.getTextWidth(displayName, 10.5F, Fonts.REGULAR);
-			int others = 0;
-			
-			for(Account acc : accountManager.getAccounts()) {
-				
-				float tWidth = nvg.getTextWidth(acc.getName(), 10.5F, Fonts.REGULAR);
-				
-				if(tWidth > maxUserWidth) {
-					maxUserWidth = tWidth;
-				}
-				
-				if(currentAccount == null || !acc.equals(currentAccount)) {
-					others++;
-				}
+			int others = accountOthers(accountManager, currentAccount);
+			float width = accountWidth > 0F ? accountWidth : 118F;
+			float x = accountX;
+			float y = accountY;
+			float fullHeight = ACCOUNT_HEADER + (others + 3) * ACCOUNT_ROW;
+			float dotsSize = ACCOUNT_DOTS;
+			float dotsX = sr.getScaledWidth() - ACCOUNT_MARGIN - dotsSize;
+
+			boolean insideChip = MouseUtils.isInside(mouseX, mouseY, x, y, width, fullHeight);
+			boolean insideDots = MouseUtils.isInside(mouseX, mouseY, dotsX, y, dotsSize, dotsSize);
+
+			if(openAccount && !insideChip && !insideDots) {
+				openAccount = false;
+				return;
 			}
-			
-			float panelWidth = 6 + 18 + 8 + maxUserWidth + 30;
-			
-			if(openAccount) {
-				
-				if(MouseUtils.isInside(mouseX, mouseY, 6 + panelWidth - 28, 6, 28, 28)) {
-					currentScene = getSceneByClass(AccountScene.class);
+
+			if(insideDots || MouseUtils.isInside(mouseX, mouseY, x, y, width, ACCOUNT_HEADER)) {
+				if(currentAccount == null) {
+					setCurrentScene(getSceneByClass(AccountScene.class));
+				} else {
+					openAccount = !openAccount;
+					if(openAccount) {
+						accountAnimation.setValue(1F);
+					}
 				}
-				
-				int index = 0;
-				
-				for(Account acc : accountManager.getAccounts()) {
-					
-					if(currentAccount != null && acc.equals(currentAccount)) {
+				return;
+			}
+
+			if(openAccount) {
+				float rowY = y + ACCOUNT_HEADER;
+				for(Account account : accountManager.getAccounts()) {
+					if(currentAccount != null && account.equals(currentAccount)) {
 						continue;
 					}
-					
-					float rowY = 6 + 28 + (index * 24);
-					
-					if(MouseUtils.isInside(mouseX, mouseY, 6 + panelWidth - 27, rowY + 3, 22, 20)) {
-						removeAccount = acc;
-					}else if(MouseUtils.isInside(mouseX, mouseY, 6, rowY, panelWidth, 24)) {
-						
-						if(AccountType.TOKEN.equals(acc.getType()) || AccountType.LAUNCHER.equals(acc.getType())) {
-							((IMixinMinecraft) mc).setSession(new Session(acc.getName(), acc.getUuid(), acc.getRefreshToken(), "mojang"));
-							accountManager.setCurrentAccount(acc);
+					if(MouseUtils.isInside(mouseX, mouseY, x + width - 26F, rowY + 1F, 20F, ACCOUNT_ROW - 2F)) {
+						removeAccount = account;
+						openAccount = false;
+						return;
+					}
+					if(MouseUtils.isInside(mouseX, mouseY, x + 4F, rowY, width - 8F, ACCOUNT_ROW - 2F)) {
+						openAccount = false;
+						if(AccountType.TOKEN.equals(account.getType()) || AccountType.LAUNCHER.equals(account.getType())) {
+							((IMixinMinecraft) mc).setSession(new Session(account.getName(), account.getUuid(), account.getRefreshToken(), "mojang"));
+							accountManager.setCurrentAccount(account);
 							accountManager.save();
-						}else if(AccountType.MICROSOFT.equals(acc.getType())) {
-							accountManager.getAuthenticator().loginWithRefreshToken(acc.getRefreshToken());
+						}else if(AccountType.MICROSOFT.equals(account.getType())) {
+							accountManager.getAuthenticator().loginWithRefreshToken(account.getRefreshToken());
 						}else {
-							((IMixinMinecraft) mc).setSession(new Session(acc.getName(), "0", "0", "mojang"));
-							accountManager.setCurrentAccount(acc);
+							((IMixinMinecraft) mc).setSession(new Session(account.getName(), "0", "0", "mojang"));
+							accountManager.setCurrentAccount(account);
 							accountManager.save();
 						}
+						return;
 					}
-					
-					index++;
+					rowY += ACCOUNT_ROW;
+				}
+
+				if(MouseUtils.isInside(mouseX, mouseY, x + 4F, rowY, width - 8F, ACCOUNT_ROW - 2F)) {
+					openAccount = false;
+					setCurrentScene(getSceneByClass(BackgroundScene.class));
+					return;
+				}
+				rowY += ACCOUNT_ROW;
+				if(MouseUtils.isInside(mouseX, mouseY, x + 4F, rowY, width - 8F, ACCOUNT_ROW - 2F)) {
+					openAccount = false;
+					setCurrentScene(getSceneByClass(ShopScene.class));
+					return;
+				}
+				rowY += ACCOUNT_ROW;
+				if(MouseUtils.isInside(mouseX, mouseY, x + 4F, rowY, width - 8F, ACCOUNT_ROW - 2F)) {
+					openAccount = false;
+					setCurrentScene(getSceneByClass(AccountScene.class));
+					return;
 				}
 			}
-			
-			if(currentAccount == null && MouseUtils.isInside(mouseX, mouseY, 6, 6, panelWidth, 28)) {
-				currentScene = getSceneByClass(AccountScene.class);
-			}
 		}
-		
+
 		currentScene.mouseClicked(mouseX, mouseY, mouseButton);
 		try {
 			super.mouseClicked(mouseX, mouseY, mouseButton);
@@ -524,13 +478,7 @@ public class GuiMixMainMenu extends GuiScreen {
 		if(this.currentScene != null) {
 			this.currentScene.onSceneClosed();
 		}
-		
-		// 真的换了场景才重置。AccountScene 之类会反复调 setCurrentScene(自己)，
-		// 无条件归零会让右上角按钮一直重播淡入。
-		if(currentScene != this.currentScene) {
-			buttonSwapAnimation.setValue(0.0F);
-		}
-		
+
 		this.currentScene = currentScene;
 		
 		if(this.currentScene != null) {

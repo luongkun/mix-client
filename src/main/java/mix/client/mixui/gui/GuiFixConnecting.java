@@ -9,6 +9,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import mix.client.mixui.management.event.impl.EventJoinServer;
+import mix.client.mixui.management.profile.mainmenu.LastServerStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiDisconnected;
@@ -37,6 +38,7 @@ public class GuiFixConnecting extends GuiScreen {
         this.previousGuiScreen = p_i1181_1_;
         mcIn.loadWorld(null);
         mcIn.setServerData(p_i1181_3_);
+        LastServerStore.record(p_i1181_3_);
         this.connectServerData(p_i1181_3_);
     }
 
@@ -44,6 +46,7 @@ public class GuiFixConnecting extends GuiScreen {
         this.mc = mcIn;
         this.previousGuiScreen = p_i1182_1_;
         mcIn.loadWorld(null);
+        LastServerStore.record(hostName, hostName + ":" + port);
         this.connect(hostName, port);
     }
 

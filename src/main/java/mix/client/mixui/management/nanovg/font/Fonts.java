@@ -13,6 +13,7 @@ public class Fonts {
 	public static final Font MEDIUM = new Font("medium", new ResourceLocation(PATH + "MiSans-Medium.ttf"));
 	public static final Font DEMIBOLD = new Font("demi-bold", new ResourceLocation(PATH + "MiSans-Demibold.ttf"));
 	public static final Font ICON = new Font("icon", new ResourceLocation(PATH + "Icon.ttf"));
+	public static final Font SPOTIFY = new Font("spotify", new ResourceLocation(PATH + "sf.ttf"));
 
 	/**
 	 * Material Symbols Rounded —— MixClient v8.0 用的那套图标字体。
@@ -24,7 +25,16 @@ public class Fonts {
 	 */
 	public static final Font MATERIAL = new Font("material", new ResourceLocation(PATH + "MaterialSymbolsRounded.ttf"));
 
+	/*
+	 * Inter subsets chi phuc vu fallback tieng Viet (Latin Extended Additional);
+	 * ky tu nao MiSans co thi van ve bang MiSans. Xem FontManager.wireFallbacks.
+	 */
+	public static final Font VIET_REGULAR = new Font("viet-regular", new ResourceLocation(PATH + "InterViet-Regular.ttf"));
+	public static final Font VIET_MEDIUM = new Font("viet-medium", new ResourceLocation(PATH + "InterViet-Medium.ttf"));
+	public static final Font VIET_DEMIBOLD = new Font("viet-demibold", new ResourceLocation(PATH + "InterViet-SemiBold.ttf"));
+
 	public static ArrayList<Font> getFonts() {
-		return new ArrayList<Font>(Arrays.asList(MEDIUM, DEMIBOLD, REGULAR, ICON, MATERIAL));
+		return new ArrayList<Font>(Arrays.asList(MEDIUM, DEMIBOLD, REGULAR, ICON, MATERIAL, SPOTIFY,
+				VIET_REGULAR, VIET_MEDIUM, VIET_DEMIBOLD));
 	}
 }

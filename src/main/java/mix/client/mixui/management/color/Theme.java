@@ -12,7 +12,8 @@ public enum Theme {
 	MIDNIGHT(3, "Midnight", new Color(47, 54, 61), new Color(36, 41, 46), new Color(255, 255, 255), new Color(235, 235, 235)), 
 	DARK_PURPLE(4, "Dark Purple", new Color(44, 14, 72), new Color(53, 24, 90), new Color(234, 226, 252), new Color(194, 186, 212)),
 	SEA(5, "Sea", new Color(203, 224, 255), new Color(190, 216, 238), new Color(255, 255, 255), new Color(245, 245, 245)),
-	SAKURA(6,"Sakura",  new Color(255, 191, 178), new Color(255, 223, 226), new Color(255, 255, 255), new Color(245, 245, 245));
+	SAKURA(6,"Sakura",  new Color(255, 191, 178), new Color(255, 223, 226), new Color(255, 255, 255), new Color(245, 245, 245)),
+	LIQUID_GLASS(7, "Liquid Glass", new Color(12, 16, 21), new Color(27, 33, 40), new Color(241, 245, 249), new Color(172, 184, 197));
 	
 	private SimpleAnimation animation = new SimpleAnimation();
 	
@@ -83,6 +84,6 @@ public enum Theme {
 			}
 		}
 		
-		return LIGHT;
+		return LIQUID_GLASS;
 	}
 }

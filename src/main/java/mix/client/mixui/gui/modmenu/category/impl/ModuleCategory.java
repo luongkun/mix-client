@@ -471,6 +471,10 @@ public class ModuleCategory extends Category {
 		nvg.drawRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0, bodyColor);
 		nvg.drawRoundedRectVarying(x, y + bodyHeight, width, CARD_FOOTER, 0, 0, 12, 12, footerColor);
 
+		// Spotify-style hairline: the card reads as a flat #181818 sheet with a 1px
+		// edge instead of a tinted Material elevation.
+		nvg.drawOutlineRoundedRect(x, y, width, CARD_HEIGHT, 12, 1F, ModMenuTheme.outline());
+
 		// Enabled mods keep the thin accent line - this is the state that has to stay
 		// distinguishable from the thick hover halo.
 		if(animation > 0.01F) {
@@ -677,6 +681,7 @@ public class ModuleCategory extends Category {
 		nvg.drawRoundedRectVarying(getX(), panelY, getWidth(), Math.max(0F, getY() + getHeight() - panelY),
 				0, 0, 18, 18, ModMenuTheme.surface());
 		nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 14, ModMenuTheme.surfaceContainer());
+		nvg.drawOutlineRoundedRect(panelX, panelY, panelWidth, panelHeight, 14, 1F, ModMenuTheme.outline());
 
 		// Back button
 		boolean backHovered = MouseUtils.isInside(mouseX, mouseY, panelX + 14, panelY + 15, 34, 34);

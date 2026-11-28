@@ -9,6 +9,10 @@ import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
 import org.lwjgl.nanovg.NanoVGGL2;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 
 import mix.client.mixui.logger.MixLogger;
 import mix.client.mixui.management.nanovg.asset.AssetManager;
@@ -20,6 +24,8 @@ import mix.client.mixui.utils.MathUtils;
 import mix.client.mixui.utils.buffer.ScreenTarget;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.util.ResourceLocation;
 
 public class NanoVGManager {
@@ -60,6 +66,11 @@ public class NanoVGManager {
     	
         
         int matrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
+        int currentProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        int currentArrayBuffer = GL11.glGetInteger(GL15.GL_ARRAY_BUFFER_BINDING);
+        int currentElementArrayBuffer = GL11.glGetInteger(GL15.GL_ELEMENT_ARRAY_BUFFER_BINDING);
+        boolean restoreVao = OpenGlHelper.isFramebufferEnabled();
+        int currentVao = restoreVao ? GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING) : 0;
         GL11.glMatrixMode(GL11.GL_MODELVIEW);
         GL11.glPushMatrix();
         GL11.glMatrixMode(GL11.GL_PROJECTION);
@@ -99,7 +110,13 @@ public class NanoVGManager {
         	try {
         		NanoVG.nvgEndFrame(nvg);
         	} finally {
-        		GL11.glPopAttrib();
+				if (restoreVao) {
+					GL30.glBindVertexArray(currentVao);
+				}
+				GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, currentArrayBuffer);
+				GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, currentElementArrayBuffer);
+				GL20.glUseProgram(currentProgram);
+				GL11.glPopAttrib();
         		GL11.glMatrixMode(GL11.GL_TEXTURE);
         		GL11.glPopMatrix();
         		GL11.glMatrixMode(GL11.GL_PROJECTION);
@@ -111,6 +128,23 @@ public class NanoVGManager {
         }
     }
     
+    public static void prepareVanillaGui() {
+        GL11.glColorMask(true, true, true, true);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
+        GL20.glUseProgram(0);
+        GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        GL15.glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, 0);
+        if (OpenGlHelper.isFramebufferEnabled()) {
+            GL30.glBindVertexArray(0);
+        }
+        GlStateManager.setActiveTexture(GL13.GL_TEXTURE0);
+        GlStateManager.enableTexture2D();
+        GlStateManager.bindTexture(0);
+    }
+
     /** Giữ nguyên FBO tường minh mà ScreenAnimation/ScreenAlpha/ScreenStencil vừa bind. */
     private void bindPresentedTarget() {
 
@@ -754,8 +788,8 @@ public class NanoVGManager {
 	 *
 	 * <p>为什么不能直接用 drawRoundedImage(ResourceLocation,...)：那条路走
 	 * AssetManager.loadImage(nvg, location)，底层是 IOUtils.resourceToByteBuffer，只认资源包里的文件。
-	 * Dango 的封面是运行期用 DynamicTexture 上传到 TextureManager 的动态纹理，资源包里
-	 * 根本没有对应文件，所以走那条路永远拿不到图像。这里和 drawPlayerHead 一样，
+	 * 封面是运行期上传到 TextureManager 的动态纹理，资源包里没有对应文件，
+	 * 所以走那条路永远拿不到图像。这里和 drawPlayerHead 一样，
 	 * 直接取 getGlTextureId() 交给 AssetManager.loadImage(nvg, int texture, ...)。
 	 *
 	 * <p>与 drawPlayerHead 的差别只有一个：不套 skin 的 8 倍图集偏移，

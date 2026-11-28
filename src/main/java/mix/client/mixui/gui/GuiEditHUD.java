@@ -28,11 +28,21 @@ public class GuiEditHUD extends GuiScreen {
 
 	private Animation introAnimation;
 	private boolean fromModMenu;
+	private GuiScreen returnScreen;
 	private boolean snapping, canSnap;
 	private ArrayList<HUDMod> mods;
 	
 	public GuiEditHUD(boolean fromModMenu) {
+		this(fromModMenu, null);
+	}
+
+	public GuiEditHUD(GuiScreen returnScreen) {
+		this(false, returnScreen);
+	}
+
+	private GuiEditHUD(boolean fromModMenu, GuiScreen returnScreen) {
 		this.fromModMenu = fromModMenu;
+		this.returnScreen = returnScreen;
 		this.mods = Mix.getInstance().getModManager().getHudMods();
 		Collections.reverse(mods);
 	}
@@ -255,7 +265,10 @@ public class GuiEditHUD extends GuiScreen {
 	@Override
 	public void keyTyped(char typedChar, int keyCode) {
 		if(keyCode == Keyboard.KEY_ESCAPE) {
-			if(fromModMenu) {
+			if(returnScreen != null) {
+				Mix.getInstance().getProfileManager().save();
+				mc.displayGuiScreen(returnScreen);
+			}else if(fromModMenu) {
 				mc.displayGuiScreen(Mix.getInstance().getApi().getModMenu());
 			}else {
 				introAnimation.setDirection(Direction.BACKWARDS);

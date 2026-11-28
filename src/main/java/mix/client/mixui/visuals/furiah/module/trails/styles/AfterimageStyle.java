@@ -5,7 +5,6 @@ import java.util.Locale;
 import mix.client.mixui.visuals.furiah.fx.Rng;
 import mix.client.mixui.visuals.furiah.fx.trail.TrailAnchor;
 import mix.client.mixui.visuals.furiah.fx.trail.TrailPose;
-import mix.client.mixui.visuals.furiah.module.misc.MiscHooks;
 import mix.client.mixui.visuals.furiah.module.trails.PlayerTrail;
 import mix.client.mixui.visuals.furiah.module.trails.TrailFrame;
 import mix.client.mixui.visuals.furiah.module.trails.TrailStyle;
@@ -131,7 +130,7 @@ public final class AfterimageStyle extends TrailStyleBase {
       } else {
          for (int slot = 0; slot < 4; slot++) {
             ItemStack s = p.entity.getCurrentArmor(slot);
-            if (s != null && !MiscHooks.hideArmor(p.entity, slot + 1)) {
+            if (s != null) {
                return true;
             }
          }

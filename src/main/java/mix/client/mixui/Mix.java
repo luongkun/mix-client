@@ -6,7 +6,6 @@ import java.util.Arrays;
 
 import org.apache.commons.lang3.ArrayUtils;
 
-import mix.client.mixui.integration.dango.DangoBridge;
 import mix.client.bootstrap.MixTweaker;
 import mix.client.mixui.logger.MixLogger;
 import mix.client.mixui.management.account.AccountManager;
@@ -21,6 +20,7 @@ import mix.client.mixui.management.language.LanguageManager;
 import mix.client.mixui.management.mods.ModManager;
 import mix.client.mixui.management.mods.impl.GlobalSettingsMod;
 import mix.client.mixui.management.music.MusicManager;
+import mix.client.mixui.management.music.systemmedia.SystemMediaBridge;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.notification.NotificationManager;
 import mix.client.mixui.management.profile.ProfileManager;
@@ -51,6 +51,7 @@ public class Mix {
 	private ColorManager colorManager;
 	private ProfileManager profileManager;
 	private MusicManager musicManager;
+	private SystemMediaBridge systemMediaBridge;
 	private CommandManager commandManager;
 	private ScreenshotManager screenshotManager;
 	private NotificationManager notificationManager;
@@ -108,8 +109,10 @@ public class Mix {
 		
 		eventManager.register(new MixHandler());
 		
-		// DangoMusic（原 Forge 模组）合入后的启动与事件桥
-		DangoBridge.init();
+		// Nhận diện nhạc đang phát trên máy (Spotify / trình duyệt / mọi app
+		// đăng ký SMTC). Cầu nối tự khởi động lại nếu tiến trình con rơi; hỏng thì
+		// module chỉ hiện rỗng chứ không ảnh hưởng game.
+		startSystemMediaBridge();
 		
 		setupLibraryPath();
 		
@@ -118,8 +121,35 @@ public class Mix {
 	}
 	
 	public void stop() {
+		if(systemMediaBridge != null) {
+			systemMediaBridge.stop();
+		}
+		if(musicManager != null) {
+			musicManager.stop();
+		}
 		profileManager.save();
 		accountManager.save();
+	}
+	
+	private void startSystemMediaBridge() {
+		try {
+			java.io.InputStream script = mc.getResourceManager()
+					.getResource(new net.minecraft.util.ResourceLocation("mixclient/smtc-bridge.ps1"))
+					.getInputStream();
+			java.io.InputStream helper = mc.getResourceManager()
+					.getResource(new net.minecraft.util.ResourceLocation("mixclient/ThumbHelper.dll"))
+					.getInputStream();
+			systemMediaBridge = SystemMediaBridge.fromResources(script, helper, fileManager.getCacheDir());
+			if(systemMediaBridge != null) {
+				systemMediaBridge.start();
+			}
+		} catch (Throwable t) {
+			// Thiết bị không có PowerShell: module nhạc hệ thống ở trạng thái rỗng
+		}
+	}
+	
+	public SystemMediaBridge getSystemMediaBridge() {
+		return systemMediaBridge;
 	}
 	
 	private void removeOptifineZoom() {

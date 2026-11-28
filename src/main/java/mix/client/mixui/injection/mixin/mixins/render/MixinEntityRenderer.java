@@ -100,13 +100,25 @@ public abstract class MixinEntityRenderer {
 		}
 	}
 	
+	@Inject(method = "updateCameraAndRender", at = @At("HEAD"))
+	public void furiah$frameStart(float partialTicks, long nanoTime, CallbackInfo ci) {
+		FuriahRuntime.get().frameStart(partialTicks);
+	}
+
+	@Inject(method = "updateCameraAndRender", at = @At("TAIL"))
+	public void furiah$frameEnd(float partialTicks, long nanoTime, CallbackInfo ci) {
+		FuriahRuntime.get().frameEnd();
+	}
+
 	@Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiScreen;drawScreen(IIF)V", shift = At.Shift.BEFORE))
 	public void renderingBefore(float partialTicks, long nanoTime, CallbackInfo ci) {
+		FuriahRuntime.get().frameStart(partialTicks);
 		MoBendsMod.getInstance().setRenderingGuiScreen(true);
 	}
 	
 	@Inject(method = "updateCameraAndRender", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiScreen;drawScreen(IIF)V", shift = At.Shift.AFTER))
 	public void renderingAfter(float partialTicks, long nanoTime, CallbackInfo ci) {
+		FuriahRuntime.get().frameEnd();
 		MoBendsMod.getInstance().setRenderingGuiScreen(false);
 	}
 	

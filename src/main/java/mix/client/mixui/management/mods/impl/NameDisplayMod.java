@@ -5,14 +5,11 @@ import java.util.Arrays;
 
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
 import mix.client.mixui.management.mods.settings.impl.ComboSetting;
 import mix.client.mixui.management.mods.settings.impl.combo.Option;
-import mix.client.mixui.management.nanovg.font.Icon;
 
 public class NameDisplayMod extends SimpleHUDMod {
 
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	private ComboSetting prefixSetting = new ComboSetting(TranslateText.PREFIX, this, TranslateText.NAME, new ArrayList<Option>(Arrays.asList(
 			new Option(TranslateText.NAME), new Option(TranslateText.IGN))));
@@ -38,8 +35,4 @@ public class NameDisplayMod extends SimpleHUDMod {
 		return prefix + ": " + mc.thePlayer.getGameProfile().getName();
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.USER : null;
-	}
 }

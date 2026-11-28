@@ -10,6 +10,8 @@ import mix.client.mixui.management.event.impl.EventAttackEntity;
 import mix.client.mixui.management.event.impl.EventJump;
 import mix.client.mixui.management.mods.impl.skin3d.render.CustomizableModelPart;
 import mix.client.mixui.management.mods.impl.waveycapes.sim.StickSimulation;
+import mix.client.mixui.visuals.furiah.core.FuriahRuntime;
+import net.minecraft.util.DamageSource;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 
@@ -31,6 +33,11 @@ public class MixinEntityPlayer implements IMixinEntityPlayer {
 	@Inject(method = "jump", at = @At("HEAD"))
     public void preJump(CallbackInfo ci) {
 		new EventJump().call();
+	}
+
+	@Inject(method = "onDeath", at = @At("HEAD"))
+	public void preDeath(DamageSource source, CallbackInfo ci) {
+		FuriahRuntime.get().death((EntityPlayer) (Object) this);
 	}
 	
     @Inject(method = "onUpdate", at = @At("HEAD"))

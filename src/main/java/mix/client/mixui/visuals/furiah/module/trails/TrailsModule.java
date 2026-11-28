@@ -22,12 +22,6 @@ import mix.client.mixui.visuals.furiah.fx.style.Signature;
 import mix.client.mixui.visuals.furiah.fx.trail.PathRecorder;
 import mix.client.mixui.visuals.furiah.fx.trail.TrailAnchor;
 import mix.client.mixui.visuals.furiah.fx.trail.TrailShape;
-import mix.client.mixui.visuals.furiah.gui.FuriahScreen;
-import mix.client.mixui.visuals.furiah.gui.MenuMemory;
-import mix.client.mixui.visuals.furiah.gui.widget.SectionLinkWidget;
-import mix.client.mixui.visuals.furiah.gui.widget.SignatureColorsWidget;
-import mix.client.mixui.visuals.furiah.gui.widget.StartingLookWidget;
-import mix.client.mixui.visuals.furiah.gui.widget.Widget;
 import mix.client.mixui.visuals.furiah.module.Module;
 import mix.client.mixui.visuals.furiah.module.trails.styles.DoodleLineStyle;
 import mix.client.mixui.visuals.furiah.module.trails.styles.SmokeStyle;
@@ -139,7 +133,9 @@ public final class TrailsModule extends Module {
 
       @Override
       public double value(SliderSetting slider, int look) {
-         return StartingLookWidget.value(slider, look);
+         double value = slider.getDefault();
+         return look == 0 ? value + (slider.getMin() - value) / 3.0D
+            : (look == 2 ? value + (slider.getMax() - value) / 3.0D : value);
       }
 
       @Override
@@ -183,10 +179,7 @@ public final class TrailsModule extends Module {
                "Preview",
                "A figure running a figure-eight with the styles that run: Walk, Sprint, Jump, Sneak or Stop; the camera from the side, from behind or circling (drag it); on a dark backdrop or by day."
             ) {
-               @Override
-               public Widget createWidget() {
-                  return new TrailPreviewWidget(self);
-               }
+
             })
             .<WidgetSetting>keywords(new String[]{"preview", "walk", "sprint", "jump", "sneak", "stop", "camera", "orbit", "dark", "day", "backdrop"})
             .group("Style")
@@ -272,10 +265,7 @@ public final class TrailsModule extends Module {
                "Movement",
                "The ways of moving your trail follows: Walking, Sprinting, In the air, Flying, Riding (on), Sneaking and Swimming (off)."
             ) {
-               @Override
-               public Widget createWidget() {
-                  return new MovementWidget(self);
-               }
+
             })
             .<WidgetSetting>keywords(new String[]{"walking", "sprinting", "jumping", "air", "flying", "riding", "horse", "sneaking", "swimming", "water"})
             .group("When it shows")
@@ -341,17 +331,7 @@ public final class TrailsModule extends Module {
       );
       this.add(
          (new WidgetSetting("swingTrails", "Weapon Swing Trails", "Swing trails live in Weapons (Motion › Swing Trail), one home per setting: this goes there.") {
-               @Override
-               public Widget createWidget() {
-                  return new SectionLinkWidget(
-                     "Weapon Swing Trails", "in Weapons › Motion", "Swing trails live in Weapons: opens Weapons with Swing Trail shown", new Runnable() {
-                        @Override
-                        public void run() {
-                           TrailsModule.this.openSwingTrails();
-                        }
-                     }
-                  );
-               }
+
             })
             .<WidgetSetting>group("Extras")
             .keywords(new String[]{"weapon", "swing", "sword", "streak", "swing trail"})
@@ -375,17 +355,7 @@ public final class TrailsModule extends Module {
       this.add(this.worldLight.match);
       this.add(this.worldLight.minimum);
       this.add(this.worldLight.night);
-      this.add(SignatureColorsWidget.setting(new SignatureColorsWidget.Source() {
-         @Override
-         public Signature selectedSignature() {
-            return TrailsModule.this.getSelectedStyle().signature();
-         }
 
-         @Override
-         public String selectedStyleName() {
-            return TrailsModule.this.style.get().displayName();
-         }
-      }));
       this.nearFade = this.add(
          new SliderSetting(
                "nearFade",
@@ -452,12 +422,6 @@ public final class TrailsModule extends Module {
             )
             .group("Advanced")
       );
-   }
-
-   void openSwingTrails() {
-      Module w = FuriahsVisuals.instance.getModules().get("weapons");
-      String id = w instanceof WeaponsModule ? ((WeaponsModule)w).swingTrailSettingId() : null;
-      FuriahScreen.goTo("weapons", id);
    }
 
    private static BooleanSetting move(String key, String name, String description, boolean on) {
@@ -1602,10 +1566,6 @@ public final class TrailsModule extends Module {
       return this.extraPieces.size() + " pieces, " + this.ringCount + " ring(s)";
    }
 
-   public void openSwingTrailsForTest() {
-      this.openSwingTrails();
-   }
-
    public PlayerTrail otherForTest(int entityId) {
       for (int i = 0; i < this.otherCount; i++) {
          if (this.others[i].entityId == entityId) {
@@ -1644,7 +1604,6 @@ public final class TrailsModule extends Module {
          this.previews.view = TrailPreviews.View.values()[i];
       } else if (i < 5) {
          this.previews.day = i == 4;
-         MenuMemory.previewDay(this.getId(), this.previews.day);
       } else {
          this.previews.showOther = !this.previews.showOther;
       }

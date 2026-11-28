@@ -9,6 +9,7 @@ import org.lwjgl.input.Keyboard;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.GuiEditHUD;
+import mix.client.mixui.gui.MixLogo;
 import mix.client.mixui.gui.modmenu.category.Category;
 import mix.client.mixui.gui.modmenu.category.impl.CosmeticsCategory;
 import mix.client.mixui.gui.modmenu.category.impl.HomeCategory;
@@ -371,6 +372,10 @@ public class GuiModMenu extends GuiScreen {
 
 		nvg.drawRoundedRectVarying(x, y + headerFade - 1F, width, height - headerFade + 1F, 0, 0, 18, 18, ModMenuTheme.surface());
 
+		// Spotify-style hairline around the whole chrome: a flat near-black sheet
+		// with a 1px edge instead of a floating slab with a drop shadow.
+		nvg.drawOutlineRoundedRect(x, y, width, height, 18, 1F, ModMenuTheme.outline());
+
 		drawHeaderRamp(nvg, x, y, railWidth, headerFade, 18, 18, ModMenuTheme.surfaceContainerLow());
 
 		nvg.drawRoundedRectVarying(x, y + headerFade - 1F, railWidth, height - headerFade + 1F, 0, 0, 18, 0, ModMenuTheme.surfaceContainerLow());
@@ -380,11 +385,7 @@ public class GuiModMenu extends GuiScreen {
 		// Logo / version
 		int logoSize = Math.min(42, railWidth - 30);
 		int logoX = x + (railWidth - logoSize) / 2;
-		nvg.drawGradientRoundedRect(logoX, y + 17, logoSize, logoSize, logoSize / 2F, currentColor.getColor1(), currentColor.getColor2());
-		// 图标一律走 drawCenteredTextMid（按字形墨迹盒居中）。旧的 drawCenteredText 是
-		// 「y += size/2 的基线约定 + 按字宽减半」，对 Material Symbols 这种墨迹在 em 盒里
-		// 偏上、且左 bearing 不为 0 的字体，会稳定地偏右上 —— 这就是图标看着不在正中的原因。
-		nvg.drawCenteredTextMid(Icon.MIX, logoX + (logoSize / 2F), y + 17 + (logoSize / 2F), Color.WHITE, 20, Fonts.ICON);
+		MixLogo.draw(nvg, logoX + logoSize / 2F, y + 17 + logoSize / 2F, logoSize, 1.0F);
 		nvg.drawCenteredText(instance.getVersion(), x + (railWidth / 2F), y + 17 + logoSize + 7, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.MEDIUM);
 
 		// Page header. The title keeps its own silhouette: the glow is only ever

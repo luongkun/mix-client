@@ -11,7 +11,6 @@ import mix.client.mixui.management.event.impl.EventTick;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
 import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
-import mix.client.mixui.management.nanovg.font.Icon;
 
 public class CPSDisplayMod extends SimpleHUDMod {
 
@@ -19,7 +18,6 @@ public class CPSDisplayMod extends SimpleHUDMod {
 	private ArrayList<Long> rightPresses = new ArrayList<Long>();
 	
 	private BooleanSetting rightClickSetting = new BooleanSetting(TranslateText.RIGHT_CLICK, this, true);
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	public CPSDisplayMod() {
 		super(TranslateText.CPS_DISPLAY, TranslateText.CPS_DISPLAY_DESCRIPTION);
@@ -56,8 +54,4 @@ public class CPSDisplayMod extends SimpleHUDMod {
 		return (rightClickSetting.isToggled() ? leftPresses.size() + " | " + rightPresses.size() : leftPresses.size()) + " CPS";
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.MOUSE_POINTER : null;
-	}
 }

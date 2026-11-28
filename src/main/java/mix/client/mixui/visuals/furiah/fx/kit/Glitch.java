@@ -9,7 +9,6 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayDeque;
 import java.util.Locale;
 import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
-import mix.client.mixui.visuals.furiah.gui.Ui;
 import mix.client.mixui.visuals.furiah.render.Easing;
 import mix.client.mixui.visuals.furiah.render.Textures;
 import mix.client.mixui.visuals.furiah.render.Vfx;
@@ -22,7 +21,7 @@ public final class Glitch {
    private static final KitTextures.Painted MOD_FONT_ATLAS = new KitTextures.Painted("glitch glyphs", () -> new KitTextures.Image[]{paintAtlas(true)});
 
    static void warmUp() {
-      if (Ui.bold != null) {
+      if (FxFonts.available()) {
          MOD_FONT_ATLAS.warm();
       }
    }
@@ -167,7 +166,7 @@ public final class Glitch {
    }
 
    public static int atlas() {
-      boolean modFont = Ui.bold != null;
+      boolean modFont = FxFonts.available();
       if (atlas == 0 || modFont && !atlasModFont) {
          float[] advance;
          int tex;
@@ -202,7 +201,7 @@ public final class Glitch {
       g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
       g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
       g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-      Font font = modFont ? Ui.bold.awt(46.0F) : new Font("SansSerif", 1, 46);
+      Font font = modFont ? FxFonts.bold(46.0F) : new Font("SansSerif", 1, 46);
       g.setFont(font);
       g.setColor(Color.WHITE);
       FontMetrics fm = g.getFontMetrics();

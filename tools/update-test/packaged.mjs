@@ -1,14 +1,21 @@
 /* Packaged-app check for the launcher self-update.
 
-   Runs the real unpacked build (release-test/win-unpacked) against a loopback
-   feed, with a throwaway user-data folder, and asserts that the launcher
-   downloads and stages its own app.asar without touching the running one.
+   Runs the real unpacked build against a loopback feed, with a throwaway
+   user-data folder, and asserts that the launcher downloads and stages its own
+   app.asar without touching the running one. The manifest is signed with the
+   release key (the default one in %APPDATA%\.mixclient\signing), because that
+   is the public key the packaged app carries.
 
    Needs a packaged build first:
-     npm --prefix launcher-desktop run pack -- -c.directories.output=release-test
+     $env:MIXCLIENT_UPDATE_URL='http://127.0.0.1:18765/update.json'
+     npm --prefix launcher-desktop run pack -- --offline      (prints its output folder)
 
-   node tools/update-test/packaged.mjs
-*/
+   node tools/update-test/packaged.mjs <output folder>/win-unpacked --baked
+
+   --baked: the feed is served on the fixed port that was baked into the package
+   and the app is given no URL any other way, which proves the update source is
+   the one sealed into the build. Without the flag the URL is written into the
+   throwaway user data as a Settings value and any free port is used. */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -19,13 +26,16 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const unpacked = path.resolve(process.argv[2] ?? path.join(root, 'launcher-desktop/release-test/win-unpacked'));
+const baked = process.argv.includes('--baked');
+const BAKED_PORT = 18765;
+const folders = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
+const unpacked = path.resolve(folders[0] ?? path.join(root, 'launcher-desktop/release-test/win-unpacked'));
 const exe = path.join(unpacked, 'MixClient.exe');
 const resources = path.join(unpacked, 'resources');
 const asar = path.join(resources, 'app.asar');
 
 if (!fs.existsSync(exe) || !fs.existsSync(asar)) {
-  console.error(`No packaged build at ${unpacked}. Run: npm --prefix launcher-desktop run pack -- -c.directories.output=release-test`);
+  console.error(`No packaged build at ${unpacked}. Run: $env:MIXCLIENT_UPDATE_URL='http://127.0.0.1:${BAKED_PORT}/update.json'; npm --prefix launcher-desktop run pack -- --offline`);
   process.exit(2);
 }
 
@@ -38,6 +48,11 @@ fs.copyFileSync(asar, path.join(feed, 'launcher/app.asar'));
 
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const asarHash = sha256(asar);
+/* the staged build must count as newer than the one being tested: take the
+   package's own version one patch up instead of a number that goes stale */
+const currentLauncher = JSON.parse(fs.readFileSync(path.join(root, 'launcher-desktop/package.json'), 'utf8')).version;
+const parts = String(currentLauncher).split('.').map(Number);
+const nextLauncher = `${parts[0]}.${parts[1]}.${(parts[2] ?? 0) + 1}`;
 
 let failures = 0;
 const check = (label, condition, detail = '') => {
@@ -54,8 +69,14 @@ const server = http.createServer((request, response) => {
   response.writeHead(200, { 'content-type': target.endsWith('.json') ? 'application/json' : 'application/octet-stream' });
   fs.createReadStream(target).pipe(response);
 });
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+await new Promise((resolve, reject) => {
+  server.once('error', reject);
+  server.listen(baked ? BAKED_PORT : 0, '127.0.0.1', resolve);
+});
 const base = `http://127.0.0.1:${server.address().port}`;
+if (!baked) {
+  fs.writeFileSync(path.join(userData, 'launcher.json'), JSON.stringify({ updateUrl: `${base}/update.json` }));
+}
 
 /* the game section is the build the package already ships (so it is a no-op);
    the launcher section is one version ahead */
@@ -69,7 +90,7 @@ const tool = spawnSync(
     '--out', manifestFile,
     '--version', '1.2.1',
     '--launcher', resources,
-    '--launcher-version', '1.3.0',
+    '--launcher-version', nextLauncher,
     '--changelog', 'packaged self-update check'
   ],
   { encoding: 'utf8' }
@@ -79,10 +100,12 @@ if (tool.status !== 0) {
   process.exit(2);
 }
 
-console.log(`feed ${base} · userData ${userData}`);
+console.log(`feed ${base} · userData ${userData} · ${baked ? 'update source: baked into the package' : 'update source: Settings'}`);
 /* the agent shell exports ELECTRON_RUN_AS_NODE, which would turn the app into
-   plain node and exit immediately */
-const appEnv = { ...process.env, MIXCLIENT_UPDATE_URL: `${base}/update.json`, ELECTRON_ENABLE_LOGGING: '0' };
+   plain node and exit immediately. MIXCLIENT_UPDATE_URL points at a feed that
+   does not exist on purpose: a packaged app must ignore the environment and use
+   the URL sealed into it (--baked) or its Settings. */
+const appEnv = { ...process.env, MIXCLIENT_UPDATE_URL: 'http://127.0.0.1:1/never.json', ELECTRON_ENABLE_LOGGING: '0' };
 delete appEnv.ELECTRON_RUN_AS_NODE;
 delete appEnv.NODE_OPTIONS;
 const app = spawn(exe, [`--user-data-dir=${userData}`], {
@@ -108,7 +131,8 @@ for (let attempt = 0; attempt < 60; attempt += 1) {
 
 console.log('\npackaged launcher');
 check('app started', app.exitCode === null, `exited with ${app.exitCode}`);
-check('launcher update staged', pending?.version === '1.3.0', pending ? JSON.stringify(pending.version) : 'no pending.json');
+check('launcher update staged', pending?.version === nextLauncher, pending ? JSON.stringify(pending.version) : 'no pending.json');
+check('environment did not override the update source', pending?.version === nextLauncher);
 if (pending) {
   /* Electron's fs refuses to touch a path named app.asar, so the staged copy
      is app.asar.download until the helper renames it */

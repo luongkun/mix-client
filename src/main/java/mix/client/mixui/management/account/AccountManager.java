@@ -50,7 +50,10 @@ public class AccountManager {
 		}
 		
 		if(accountFile.length() > 0) {
-			load();
+			/* drops launcher accounts that older builds wrote with the session token */
+			if(load()) {
+				save();
+			}
 		}
 		
 		adoptLauncherSession();
@@ -125,7 +128,8 @@ public class AccountManager {
 		accounts.add(account);
 		currentAccount = name;
 
-		save();
+		/* kept in memory only: the token is the live session and never reaches
+		   disk. save() leaves launcher accounts out for the same reason. */
 	}
 	
 	public void save() {
@@ -142,6 +146,9 @@ public class AccountManager {
 			
 			for(Account acc : accounts) {
 				
+				if(AccountType.LAUNCHER.equals(acc.getType())) {
+					continue;
+				}
 				JsonObject accJsonObject = new JsonObject();
 				
 				accJsonObject.addProperty("Name", acc.getName());
@@ -160,7 +167,8 @@ public class AccountManager {
 		}
 	}
 	
-	public void load() {
+	public boolean load() {
+		boolean dropped = false;
 		
 		FileManager fileManager = Mix.getInstance().getFileManager();
 		
@@ -184,14 +192,22 @@ public class AccountManager {
 						JsonElement jsonElement = (JsonElement) iterator.next();
 						JsonObject accJsonObject = gson.fromJson(jsonElement, JsonObject.class);
 						
+						AccountType type = AccountType.getAccountTypeById(JsonUtils.getIntProperty(accJsonObject, "Account Type", 0));
+						if(AccountType.LAUNCHER.equals(type)) {
+							/* older builds persisted the launcher session's token here */
+							dropped = true;
+							continue;
+						}
 						accounts.add(new Account(JsonUtils.getStringProperty(accJsonObject, "Name", "null"), JsonUtils.getStringProperty(accJsonObject, "UUID", "null"),
-								JsonUtils.getStringProperty(accJsonObject, "Refresh Token", "0"), AccountType.getAccountTypeById(JsonUtils.getIntProperty(accJsonObject, "Account Type", 0))));
+								JsonUtils.getStringProperty(accJsonObject, "Refresh Token", "0"), type));
 					}
 				}
 			}
 		} catch (Exception e) {
 			MixLogger.error("Failed to load account", e);
+			return false;
 		}
+		return dropped;
 	}
 	
 	public Account getCurrentAccount() {

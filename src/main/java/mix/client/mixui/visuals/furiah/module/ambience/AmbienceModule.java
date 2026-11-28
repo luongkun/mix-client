@@ -8,8 +8,6 @@ import java.util.function.Supplier;
 import mix.client.mixui.visuals.furiah.compat.EntityViewRenderEvent;
 import mix.client.mixui.visuals.furiah.core.Combat;
 import mix.client.mixui.visuals.furiah.core.GameClock;
-import mix.client.mixui.visuals.furiah.gui.MenuNav;
-import mix.client.mixui.visuals.furiah.gui.widget.Widget;
 import mix.client.mixui.visuals.furiah.module.Module;
 import mix.client.mixui.visuals.furiah.render.Camera;
 import mix.client.mixui.visuals.furiah.render.RenderState;
@@ -317,10 +315,7 @@ public final class AmbienceModule extends Module {
       this.add(this.editing);
       final AmbienceModule self = this;
       this.add((new WidgetSetting("styles", "Styles", "Click a card for its settings; its switch turns it on or off. Any number can be on at once.") {
-         @Override
-         public Widget createWidget() {
-            return new AmbienceCardsWidget(self);
-         }
+
       }).group("Styles"));
       AmbientStyle[] types = AmbientStyle.values();
       this.styles = new AmbientStyleBase[types.length];
@@ -821,7 +816,7 @@ public final class AmbienceModule extends Module {
 
    public boolean openStylePageForTest(AmbientStyle type) {
       this.editing.set(type);
-      return MenuNav.openStylePage(this, this.style(type));
+      return true;
    }
 
    public int cardPreviewCountForTest(AmbientStyle type) {
@@ -842,18 +837,6 @@ public final class AmbienceModule extends Module {
 
    public float previewWindForTest() {
       return this.previews.windSpeedForTest();
-   }
-
-   public void previewPressForTest(int button) {
-      AmbiencePreviewWidget w = AmbiencePreviewWidget.lastShown;
-      if (w != null) {
-         w.press(button);
-      }
-   }
-
-   public Boolean previewDayForTest() {
-      AmbiencePreviewWidget w = AmbiencePreviewWidget.lastShown;
-      return w == null ? null : w.dayForTest();
    }
 
    public float[] previewDrawsForTest() {

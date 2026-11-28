@@ -1,9 +1,7 @@
-Dango Music is licensed under the GNU General Public License v3.0 (see LICENSE in the source repository).
+MixClient bundles these third-party works, each under its own license:
 
-It bundles the following third-party works, each under its own license (full texts in this folder):
-
-- Inter fonts (subsetted)      SIL Open Font License 1.1   Inter-OFL.txt
-- ZXing core                   Apache License 2.0          ZXing-Apache-2.0.txt
-- JLayer                       GNU LGPL 2.1                JLayer-LGPL-2.1.txt
-
-The Kotlin standard library is also bundled (Apache License 2.0, same text as ZXing-Apache-2.0.txt).
+- JLayer 1.0.1 (MP3 decoder, GNU LGPL 2.1) - JLayer-LGPL-2.1.txt
+  The decoder package javazoom.jl.decoder was package-renamed to
+  mix.client.mixui.mp3.decoder and embedded as source; original copyright
+  headers are retained in every file.
+- Inter fonts (subsetted, SIL OFL 1.1) - Inter-OFL.txt

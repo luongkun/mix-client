@@ -21,7 +21,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
 import mix.client.mixui.visuals.furiah.fx.FxFrame;
-import mix.client.mixui.visuals.furiah.gui.Ui;
 import mix.client.mixui.visuals.furiah.render.Textures;
 import mix.client.mixui.visuals.furiah.render.Vfx;
 import net.minecraft.client.Minecraft;
@@ -376,7 +375,7 @@ public final class Comic {
    }
 
    public static void warmUp() {
-      Ui.ensureFonts();
+      FxFonts.ensure();
 
       for (String w : BUILT_IN) {
          word(w);
@@ -387,9 +386,9 @@ public final class Comic {
       String key = text == null ? "" : text.trim();
       Comic.Word w = WORDS.get(key);
       if (w == null) {
-         Ui.ensureFonts();
+         FxFonts.ensure();
          final Comic.Word made = new Comic.Word(key);
-         final Font font = Ui.bold.awt(220.0F);
+         final Font font = FxFonts.bold(220.0F);
          WORDS.put(key, made);
          painter().execute(new Runnable() {
             @Override

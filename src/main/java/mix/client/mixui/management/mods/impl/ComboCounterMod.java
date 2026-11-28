@@ -7,12 +7,9 @@ import mix.client.mixui.management.event.impl.EventRender2D;
 import mix.client.mixui.management.event.impl.EventTick;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
-import mix.client.mixui.management.nanovg.font.Icon;
 
 public class ComboCounterMod extends SimpleHUDMod {
 
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	private long hitTime = -1;
 	private int combo, possibleTarget;
@@ -58,8 +55,4 @@ public class ComboCounterMod extends SimpleHUDMod {
 		}
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.BAR_CHERT : null;
-	}
 }

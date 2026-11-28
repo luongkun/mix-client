@@ -17,7 +17,7 @@ apply plugin: 'java'
 /* client build version — this is what the launcher's updater compares, and what
    ends up in build/dist/version.json (the launcher shell has its own version in
    launcher-desktop/package.json) */
-version = '1.8.2'
+version = '1.8.10'
 group = 'mix.client'
 archivesBaseName = 'MixClient'
 
@@ -112,7 +112,7 @@ task copyLauncherLibs(type: Copy) {
     from configurations.launcherLibs
     /* Mix Client's bundled libraries (lwjgl3 + NanoVG, ViaVersion/ViaBackwards/ViaRewind,
        jcef, joml, caffeine, commons-lang3, Java-WebSocket, snakeyaml, slf4j-api,
-       jfxrt/jfxswt, dango). GameLauncher puts every jar in dist/lib on the game
+       jfxrt/jfxswt). GameLauncher puts every jar in dist/lib on the game
        classpath, so these ship next to asm/mixin/launchwrapper. */
     from 'libs'
     into "$buildDir/dist/lib"
@@ -199,31 +199,6 @@ task remapClientNotch(type: JavaExec, dependsOn: ['copyClientJar', 'widenClientJ
     }
 }
 
-/* DangoMusic ships as an MCP-named jar (libs/dango-mix.jar). Forge deobfuscates
-   vanilla to SRG, so every MCP member reference in those classes fails to link
-   there -- Mix.start() threw NoSuchMethodError on Minecraft.getMinecraft() and
-   the music module never started (while OptiFine/plain launch, which use the
-   MCP client jar, were fine). MixClient-srg.jar solves this for the client
-   itself; this produces the matching SRG copy of Dango for Forge mode. */
-task remapDangoSrg(type: JavaExec, dependsOn: 'widenClientJar') {
-    def input = file('libs/dango-mix.jar')
-    def mapping = file('tools/mapping/mcp-srg.srg')
-    def mcpJar = file("$buildDir/dist/minecraft-1.8.9-mcp.jar")
-    /* Kept out of dist/lib: every non-Forge mode adds the whole lib folder, and
-       a second Dango copy there would shadow the MCP one unpredictably. */
-    def output = file("$buildDir/dist/dango-mix-srg.jar")
-    classpath = configurations.deobfTool + files(mcpJar)
-    main = 'net.md_5.specialsource.SpecialSource'
-    args '--in-jar', input.absolutePath, '--out-jar', output.absolutePath,
-            '--srg-in', mapping.absolutePath, '--live'
-    doFirst {
-        if (!input.isFile()) throw new GradleException("Missing Dango jar: " + input)
-        if (!mapping.isFile()) throw new GradleException("Missing MCP mapping: " + mapping)
-        if (!mcpJar.isFile()) throw new GradleException("Missing MCP client jar: " + mcpJar + " (run gradlew dist)")
-        output.parentFile.mkdirs()
-    }
-}
-
 /* SpecialSource remaps the mixins' references but leaves every @Shadow
    declaration and @Overwrite handler under its deobfuscated name, so Mixin cannot
    find them on an obfuscated class. Two variants come out of the same remap:
@@ -265,7 +240,7 @@ task remapShadowsNotch(type: JavaExec, dependsOn: 'remapShadowsSrg') {
     }
 }
 
-task dist(dependsOn: ['copyClientJar', 'copyLauncherLibs', 'copyLauncherJar', 'copyOptiFine', 'widenClientJar', 'remapShadowsNotch', 'remapDangoSrg']) {
+task dist(dependsOn: ['copyClientJar', 'copyLauncherLibs', 'copyLauncherJar', 'copyOptiFine', 'widenClientJar', 'remapShadowsNotch']) {
     doLast {
         def versionFile = file("$buildDir/dist/version.json")
         versionFile.text = groovy.json.JsonOutput.toJson([version: project.version, builtAt: System.currentTimeMillis()])

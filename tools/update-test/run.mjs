@@ -2,9 +2,9 @@
 
    Serves a fake feed on 127.0.0.1 (the launcher only accepts HTTPS or loopback)
    and drives the three real modules:
-     update.js           — game files: verify, swap, skip, rollback
+     update.js           — signature check, game files: verify, swap, skip, rollback
      launcher-update.js  — app.asar staging + the helper that swaps on exit
-     make-update-manifest.mjs — the manifest both of them read
+     make-update-manifest.mjs — the signed manifest both of them read
 
    node tools/update-test/run.mjs
 */
@@ -16,6 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { generateKey, keyId, signManifest } from '../lib/update-signing.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mixclient-update-'));
@@ -66,6 +67,15 @@ console.log(`feed ${base} · work ${work}`);
 const updater = await import(pathToFileURL(path.join(root, 'launcher-desktop/electron/update.js')).href);
 const launcherUpdate = await import(pathToFileURL(path.join(root, 'launcher-desktop/electron/launcher-update.js')).href);
 
+/* a throwaway release key stands in for the real one and is handed to check()
+   as the trusted key; signing with any other key must be rejected below */
+const testKeyFile = path.join(work, 'test-key.pem');
+const testPair = generateKey(testKeyFile);
+const testKey = testPair.privateKey;
+const otherKey = generateKey(path.join(work, 'other-key.pem')).privateKey;
+const trusted = { keyId: keyId(testPair.publicKey), publicKey: testPair.publicKey };
+const signed = (manifest, key = testKey) => JSON.stringify(signManifest(manifest, key));
+
 function manifestFor(version, files, launcher) {
   return { version, changelog: 'test build', generatedAt: Date.now(), files, ...(launcher ? { launcher } : {}) };
 }
@@ -90,9 +100,9 @@ const gameManifest = manifestFor('1.3.0', [
   /* unchanged file: must not be downloaded */
   { path: 'lib/keep.jar', url: `${base}/does-not-exist.jar`, sha256: sha256('keep-me'), size: 7 }
 ]);
-write(path.join(feedDir, 'update.json'), JSON.stringify(gameManifest));
+write(path.join(feedDir, 'update.json'), signed(gameManifest));
 
-const checked = await updater.check(`${base}/update.json`);
+const checked = await updater.check(`${base}/update.json`, { trusted });
 check('manifest parsed', checked.version === '1.3.0' && checked.files.length === 3);
 check('newer detected', updater.isNewer('1.2.1', checked.version) === true);
 
@@ -141,8 +151,8 @@ const launcherFiles = [
 ].map((file) => ({ ...file, path: file.path.replace(/^launcher\//, '') }));
 
 const launcherManifest = manifestFor('1.3.0', [], { version: '1.4.0', files: launcherFiles });
-write(path.join(feedDir, 'launcher.json'), JSON.stringify(launcherManifest));
-const launcherChecked = await updater.check(`${base}/launcher.json`);
+write(path.join(feedDir, 'launcher.json'), signed(launcherManifest));
+const launcherChecked = await updater.check(`${base}/launcher.json`, { trusted });
 check('launcher block parsed', launcherChecked.launcher?.version === '1.4.0' && launcherChecked.launcher.files.length === 2);
 
 const staged = await launcherUpdate.stage({
@@ -210,17 +220,82 @@ const tool = spawnSync(
     '--launcher-version',
     '1.4.0',
     '--version',
-    '1.3.0'
+    '1.3.0',
+    '--sign-key',
+    testKeyFile
   ],
   { encoding: 'utf8' }
 );
 check('tool exits cleanly', tool.status === 0, tool.stderr?.trim() ?? '');
-const emitted = JSON.parse(read(generated) ?? '{}');
+const emitted = JSON.parse(JSON.parse(read(generated) ?? '{"payload":"{}"}').payload);
 check('tool emits the launcher section', emitted.launcher?.version === '1.4.0');
 check('tool hashes the asar', emitted.launcher?.files?.[0]?.sha256 === sha256('new-asar'));
 check('tool keeps the game files', emitted.files?.some((file) => file.path === 'MixClient.jar'));
-const roundTrip = await updater.check(`${base}/generated.json`).catch(() => null);
+const roundTrip = await updater.check(`${base}/generated.json`, { trusted }).catch(() => null);
 check('emitted manifest is accepted by the client', Boolean(roundTrip?.launcher));
+
+/* the tool must not be able to emit something the launcher would reject */
+const unsignedTool = spawnSync(
+  process.execPath,
+  [path.join(root, 'tools/make-update-manifest.mjs'), '--base', base, '--dist', dist, '--out', path.join(work, 'never.json'),
+    '--sign-key', path.join(work, 'missing-key.pem')],
+  { encoding: 'utf8' }
+);
+check('tool refuses to write an unsigned manifest', unsignedTool.status !== 0 && !fs.existsSync(path.join(work, 'never.json')), unsignedTool.stderr?.trim() ?? '');
+
+/* ---------------- 5. signature and URL gates ---------------- */
+
+console.log('\n[5] signature and URL gates');
+const rejects = async (label, file, pattern) => {
+  let message = '';
+  try {
+    await updater.check(`${base}/${file}`, { trusted });
+  } catch (error) {
+    message = error.message;
+  }
+  check(label, pattern.test(message), message || 'manifest was accepted');
+};
+const oneFile = [fileEntry('MixClient.jar', 'new-client')];
+
+write(path.join(feedDir, 'unsigned.json'), JSON.stringify(manifestFor('9.9.9', oneFile)));
+await rejects('unsigned manifest rejected', 'unsigned.json', /not signed/);
+
+const tampered = signManifest(manifestFor('9.9.9', oneFile), testKey);
+tampered.payload = tampered.payload.replace('"changelog":"test build"', '"changelog":"test build "');
+write(path.join(feedDir, 'tampered.json'), JSON.stringify(tampered));
+await rejects('edited payload rejected', 'tampered.json', /signature/);
+
+write(path.join(feedDir, 'badsig.json'), JSON.stringify({ ...tampered, payload: tampered.payload.replace('build "', 'build"'), signature: '00'.repeat(64) }));
+await rejects('wrong signature rejected', 'badsig.json', /signature/);
+
+write(path.join(feedDir, 'foreign.json'), signed(manifestFor('9.9.9', oneFile), otherKey));
+await rejects('manifest signed with another key rejected', 'foreign.json', /unknown key/);
+
+write(
+  path.join(feedDir, 'unhashed.json'),
+  signed(manifestFor('9.9.9', [{ path: 'MixClient.jar', url: `${base}/MixClient.jar`, size: 14 }]))
+);
+await rejects('file without sha256 rejected', 'unhashed.json', /sha256/);
+
+write(path.join(feedDir, 'plainhttp.json'), signed(manifestFor('9.9.9', [
+  { ...fileEntry('MixClient.jar', 'new-client'), url: 'http://files.example.com/MixClient.jar' }
+])));
+await rejects('plain HTTP download URL rejected', 'plainhttp.json', /HTTPS/);
+
+const verdict = (url) => {
+  try {
+    updater.validateUrl(url);
+    return '';
+  } catch (error) {
+    return error.message;
+  }
+};
+check('https manifest URL accepted', verdict('https://cdn.example.com/mixclient/update.json') === '');
+check('loopback http accepted (test feeds)', verdict(`http://127.0.0.1:${server.address().port}/update.json`) === '');
+check('plain http rejected', /HTTPS/.test(verdict('http://cdn.example.com/update.json')));
+/* the old check was a string prefix, so this host passed as "127.0.0.1" */
+check('loopback look-alike host rejected', /HTTPS/.test(verdict('http://127.0.0.1.example.com/update.json')));
+check('URL with credentials rejected', /HTTPS/.test(verdict('https://user:pass@cdn.example.com/update.json')));
 
 server.close();
 console.log(`\n${failures === 0 ? 'UPDATE TESTS OK' : `${failures} FAILURE(S)`} · artifacts in ${work}`);

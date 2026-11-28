@@ -7,13 +7,10 @@ import mix.client.mixui.management.event.impl.EventDamageEntity;
 import mix.client.mixui.management.event.impl.EventRender2D;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
-import mix.client.mixui.management.nanovg.font.Icon;
 import net.minecraft.util.MovingObjectPosition;
 
 public class ReachDisplayMod extends SimpleHUDMod {
 
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	private DecimalFormat df = new DecimalFormat("0.##");
 	
@@ -51,8 +48,4 @@ public class ReachDisplayMod extends SimpleHUDMod {
 		}
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.ACTIVITY : null;
-	}
 }

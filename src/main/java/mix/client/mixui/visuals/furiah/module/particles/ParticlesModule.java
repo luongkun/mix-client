@@ -14,7 +14,6 @@ import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
 import mix.client.mixui.visuals.furiah.core.GameClock;
 import mix.client.mixui.visuals.furiah.core.HitConfirmer;
 import mix.client.mixui.visuals.furiah.core.TestDummy;
-import mix.client.mixui.visuals.furiah.gui.widget.Widget;
 import mix.client.mixui.visuals.furiah.module.Module;
 import mix.client.mixui.visuals.furiah.render.OptiFineCompat;
 import mix.client.mixui.visuals.furiah.setting.BooleanSetting;
@@ -128,16 +127,10 @@ public final class ParticlesModule extends Module {
       super("particles", "Particles", "Your crit and sharpness particles: colors, how many, and how they look.", true);
       this.mixinOk = HookStatus.mixinActive();
       this.add(new WidgetSetting("burstTest", "Burst Test", "A crit and a sharpness burst on your screen only.") {
-         @Override
-         public Widget createWidget() {
-            return new BurstTestWidget(ParticlesModule.this);
-         }
+
       });
       this.add((new WidgetSetting("swatches", "Colors", "How each color source looks with your pack's sprites.") {
-         @Override
-         public Widget createWidget() {
-            return new SwatchWidget(ParticlesModule.this);
-         }
+
       }).group("Hit Particles"));
       this.critColor = this.add(
          new ModeSetting<>(
@@ -493,10 +486,7 @@ public final class ParticlesModule extends Module {
             })
       );
       this.add((new WidgetSetting("library", "Image Library", "Your particle images.") {
-         @Override
-         public Widget createWidget() {
-            return new LibraryWidget(ParticlesModule.this);
-         }
+
       }).group("Custom Images"));
       this.critImages = this.add(new ImageAssignmentSetting(this, 1, "crit.images", "Crit Image", "What crit particles are drawn with.").group("Custom Images"));
       this.critImageScale = this.add(

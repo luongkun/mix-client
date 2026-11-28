@@ -3,7 +3,7 @@ package mix.client.mixui.visuals.furiah.setting;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 
-public abstract class WidgetSetting extends Setting implements HasWidget {
+public abstract class WidgetSetting extends Setting {
    protected WidgetSetting(String id, String name, String description) {
       super(id, name, description);
    }

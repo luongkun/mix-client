@@ -10,14 +10,11 @@ import mix.client.mixui.management.event.impl.EventRender2D;
 import mix.client.mixui.management.event.impl.EventTick;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
 import mix.client.mixui.management.mods.settings.impl.KeybindSetting;
-import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.TimerUtils;
 
 public class StopwatchMod extends SimpleHUDMod {
 
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	private KeybindSetting keybindSetting = new KeybindSetting(TranslateText.KEYBIND, this, Keyboard.KEY_P);
 	
@@ -64,10 +61,6 @@ public class StopwatchMod extends SimpleHUDMod {
 		return timeFormat.format(currentTime) + " s";
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.WATCH : null;
-	}
 	
 	@Override
 	public void onEnable() {

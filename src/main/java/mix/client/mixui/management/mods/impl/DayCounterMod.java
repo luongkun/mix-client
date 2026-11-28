@@ -4,12 +4,9 @@ import mix.client.mixui.management.event.EventTarget;
 import mix.client.mixui.management.event.impl.EventRender2D;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
-import mix.client.mixui.management.nanovg.font.Icon;
 
 public class DayCounterMod extends SimpleHUDMod {
 
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	public DayCounterMod() {
 		super(TranslateText.DAY_COUNTER, TranslateText.DAY_COUNTER_DESCRIPTION);
@@ -28,8 +25,4 @@ public class DayCounterMod extends SimpleHUDMod {
 		return time + " Day" + (time != 1L ? "s" :"");
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.SUNRISE : null;
-	}
 }

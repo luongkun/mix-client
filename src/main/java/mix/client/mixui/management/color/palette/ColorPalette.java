@@ -71,7 +71,7 @@ public class ColorPalette {
 		Mix instance = Mix.getInstance();
 		
 		if(instance == null || instance.getColorManager() == null) {
-			return Theme.LIGHT;
+			return Theme.LIQUID_GLASS;
 		}
 		
 		return instance.getColorManager().getTheme();

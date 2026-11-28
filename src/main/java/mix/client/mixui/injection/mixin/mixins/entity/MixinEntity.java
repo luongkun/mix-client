@@ -34,7 +34,8 @@ public class MixinEntity {
     
 	@Inject(method = "setVelocity", at = @At("HEAD"))
     public void preSetVelocity(double x, double y, double z, CallbackInfo ci) {
-		if(DamageTiltMod.getInstance().isToggled()) {
+		DamageTiltMod damageTilt = DamageTiltMod.getInstance();
+		if(damageTilt != null && damageTilt.isToggled()) {
 			if((Entity)(Object)this != null) {
 				EntityPlayer player = Minecraft.getMinecraft().thePlayer;
 				if(player != null && ((Entity)(Object)this).equals(player)) {

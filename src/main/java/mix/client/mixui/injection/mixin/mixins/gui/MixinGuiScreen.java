@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import mix.client.mixui.management.mods.impl.ClickEffectMod;
+import mix.client.mixui.management.nanovg.NanoVGManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 
@@ -25,6 +26,12 @@ public abstract class MixinGuiScreen {
        bind and took this mixin (and with it the Mix UI's screen hooks) down.
        Normal typing still arrives through vanilla's keyTyped dispatch; only that
        extra branch is lost. */
+
+	@Inject(method = "drawScreen", at = @At("HEAD"))
+	public void preDrawScreen(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {
+		// NanoVG changes raw texture state outside GlStateManager's cache.
+		NanoVGManager.prepareVanillaGui();
+	}
 
 	@Inject(method = "drawScreen", at = @At("TAIL"))
     public void postDrawScreen(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {

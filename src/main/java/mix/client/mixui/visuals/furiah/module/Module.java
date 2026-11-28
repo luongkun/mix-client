@@ -7,10 +7,7 @@ import java.util.List;
 import java.util.function.Supplier;
 import mix.client.mixui.visuals.furiah.compat.EntityViewRenderEvent;
 import mix.client.mixui.visuals.furiah.compat.RenderGameOverlayEvent;
-import mix.client.mixui.visuals.furiah.gui.widget.StartingLookWidget;
-import mix.client.mixui.visuals.furiah.module.watermark.IslandIcons;
 import mix.client.mixui.visuals.furiah.setting.BooleanSetting;
-import mix.client.mixui.visuals.furiah.setting.HasWidget;
 import mix.client.mixui.visuals.furiah.setting.ModeSetting;
 import mix.client.mixui.visuals.furiah.setting.PresetSetting;
 import mix.client.mixui.visuals.furiah.setting.Setting;
@@ -26,7 +23,6 @@ public abstract class Module {
    private final List<Setting> settings = new ArrayList<>();
    protected final BooleanSetting enabled;
    private static final String[] NONE = new String[0];
-   private static final List<Module.HeaderAction> NO_ACTIONS = Collections.emptyList();
 
    protected Module(String id, String name, String description, boolean enabledByDefault) {
       this.id = id;
@@ -202,12 +198,12 @@ public abstract class Module {
 
          @Override
          public double value(SliderSetting slider, int look) {
-            return StartingLookWidget.value(slider, look);
+            return startingLookValue(slider, look);
          }
 
          @Override
          public String tooltip(int look) {
-            return StartingLookWidget.tip(look);
+            return startingLookTip(look);
          }
 
          @Override
@@ -225,6 +221,22 @@ public abstract class Module {
             return true;
          }
       };
+   }
+
+   private static double startingLookValue(SliderSetting slider, int look) {
+      double value = slider.getDefault();
+      if (look == 0) {
+         return value + (slider.getMin() - value) / 3.0D;
+      }
+      return look == 2 ? value + (slider.getMax() - value) / 3.0D : value;
+   }
+
+   private static String startingLookTip(int look) {
+      return look == 0
+         ? "Smaller, softer, calmer: sizes, strengths and motion a third of the way down (colors stay as they are)"
+         : (look == 1
+            ? "Every size, strength and motion setting at its default (colors stay as they are)"
+            : "Bigger, stronger, livelier: sizes, strengths and motion a third of the way up (colors stay as they are)");
    }
 
    public boolean hasPreview() {
@@ -309,7 +321,7 @@ public abstract class Module {
    public String summary() {
       for (Setting s : this.settings) {
          ModeSetting m;
-         if (s instanceof ModeSetting && ((m = (ModeSetting)s).getStyle() == ModeSetting.Style.CARDS || s instanceof HasWidget)) {
+         if (s instanceof ModeSetting && ((m = (ModeSetting)s).getStyle() == ModeSetting.Style.CARDS)) {
             return ModeSetting.displayName(m.get());
          }
 
@@ -330,16 +342,12 @@ public abstract class Module {
       return null;
    }
 
-   public boolean hasMoveHud() {
-      return false;
-   }
-
-   public MiniSections getTabs() {
+   public String getLoadWarning() {
       return null;
    }
 
-   public List<Module.HeaderAction> headerActions() {
-      return NO_ACTIONS;
+   public boolean afterLoad(JsonObject json) {
+      return false;
    }
 
    public boolean isGroupCollapsible(String group) {
@@ -352,30 +360,6 @@ public abstract class Module {
 
    public Module.Notice getNotice() {
       return null;
-   }
-
-   public String getLoadWarning() {
-      return null;
-   }
-
-   public boolean afterLoad(JsonObject json) {
-      return false;
-   }
-
-   public static final class HeaderAction {
-      public final String label;
-      public final IslandIcons.Icon icon;
-      public final String tooltip;
-      public final boolean primary;
-      public final Runnable action;
-
-      public HeaderAction(String label, IslandIcons.Icon icon, String tooltip, boolean primary, Runnable action) {
-         this.label = label;
-         this.icon = icon;
-         this.tooltip = tooltip;
-         this.primary = primary;
-         this.action = action;
-      }
    }
 
    public static final class Notice {

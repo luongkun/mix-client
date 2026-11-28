@@ -1,35 +1,57 @@
 package mix.client.mixui.visuals.furiah.hook;
 
 import java.lang.reflect.Field;
-import java.util.Arrays;
+import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
 
 public final class Hooks {
-    public static final Set<String> INSTALLED = new HashSet<String>(Arrays.asList(
-            "spawnHead", "spawnTail", "emitHead", "emitterSpawn", "drawParticle",
-            "drawStart", "drawEnd", "bypassSetting", "critPrediction",
-            "sharpPrediction", "critPacket"));
+   public static final Set<String> INSTALLED = Collections.synchronizedSet(new HashSet<>());
 
-    public static void on(String... hooks) {
-        INSTALLED.addAll(Arrays.asList(hooks));
-    }
+   private Hooks() {
+   }
 
-    public static void off(String... hooks) {
-        for (String hook : hooks) {
-            INSTALLED.remove(hook);
-        }
-    }
+   public static boolean has(String hook) {
+      return INSTALLED.contains(hook);
+   }
 
-    public static Field field(Class<?> owner, String mcp, String srg) {
-        for (String name : Srg.names(owner, false, mcp, srg)) {
-            try {
-                Field field = owner.getDeclaredField(name);
-                field.setAccessible(true);
-                return field;
-            } catch (NoSuchFieldException ignored) {
-            }
-        }
-        throw new RuntimeException("Missing field " + owner.getName() + "." + mcp);
-    }
+   static void on(String... hooks) {
+      Collections.addAll(INSTALLED, hooks);
+   }
+
+   static void off(String... hooks) {
+      for (String h : hooks) {
+         INSTALLED.remove(h);
+      }
+   }
+
+   public static Field field(Class<?> owner, String... names) {
+      for (String n : Srg.names(owner, false, names)) {
+         try {
+            Field f = owner.getDeclaredField(n);
+            f.setAccessible(true);
+            return f;
+         } catch (NoSuchFieldException var7) {
+         }
+      }
+
+      FuriahsVisuals.LOG.warn("Hooks: field {}.{} was not found; whatever needs it stays off", new Object[]{owner.getSimpleName(), names.length == 0 ? "?" : names[0]});
+      return null;
+   }
+
+   public static Method method(Class<?> owner, String[] names, Class<?>... params) {
+      for (String n : Srg.names(owner, true, names)) {
+         try {
+            Method m = owner.getDeclaredMethod(n, params);
+            m.setAccessible(true);
+            return m;
+         } catch (NoSuchMethodException var8) {
+         }
+      }
+
+      FuriahsVisuals.LOG.warn("Hooks: method {}.{} was not found; whatever needs it stays off", new Object[]{owner.getSimpleName(), names.length == 0 ? "?" : names[0]});
+      return null;
+   }
 }

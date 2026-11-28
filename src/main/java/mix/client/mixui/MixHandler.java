@@ -40,8 +40,23 @@ public class MixHandler {
 	private String prevOfflineName;
 	private ResourceLocation offlineSkin;
 	
+	private static MixHandler self;
+	
 	public MixHandler() {
 		instance = Mix.getInstance();
+		self = this;
+	}
+	
+	/**
+	 * Called after the wardrobe overwrites the current account skin so the
+	 * next EventLocationSkin rebuilds the DynamicTexture instead of keeping
+	 * the old one until the name changes.
+	 */
+	public static void invalidateOfflineSkin() {
+		if (self != null) {
+			self.offlineSkin = null;
+			self.prevOfflineName = null;
+		}
 	}
 	
 	@EventTarget
@@ -129,7 +144,7 @@ public class MixHandler {
 			
 			if(currentAccount.getType().equals(AccountType.OFFLINE)) {
 				
-				if(prevOfflineName != currentAccount.getName()) {
+				if(prevOfflineName == null || !prevOfflineName.equals(currentAccount.getName())) {
 					
 					if(currentAccount.getSkinFile() != null) {
 						try {

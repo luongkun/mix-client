@@ -7,7 +7,6 @@ import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import mix.client.mixui.visuals.furiah.fx.Rng;
-import mix.client.mixui.visuals.furiah.gui.widget.Widget;
 import mix.client.mixui.visuals.furiah.render.ColorUtil;
 import mix.client.mixui.visuals.furiah.render.Easing;
 import mix.client.mixui.visuals.furiah.setting.BooleanSetting;
@@ -19,7 +18,7 @@ import mix.client.mixui.visuals.furiah.setting.SettingStyle;
 import mix.client.mixui.visuals.furiah.setting.SliderSetting;
 import mix.client.mixui.visuals.furiah.setting.WidgetSetting;
 
-abstract class AmbientStyleBase implements SettingStyle {
+public abstract class AmbientStyleBase implements SettingStyle {
    protected static final double TWO_PI = Math.PI * 2;
    static final float FADE_IN = 0.9F;
    static final float FADE_OUT = 0.7F;
@@ -132,11 +131,16 @@ abstract class AmbientStyleBase implements SettingStyle {
          ? null
          : new BooleanSetting(k + ".collides", "Collides with Blocks", "Never passes into solid blocks.", spec.collides);
       this.preview = new WidgetSetting(k + ".preview", "Preview", "The style live, as its settings are now, on a dark backdrop or by day.") {
-         @Override
-         public Widget createWidget() {
-            return new AmbiencePreviewWidget(module, type);
-         }
+
       };
+   }
+
+   public void setEnabled(boolean enabled) {
+      this.on.set(enabled);
+   }
+
+   public boolean isEnabled() {
+      return this.on.get();
    }
 
    protected final <S extends Setting> S setting(S setting) {

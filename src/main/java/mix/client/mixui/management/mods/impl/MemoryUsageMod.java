@@ -8,12 +8,10 @@ import mix.client.mixui.management.event.EventTarget;
 import mix.client.mixui.management.event.impl.EventRender2D;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
 import mix.client.mixui.management.mods.settings.impl.ComboSetting;
 import mix.client.mixui.management.mods.settings.impl.combo.Option;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
-import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.animation.simple.SimpleAnimation;
 
 public class MemoryUsageMod extends SimpleHUDMod {
@@ -22,7 +20,6 @@ public class MemoryUsageMod extends SimpleHUDMod {
 	
 	private ComboSetting designSetting = new ComboSetting(TranslateText.DESIGN, this, TranslateText.SIMPLE, new ArrayList<Option>(Arrays.asList(
 			new Option(TranslateText.SIMPLE), new Option(TranslateText.FANCY))));
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	public MemoryUsageMod() {
 		super(TranslateText.MEMORY_USAGE, TranslateText.MEMORY_USAGE_DESCRIPTION);
@@ -64,10 +61,6 @@ public class MemoryUsageMod extends SimpleHUDMod {
 		return mem;
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.SERVER : null;
-	}
 	
 	private long getUsingMemory() {
 		

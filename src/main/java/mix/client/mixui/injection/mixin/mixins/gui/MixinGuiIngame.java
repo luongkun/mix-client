@@ -22,7 +22,6 @@ import mix.client.mixui.management.event.impl.EventRenderPumpkinOverlay;
 import mix.client.mixui.management.event.impl.EventRenderScoreboard;
 import mix.client.mixui.management.event.impl.EventRenderSelectedItem;
 import mix.client.mixui.management.event.impl.EventRenderTooltip;
-import mix.client.mixui.management.event.impl.EventRenderVisualizer;
 import mix.client.mixui.management.mods.impl.OldAnimationsMod;
 import mix.client.mixui.management.mods.impl.WebBrowserMod;
 import mix.client.mixui.mcef.Mcef;
@@ -78,20 +77,6 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
 	   mixin pass runs before that is true, so the handler took GuiIngame (and with
 	   it the whole in-game overlay) down. The embedded browser only animates when
 	   the game is idle otherwise. */
-	
-	@Inject(method = "renderGameOverlay", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;enableBlend()V", ordinal = 0, shift = At.Shift.AFTER), cancellable = true)
-	public void preRenderGameOverlay(float partialTicks, CallbackInfo callback) {
-        GlStateManager.disableAlpha();
-        GlStateManager.disableDepth();
-        GlStateManager.depthMask(false);
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-    	new EventRenderVisualizer(partialTicks).call();
-		GlStateManager.enableBlend();
-        GlStateManager.depthMask(true);
-        GlStateManager.enableDepth();
-        GlStateManager.enableAlpha();
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-	}
 	
 	@Inject(method = "renderGameOverlay", at = @At("TAIL"))
     public void postRenderGameOverlay(float partialTicks, CallbackInfo ci) {

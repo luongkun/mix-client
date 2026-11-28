@@ -4,52 +4,82 @@ import java.awt.Color;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.management.color.AccentColor;
-import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.color.Theme;
-import mix.client.mixui.management.color.palette.ColorPalette;
-import mix.client.mixui.management.color.palette.ColorType;
 
 /**
- * Small Material 3 inspired surface palette used by the rebuilt 8.0 style menu.
- * The rest of the client still uses the two legacy palette colours, this class
- * only derives the extra tones the new menu needs.
+ * Surface tokens for the module hub, tuned to the same look the Spotify song card
+ * already uses: near-black flat layers, hairline outlines and muted greys.
+ *
+ * <p>The hub used to borrow Material 3's tinted elevations from the legacy
+ * palette, which read as grey-blue cards on top of a glass panel. It now uses the
+ * card's own structure -- #121212 background, #181818 containers, #1F1F1F/#282828
+ * for raised states, 1px white-alpha hairlines (#B3B3B3 for secondary text) -- so
+ * the menu and the Spotify module share one visual language. Light themes keep
+ * the same structure on near-white paper, and liquid glass keeps a little
+ * transparency so the blurred game still reads through the chrome. Accent colours
+ * still come from the client, so a user theme changes the tint, not the layout.</p>
  */
 public class ModMenuTheme {
 
+	private static final Color DARK_SURFACE = new Color(18, 18, 18);
+	private static final Color DARK_CONTAINER = new Color(24, 24, 24);
+	private static final Color DARK_CONTAINER_LOW = new Color(20, 20, 20);
+	private static final Color DARK_CONTAINER_HIGH = new Color(31, 31, 31);
+	private static final Color DARK_CONTAINER_HIGHEST = new Color(42, 42, 42);
+
+	private static final Color LIGHT_SURFACE = new Color(250, 250, 250);
+	private static final Color LIGHT_CONTAINER = new Color(242, 242, 242);
+	private static final Color LIGHT_CONTAINER_LOW = new Color(246, 246, 246);
+	private static final Color LIGHT_CONTAINER_HIGH = new Color(235, 235, 235);
+	private static final Color LIGHT_CONTAINER_HIGHEST = new Color(226, 226, 226);
+
+	/** The menu panel itself. */
 	public static Color surface() {
-		return palette().getBackgroundColor(ColorType.DARK);
+		if (isLiquidGlass()) {
+			return new Color(DARK_SURFACE.getRed(), DARK_SURFACE.getGreen(), DARK_SURFACE.getBlue(), 232);
+		}
+		return isDark() ? DARK_SURFACE : LIGHT_SURFACE;
 	}
 
+	/** Cards, panels and pills that sit on top of the panel. */
 	public static Color surfaceContainer() {
-		return palette().getBackgroundColor(ColorType.NORMAL);
+		if (isLiquidGlass()) {
+			return new Color(DARK_CONTAINER.getRed(), DARK_CONTAINER.getGreen(), DARK_CONTAINER.getBlue(), 218);
+		}
+		return isDark() ? DARK_CONTAINER : LIGHT_CONTAINER;
 	}
 
+	/** Recessed areas: card bodies, icon tiles at rest, the nav rail. */
 	public static Color surfaceContainerLow() {
-		return mix(surfaceContainer(), surface(), 0.55F);
+		return isDark() ? DARK_CONTAINER_LOW : LIGHT_CONTAINER_LOW;
 	}
 
+	/** Hovered rows, chips and the back/reset buttons. */
 	public static Color surfaceContainerHigh() {
-		return mix(surfaceContainer(), onSurface(), isDark() ? 0.10F : 0.06F);
+		return isDark() ? DARK_CONTAINER_HIGH : LIGHT_CONTAINER_HIGH;
 	}
 
+	/** The strongest step: toggle tracks, close buttons, small chips. */
 	public static Color surfaceContainerHighest() {
-		return mix(surfaceContainer(), onSurface(), isDark() ? 0.15F : 0.10F);
+		return isDark() ? DARK_CONTAINER_HIGHEST : LIGHT_CONTAINER_HIGHEST;
 	}
 
 	public static Color onSurface() {
-		return palette().getFontColor(ColorType.DARK);
+		return isDark() ? Color.WHITE : new Color(18, 18, 18);
 	}
 
 	public static Color onSurfaceVariant() {
-		return palette().getFontColor(ColorType.NORMAL);
+		return isDark() ? new Color(179, 179, 179) : new Color(90, 90, 90);
 	}
 
+	/** 1px card border -- Spotify's #292929 against #121212. */
 	public static Color outline() {
-		return mix(onSurfaceVariant(), surface(), 0.62F);
+		return isDark() ? new Color(255, 255, 255, 26) : new Color(0, 0, 0, 26);
 	}
 
+	/** Even fainter divider lines inside a panel. */
 	public static Color outlineVariant() {
-		return mix(onSurfaceVariant(), surface(), 0.82F);
+		return isDark() ? new Color(255, 255, 255, 16) : new Color(0, 0, 0, 16);
 	}
 
 	public static Color primary() {
@@ -61,11 +91,13 @@ public class ModMenuTheme {
 	}
 
 	public static Color primaryContainer() {
-		return applyAlpha(accent().getColor1(), isDark() ? 46 : 34);
+		return applyAlpha(accent().getColor1(), isDark() ? 40 : 28);
 	}
 
 	public static Color onPrimaryContainer() {
-		return isDark() ? mix(accent().getColor1(), Color.WHITE, 0.45F) : mix(accent().getColor2(), Color.BLACK, 0.25F);
+		return isDark()
+				? mix(accent().getColor1(), Color.WHITE, 0.55F)
+				: mix(accent().getColor2(), Color.BLACK, 0.35F);
 	}
 
 	public static Color error() {
@@ -73,12 +105,17 @@ public class ModMenuTheme {
 	}
 
 	public static Color success() {
-		return new Color(76, 175, 111);
+		return new Color(30, 215, 96);
 	}
 
 	public static boolean isDark() {
 		Theme theme = theme();
-		return theme == Theme.DARK || theme == Theme.DARK_BLUE || theme == Theme.MIDNIGHT || theme == Theme.DARK_PURPLE;
+		return theme == Theme.DARK || theme == Theme.DARK_BLUE || theme == Theme.MIDNIGHT
+				|| theme == Theme.DARK_PURPLE || theme == Theme.LIQUID_GLASS;
+	}
+
+	private static boolean isLiquidGlass() {
+		return theme() == Theme.LIQUID_GLASS;
 	}
 
 	public static Color applyAlpha(Color color, int alpha) {
@@ -92,11 +129,6 @@ public class ModMenuTheme {
 				(int) (a.getGreen() + (b.getGreen() - a.getGreen()) * amount),
 				(int) (a.getBlue() + (b.getBlue() - a.getBlue()) * amount),
 				(int) (a.getAlpha() + (b.getAlpha() - a.getAlpha()) * amount));
-	}
-
-	private static ColorPalette palette() {
-		ColorManager manager = Mix.getInstance().getColorManager();
-		return manager.getPalette();
 	}
 
 	private static AccentColor accent() {

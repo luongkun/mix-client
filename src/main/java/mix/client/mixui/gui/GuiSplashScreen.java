@@ -6,8 +6,6 @@ import org.lwjgl.opengl.GL11;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.management.nanovg.NanoVGManager;
-import mix.client.mixui.management.nanovg.font.Fonts;
-import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.GlUtils;
 import mix.client.mixui.utils.animation.normal.Animation;
 import mix.client.mixui.utils.animation.normal.Direction;
@@ -64,7 +62,7 @@ public class GuiSplashScreen {
 	        
 			nvg.setupAndDraw(() -> {
 				nvg.drawRect(0, 0, sr.getScaledWidth(), sr.getScaledHeight(), Color.BLACK);
-				nvg.drawCenteredText(Icon.MIX, sr.getScaledWidth() / 2, (sr.getScaledHeight() / 2) - (nvg.getTextHeight(Icon.MIX, 130, Fonts.ICON) / 2) - 1, new Color(255, 255, 255, (int) (fadeAnimation.getValue() * 255)), 130, Fonts.ICON);
+				MixLogo.draw(nvg, sr.getScaledWidth() / 2F, sr.getScaledHeight() / 2F, 130F, (float) fadeAnimation.getValue());
 			});
 			
 	        framebuffer.unbindFramebuffer();

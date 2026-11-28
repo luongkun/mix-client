@@ -19,8 +19,6 @@
       "chunk.MixinRenderChunk",
       "chunk.MixinVisGraph",
       "client.MixinMinecraft",
-      "dango.MixinDynamicIslandModule",
-      "dango.MixinSongCardModule",
       "entity.MixinAbstractClientPlayer",
       "entity.MixinBaseAttribute",
       "entity.MixinEntity",

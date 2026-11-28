@@ -5,6 +5,8 @@
  *        --version 1.1.2 --changelog "OptiFine flicker fix"
  *   node tools/make-update-manifest.mjs --base https://host/mixclient \
  *        --launcher launcher-desktop/release/win-unpacked/resources/app.asar
+ *   node tools/make-update-manifest.mjs --base https://github.com/owner/repo/releases/latest/download \
+ *        --launcher launcher-desktop/release/win-unpacked/resources --github-release
  *
  * Two sections:
  *   files    — the game build (build/dist): jars, lib/, optifine/
@@ -12,12 +14,18 @@
  *
  * Upload the whole dist folder plus update.json to --base; the launcher
  * downloads only what the manifest lists and verifies every sha256.
+ *
+ * The manifest is signed before it is written (Ed25519, see
+ * lib/update-signing.mjs). The launcher rejects an unsigned manifest, so there
+ * is no way to emit one: the key comes from --sign-key, MIXCLIENT_UPDATE_KEY or
+ * the default file, and a missing key stops the tool.
  */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keyPath, loadPrivateKey, signManifest } from './lib/update-signing.mjs';
 
 /* defaults resolve against the repo, not the caller's cwd, so the npm script
    works from launcher-desktop/ as well */
@@ -45,6 +53,14 @@ const dist = path.resolve(argument('dist', path.join(repoRoot, 'build/dist')));
 const base = argument('base', '').replace(/\/+$/, '');
 const changelog = argument('changelog', '');
 const out = path.resolve(argument('out', path.join(dist, 'update.json')));
+const githubRelease = process.argv.includes('--github-release');
+
+function assetName(relative, launcherSection) {
+  if (!githubRelease) {
+    return launcherSection ? `launcher/${relative}` : relative;
+  }
+  return (launcherSection ? 'launcher--' : '') + relative.replace(/[\\/]/g, '--');
+}
 
 if (!base) {
   console.error('Missing --base (the URL prefix the dist folder is served from).');
@@ -94,7 +110,7 @@ const files = walk(dist)
     const absolute = path.join(dist, relative);
     return {
       path: relative,
-      url: `${base}/${relative}`,
+      url: `${base}/${assetName(relative, false)}`,
       sha256: sha256(absolute),
       size: fs.statSync(absolute).size
     };
@@ -148,7 +164,7 @@ if (launcherInput) {
     const absolute = path.join(resolved.root, relative);
     return {
       path: relative,
-      url: `${base}/launcher/${relative}`,
+      url: `${base}/${assetName(relative, true)}`,
       sha256: sha256(absolute),
       size: fs.statSync(absolute).size
     };
@@ -160,18 +176,26 @@ const manifest = { version: String(version), changelog, generatedAt: Date.now(),
 if (launcher) {
   manifest.launcher = launcher;
 }
-fs.writeFileSync(out, JSON.stringify(manifest, null, 2), 'utf8');
+const keyFile = keyPath(argument('sign-key', ''));
+const privateKey = loadPrivateKey(keyFile);
+if (!privateKey) {
+  console.error(`No signing key at ${keyFile}. Create one with tools/make-update-key.mjs, or pass --sign-key <private.pem>.`);
+  process.exit(1);
+}
+const envelope = signManifest(manifest, privateKey);
+fs.writeFileSync(out, JSON.stringify(envelope, null, 2), 'utf8');
 
 const bytes = files.reduce((total, file) => total + file.size, 0);
 console.log(`update.json: version ${manifest.version}, ${files.length} files, ${(bytes / 1048576).toFixed(1)} MB`);
 if (launcher) {
   const launcherBytes = launcher.files.reduce((total, file) => total + file.size, 0);
   console.log(
-    `launcher ${launcher.version}: ${launcher.files.length} file(s), ${(launcherBytes / 1048576).toFixed(1)} MB (served from ${base}/launcher/)`
+    `launcher ${launcher.version}: ${launcher.files.length} file(s), ${(launcherBytes / 1048576).toFixed(1)} MB (served from ${base}/)`
   );
 } else {
   console.log('launcher: not included (pass --launcher <app.asar|resources dir>)');
 }
+console.log(`signed with key ${envelope.keyId} (${path.basename(keyFile)})`);
 console.log(`written to ${out}`);
 for (const file of files) {
   console.log(`  ${file.path}  ${(file.size / 1024).toFixed(0)} KB`);

@@ -87,7 +87,7 @@ for (const [mode, flag, logName] of modes) {
     legacyForgeJarScanWarnings: gameLog.includes('probably a corrupt zip'),
     shutdownDisplayError: gameLog.includes('java.lang.IllegalStateException: Display not created')
   };
-  const expectedShots = ['ui-home', 'ui-module', 'ui-setting', 'ui-music', 'ui-hud'];
+  const expectedShots = ['ui-mainmenu', 'ui-home', 'ui-module', 'ui-setting', 'ui-music', 'ui-hud'];
   const missingScreenshots = expectedShots.filter(name => !screenshots.includes(name) && !screenshots.includes(name + '.png'));
   const passed = code === 0 && !timedOut && !spawnError
     && gameLog.includes('[MixClient] MIXCLIENT_SMOKE_OK')

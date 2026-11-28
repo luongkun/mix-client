@@ -68,7 +68,7 @@ public final class ModIcons {
 		put("UHCOverlayMod", MaterialIcons.MONITOR_HEART);
 		put("TNTTimerMod", MaterialIcons.LOCAL_FIRE_DEPARTMENT);
 		put("SoundSubtitlesMod", MaterialIcons.SUBTITLES);
-		put("MusicInfoMod", MaterialIcons.MUSIC_NOTE);
+		put("SpotifyMod", MaterialIcons.MUSIC_NOTE);
 		put("MinimapMod", MaterialIcons.MAP);
 		put("WaypointMod", MaterialIcons.PIN_DROP);
 		put("BreadcrumbsMod", MaterialIcons.ROUTE);
@@ -112,13 +112,10 @@ public final class ModIcons {
 		put("GlintColorMod", MaterialIcons.AUTO_AWESOME);
 		put("ColorSaturationMod", MaterialIcons.PALETTE);
 		put("DamageTintMod", MaterialIcons.COLORIZE);
-		put("HitColorMod", MaterialIcons.COLORIZE);
 		put("HitBoxMod", MaterialIcons.CROP_SQUARE);
 		put("ClickEffectMod", MaterialIcons.TOUCH_APP);
-		put("DamageParticlesMod", MaterialIcons.GRAIN);
 		put("ParticleCustomizerMod", MaterialIcons.GRAIN);
 		put("BloodParticlesMod", MaterialIcons.WATER_DROP);
-		put("KillEffectsMod", MaterialIcons.AUTO_AWESOME);
 		put("ProjectileTrailMod", MaterialIcons.TRAIL_LENGTH);
 		put("ShinyPotsMod", MaterialIcons.DIAMOND);
 		put("EntityCullingMod", MaterialIcons.VISIBILITY_OFF);
@@ -146,8 +143,6 @@ public final class ModIcons {
 		put("ChatMod", MaterialIcons.CHAT);
 		put("ChatTranslateMod", MaterialIcons.TRANSLATE);
 		put("ClientSpooferMod", MaterialIcons.BADGE);
-		put("DangoIslandMod", MaterialIcons.MUSIC_NOTE);
-		put("DangoSongCardMod", MaterialIcons.ALBUM);
 		put("DiscordRPCMod", MaterialIcons.FORUM);
 		put("FPSBoostMod", MaterialIcons.SPEED);
 		put("FPSLimiterMod", MaterialIcons.SLOW_MOTION_VIDEO);
@@ -230,7 +225,7 @@ public final class ModIcons {
 			return MaterialIcons.EXPLORE;
 		}
 
-		if (className.contains("Music") || className.contains("Dango") || className.contains("Sound") || className.contains("Kill")) {
+		if (className.contains("Music") || className.contains("Sound") || className.contains("Kill")) {
 			return MaterialIcons.MUSIC_NOTE;
 		}
 

@@ -4,11 +4,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 
 import mix.client.mixui.management.mods.impl.*;
+import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.settings.Setting;
-import mix.client.mixui.visuals.ambience.AmbienceMod;
-import mix.client.mixui.visuals.landing.LandingImpactMod;
-import mix.client.mixui.visuals.particles.ParticlesMod;
-import mix.client.mixui.visuals.trails.TrailsMod;
 
 public class ModManager {
 
@@ -16,7 +13,6 @@ public class ModManager {
 	private ArrayList<Setting> settings = new ArrayList<Setting>();
 	
 	public void init() {
-		mods.add(new AmbienceMod());
 		mods.add(new AppleSkinMod());
 		mods.add(new ArmorStatusMod());
 		mods.add(new ArrayListMod());
@@ -46,11 +42,8 @@ public class ModManager {
 		mods.add(new CPSDisplayMod());
 		mods.add(new CrosshairMod());
 		mods.add(new CustomHeldItemsMod());
-		mods.add(new DamageParticlesMod());
-		mods.add(new DamageTiltMod());
 		mods.add(new DamageTintMod());
-		mods.add(new DangoIslandMod());
-		mods.add(new DangoSongCardMod());
+		mods.add(new SpotifyMod());
 		mods.add(new DayCounterMod());
 		mods.add(new DiscordRPCMod());
 		mods.add(new EntityCullingMod());
@@ -68,7 +61,6 @@ public class ModManager {
 		mods.add(new GodbridgeAssistMod());
 		mods.add(new HealthDisplayMod());
 		mods.add(new HitBoxMod());
-		mods.add(new HitColorMod());
 		mods.add(new HitDelayFixMod());
 		mods.add(new HorseStatsMod());
 		mods.add(new HypixelMod());
@@ -82,8 +74,6 @@ public class ModManager {
 		mods.add(new JumpCircleMod());
 		mods.add(new JumpResetIndicatorMod());
 		mods.add(new KeystrokesMod());
-		mods.add(new LandingImpactMod());
-		mods.add(new KillEffectsMod());
 		mods.add(new KillSoundsMod());
 		mods.add(new MechvibesMod());
 		mods.add(new MemoryUsageMod());
@@ -95,7 +85,6 @@ public class ModManager {
 		mods.add(new ModernHotbarMod());
 		mods.add(new MotionBlurMod());
 		mods.add(new MouseStrokesMod());
-		mods.add(new MusicInfoMod());
 		mods.add(new NameDisplayMod());
 		mods.add(new NameProtectMod());
 		mods.add(new NametagMod());
@@ -105,7 +94,6 @@ public class ModManager {
 		mods.add(new OverlayEditorMod());
 		mods.add(new PackDisplayMod());
 		mods.add(new ParticleCustomizerMod());
-		mods.add(new ParticlesMod());
 		mods.add(new PingDisplayMod());
 		mods.add(new PitchDisplayMod());
 		mods.add(new PlayerCounterMod());
@@ -142,7 +130,6 @@ public class ModManager {
 		mods.add(new TNTTimerMod());
 		mods.add(new ToggleSneakMod());
 		mods.add(new ToggleSprintMod());
-		mods.add(new TrailsMod());
 		mods.add(new UHCOverlayMod());
 		mods.add(new ViaVersionMod());
 		mods.add(new WaveyCapesMod());

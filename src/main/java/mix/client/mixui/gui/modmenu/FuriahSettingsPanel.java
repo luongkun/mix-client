@@ -3,6 +3,7 @@ package mix.client.mixui.gui.modmenu;
 import java.awt.Color;
 import java.awt.Desktop;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,8 @@ import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
-import mix.client.mixui.visuals.FuriahVisualMod;
+import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
+import mix.client.mixui.visuals.furiah.module.Module;
 import mix.client.mixui.visuals.furiah.module.particles.ImageAssignmentSetting;
 import mix.client.mixui.visuals.furiah.module.particles.LibraryImageSetting;
 import mix.client.mixui.visuals.furiah.module.particles.ParticlesModule;
@@ -28,13 +30,14 @@ import mix.client.mixui.visuals.furiah.setting.ModeSetting;
 import mix.client.mixui.visuals.furiah.setting.Setting;
 import mix.client.mixui.visuals.furiah.setting.SliderSetting;
 import mix.client.mixui.visuals.furiah.setting.TextSetting;
+import mix.client.mixui.visuals.furiah.setting.WidgetSetting;
 
 public final class FuriahSettingsPanel {
     private final Scroll scroll = new Scroll();
     private final Map<Setting, Rect> rows = new HashMap<Setting, Rect>();
     private final Map<Setting, Rect> sliders = new HashMap<Setting, Rect>();
     private final Map<ColorSetting, Map<String, Rect>> colorSliders = new HashMap<ColorSetting, Map<String, Rect>>();
-    private FuriahVisualMod mod;
+    private Module module;
     private Setting dragging;
     private ColorSetting colorDragging;
     private String colorDragKey;
@@ -47,11 +50,11 @@ public final class FuriahSettingsPanel {
     private Rect imageFolderButton;
 
     public boolean isOpen() {
-        return mod != null;
+        return module != null;
     }
 
-    public void open(FuriahVisualMod mod) {
-        this.mod = mod;
+    public void open(Module module) {
+        this.module = module;
         this.dragging = null;
         this.colorDragging = null;
         this.colorDragKey = null;
@@ -62,7 +65,7 @@ public final class FuriahSettingsPanel {
     }
 
     public void close() {
-        mod = null;
+        module = null;
         dragging = null;
         colorDragging = null;
         colorDragKey = null;
@@ -74,7 +77,7 @@ public final class FuriahSettingsPanel {
 
     public void draw(NanoVGManager nvg, int mouseX, int mouseY, float partialTicks,
                      float categoryX, float categoryY, float categoryWidth, float categoryHeight) {
-        if (mod == null) {
+        if (module == null) {
             return;
         }
         panelWidth = Math.min(540F, categoryWidth - 40F);
@@ -83,7 +86,7 @@ public final class FuriahSettingsPanel {
         panelY = categoryY + (categoryHeight - panelHeight) / 2F;
         closeButton = new Rect(panelX + panelWidth - 40F, panelY + 16F, 24F, 24F);
         resetButton = new Rect(panelX + panelWidth - 148F, panelY + 16F, 96F, 24F);
-        imageFolderButton = mod.getEffect() instanceof ParticlesModule
+        imageFolderButton = module instanceof ParticlesModule
                 ? new Rect(panelX + panelWidth - 252F, panelY + 16F, 92F, 24F) : null;
 
         nvg.drawRoundedRect(categoryX, categoryY, categoryWidth, categoryHeight, 0F,
@@ -92,7 +95,7 @@ public final class FuriahSettingsPanel {
                 ModMenuTheme.surfaceContainerLow());
         nvg.drawGradientOutlineRoundedRect(panelX, panelY, panelWidth, panelHeight, 18F, 1.5F,
                 ModMenuTheme.primaryContainer(), ModMenuTheme.primaryContainer());
-        nvg.drawText(mod.getName(), panelX + 20F, panelY + 20F, ModMenuTheme.onSurface(),
+        nvg.drawText(module.getName(), panelX + 20F, panelY + 20F, ModMenuTheme.onSurface(),
                 15F, Fonts.DEMIBOLD);
         nvg.drawText(TranslateText.SETTINGS.getText(), panelX + 20F, panelY + 42F,
                 ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
@@ -102,7 +105,13 @@ public final class FuriahSettingsPanel {
         }
         drawButton(nvg, closeButton, Icon.X, true);
 
-        List<Setting> settings = mod.getFuriahSettings();
+        List<Setting> settings = new ArrayList<Setting>();
+        for (Setting setting : module.getSettings()) {
+            if (!"enabled".equals(setting.getId()) && !(setting instanceof WidgetSetting)
+                    && setting.showInMenu() && setting.isVisible()) {
+                settings.add(setting);
+            }
+        }
         float viewportY = panelY + 66F;
         float viewportHeight = panelHeight - 84F;
         float contentHeight = 0F;
@@ -137,7 +146,7 @@ public final class FuriahSettingsPanel {
     }
 
     public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
-        if (mod == null || mouseButton != 0) {
+        if (module == null || mouseButton != 0) {
             return;
         }
         if (closeButton != null && closeButton.contains(mouseX, mouseY)) {
@@ -146,13 +155,14 @@ public final class FuriahSettingsPanel {
         }
         if (imageFolderButton != null && imageFolderButton.contains(mouseX, mouseY)) {
             try {
-                Desktop.getDesktop().open(((ParticlesModule) mod.getEffect()).imageFolder());
+                Desktop.getDesktop().open(((ParticlesModule) module).imageFolder());
             } catch (Exception ignored) {
             }
             return;
         }
         if (resetButton != null && resetButton.contains(mouseX, mouseY)) {
-            mod.resetSettings();
+            module.resetToDefaults();
+            saveSettings();
             textEditing = null;
             return;
         }
@@ -170,7 +180,7 @@ public final class FuriahSettingsPanel {
             if (setting instanceof BooleanSetting) {
                 BooleanSetting bool = (BooleanSetting) setting;
                 bool.set(!bool.get());
-                mod.saveSettings();
+                saveSettings();
             } else if (setting instanceof SliderSetting) {
                 Rect track = sliders.get(setting);
                 if (track != null && track.contains(mouseX, mouseY)) {
@@ -186,7 +196,7 @@ public final class FuriahSettingsPanel {
                 } else {
                     mode.setIndex(mode.getIndex() + 1);
                 }
-                mod.saveSettings();
+                saveSettings();
             } else if (setting instanceof ColorSetting) {
                 colorClicked((ColorSetting) setting, row, mouseX, mouseY);
             } else if (setting instanceof EnumSetSetting) {
@@ -352,8 +362,8 @@ public final class FuriahSettingsPanel {
                 ModMenuTheme.surfaceContainerHighest());
         nvg.drawCenteredText(ModeSetting.displayName(setting.getMode()),
                 row.x + row.width - 77F, row.y + 13F, Color.WHITE, 9.5F, Fonts.MEDIUM);
-        if (mod.getEffect() instanceof ParticlesModule) {
-            ParticlesModule particles = (ParticlesModule) mod.getEffect();
+        if (module instanceof ParticlesModule) {
+            ParticlesModule particles = (ParticlesModule) module;
             particles.ensureLibrary();
             List<String> names = particles.imageNames();
             float x = row.x + 12F;
@@ -458,13 +468,13 @@ public final class FuriahSettingsPanel {
                     break;
                 }
             }
-            mod.saveSettings();
+            saveSettings();
             return;
         }
         if (mouseX >= row.x + 74F && mouseX <= row.x + 314F && localY >= 31F && localY <= 51F) {
             int index = Math.max(0, Math.min(11, (int) ((mouseX - row.x - 74F) / 20F)));
             setting.setColorA(Color.getHSBColor(index / 12F, 0.78F, 1.0F).getRGB());
-            mod.saveSettings();
+            saveSettings();
             return;
         }
         if (setting.getMode() == ColorSetting.Mode.GRADIENT
@@ -472,7 +482,7 @@ public final class FuriahSettingsPanel {
                 && localY >= 55F && localY <= 75F) {
             int index = Math.max(0, Math.min(11, (int) ((mouseX - row.x - 74F) / 20F)));
             setting.setColorB(Color.getHSBColor(index / 12F, 0.78F, 1.0F).getRGB());
-            mod.saveSettings();
+            saveSettings();
         }
     }
 
@@ -488,7 +498,7 @@ public final class FuriahSettingsPanel {
             }
             if (mouseX >= x && mouseX <= x + width && mouseYOrLocal(localY, y, row.y)) {
                 setting.toggle(value);
-                mod.saveSettings();
+                saveSettings();
                 return;
             }
             x += width + 6F;
@@ -503,13 +513,13 @@ public final class FuriahSettingsPanel {
         if (mouseX > row.x + row.width - 142F && localY < 32F) {
             ImageAssignmentSetting.Mode[] values = ImageAssignmentSetting.Mode.values();
             setting.setMode(values[(setting.getMode().ordinal() + 1) % values.length]);
-            mod.saveSettings();
+            saveSettings();
             return;
         }
-        if (!(mod.getEffect() instanceof ParticlesModule)) {
+        if (!(module instanceof ParticlesModule)) {
             return;
         }
-        ParticlesModule particles = (ParticlesModule) mod.getEffect();
+        ParticlesModule particles = (ParticlesModule) module;
         particles.ensureLibrary();
         List<String> names = particles.imageNames();
         float x = row.x + 12F;
@@ -527,7 +537,7 @@ public final class FuriahSettingsPanel {
             }
             if (mouseX >= x && mouseX <= x + width && localY >= y - row.y && localY <= y - row.y + 20F) {
                 setting.click(name);
-                mod.saveSettings();
+                saveSettings();
                 return;
             }
             x += width + 6F;
@@ -563,14 +573,14 @@ public final class FuriahSettingsPanel {
         } else if ("Scroll".equals(colorDragKey)) {
             colorDragging.setScrollSpeed(value);
         }
-        mod.saveSettings();
+        saveSettings();
     }
 
     private void updateSlider(Setting setting, int mouseX, Rect track) {
         SliderSetting slider = (SliderSetting) setting;
         float fraction = Math.max(0F, Math.min(1F, (mouseX - track.x) / track.width));
         slider.set(slider.getMin() + fraction * (slider.getMax() - slider.getMin()));
-        mod.saveSettings();
+        saveSettings();
     }
 
     private void beginText(Setting setting, String value) {
@@ -585,12 +595,16 @@ public final class FuriahSettingsPanel {
         } else if (textEditing instanceof LibraryImageSetting) {
             ((LibraryImageSetting) textEditing).set(textBuffer.toString());
         }
-        mod.saveSettings();
+        saveSettings();
     }
 
     private void finishText() {
         applyText();
         textEditing = null;
+    }
+
+    private void saveSettings() {
+        FuriahsVisuals.instance.getConfig().saveIfDirty();
     }
 
     private float height(Setting setting) {

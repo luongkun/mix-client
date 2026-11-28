@@ -20,7 +20,6 @@ import net.minecraft.util.ResourceLocation;
 public class HUDMod extends Mod {
 
     public static final float HUD_FONT_SIZE = 9.0F;
-    public static final float HUD_ICON_SIZE = 10.4F;
     public static final float HUD_HEIGHT = 18.0F;
     public static final float HUD_PADDING_X = 5.5F;
     public static final float HUD_PADDING_Y = 5.5F;
@@ -37,11 +36,8 @@ public class HUDMod extends Mod {
 	 * {@link #setX(int)} / {@link #setY(int)} 一被调用就置 true —— 这两条路正好覆盖
 	 * 「GuiEditHUD 拖动」与「ProfileManager.load 读回坐标」两种合法来源。</p>
 	 *
-	 * <p>存在的意义：{@code DangoIslandMod} / {@code DangoSongCardMod} 原本各自用一个
-	 * 私有的 {@code placed} 布尔，在第一次 draw 时把坐标强行改成「顶部居中 / 右下角」。
-	 * 那个布尔只看「画过没有」，不看「profile 里有没有坐标」，于是每次重进游戏都会
-	 * 把已经保存的位置覆盖成默认值 —— 用户拖完退出重进就回到原位。改成问这里之后，
-	 * 只有真的没有来源的第一次才落默认位置。</p>
+	 * <p>存在的意义：首次出现要贴默认角的紧凑 HUD 不能只看「画过没有」，
+	 * 否则每次重进游戏都会把已经保存的位置覆盖掉。</p>
 	 */
 	private boolean positionSettled;
 
@@ -218,13 +214,14 @@ public class HUDMod extends Mod {
 		boolean isShadow = theme.getTranslate().equals(TranslateText.SHADOW);
 		boolean isDark = theme.getTranslate().equals(TranslateText.DARK);
 		boolean isLight = theme.getTranslate().equals(TranslateText.LIGHT);
+		boolean isLiquidGlass = theme.getTranslate().equals(TranslateText.LIQUID_GLASS);
 		
 		float lastWidth = width * scale;
 		float lastHeight = height * scale;
 		float x = this.x + (addX * scale);
 		float y = this.y + (addY * scale);
 		
-		if(alpha > 0.01F && (isNormal || isVanilla || isShadow || isDark || isLight)) {
+		if(alpha > 0.01F && (isNormal || isVanilla || isShadow || isDark || isLight || isLiquidGlass)) {
 			nvg.drawShadow(x, y, lastWidth, lastHeight, radius, Math.max(1, Math.round(7.0F * alpha)));
 		}else if(alpha > 0.01F && (isGlow || isVanillaGlow)) {
 			nvg.drawGradientShadow(x, y, lastWidth, lastHeight, radius, currentColor.getColor1(), currentColor.getColor2());
@@ -242,7 +239,20 @@ public class HUDMod extends Mod {
 					ColorUtils.applyAlpha(currentColor.getColor2(), (int)(255 * alpha)));
 		}
 		
-		if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
+		if(isLiquidGlass) {
+			nvg.drawVerticalGradientRoundedRect(x, y, lastWidth, lastHeight, radius,
+					new Color(66, 77, 90, (int)(132 * alpha)),
+					new Color(12, 16, 21, (int)(218 * alpha)));
+			nvg.drawOutlineRoundedRect(x + 0.5F, y + 0.5F, lastWidth - 1.0F, lastHeight - 1.0F,
+					Math.max(0.0F, radius - 0.5F), 1.0F,
+					new Color(226, 235, 244, (int)(52 * alpha)));
+			float highlightHeight = Math.min(lastHeight * 0.45F, 12.0F);
+			nvg.drawVerticalGradientRoundedRectVarying(x + 1.0F, y + 1.0F,
+					lastWidth - 2.0F, highlightHeight, Math.max(0.0F, radius - 1.0F),
+					Math.max(0.0F, radius - 1.0F), 0.0F, 0.0F,
+					new Color(255, 255, 255, (int)(30 * alpha)),
+					new Color(255, 255, 255, 0));
+		}else if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
 			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(0, 0, 0, (int)(100 * alpha)));
 		}else if(isNormal || isGlow) {
 			nvg.drawGradientRoundedRect(x, y, lastWidth, lastHeight, radius,
@@ -313,6 +323,9 @@ public class HUDMod extends Mod {
 		boolean isDark = theme.getTranslate().equals(TranslateText.DARK);
 		boolean isLight = theme.getTranslate().equals(TranslateText.LIGHT);
 		
+		if(theme.getTranslate().equals(TranslateText.LIQUID_GLASS)) {
+			return new Color(241, 245, 249, alpha);
+		}
 		if(isDark || isLight) {
 			return Mix.getInstance().getColorManager().getCurrentColor().getInterpolateColor(alpha);
 		}
@@ -340,9 +353,8 @@ public class HUDMod extends Mod {
 	/**
 	 * 位置是否已经有来源（拖过 / 从 profile 读回）。
 	 *
-	 * <p>给 {@code DangoIslandMod} / {@code DangoSongCardMod} 这类「首次出现要贴默认角」
-	 * 的 HUD 用：它们不能在第一次 draw 时无条件覆盖坐标，否则会把 profile 里读回来的
-	 * 位置冲掉。</p>
+	 * <p>给首次出现要贴默认角的 HUD 用：不能在第一次 draw 时无条件覆盖坐标，
+	 * 否则会把 profile 里读回来的位置冲掉。</p>
 	 */
 	public boolean hasPosition() {
 		return positionSettled;

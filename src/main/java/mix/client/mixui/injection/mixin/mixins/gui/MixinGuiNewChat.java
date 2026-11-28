@@ -22,6 +22,7 @@ import mix.client.mixui.hooks.GuiNewChatHook;
 import mix.client.mixui.management.mods.impl.ChatMod;
 import mix.client.mixui.management.mods.impl.ChatTranslateMod;
 import mix.client.mixui.utils.MathUtils;
+import mix.client.mixui.visuals.furiah.core.FuriahRuntime;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ChatLine;
 import net.minecraft.client.gui.FontRenderer;
@@ -104,7 +105,7 @@ public abstract class MixinGuiNewChat extends Gui {
 	   it. Injecting at HEAD and cancelling has the same effect. */
 	@Inject(method = "printChatMessage", at = @At("HEAD"), cancellable = true)
 	public void printChatMessage(IChatComponent component, CallbackInfo ci) {
-		
+		FuriahRuntime.get().chat(component.getUnformattedText());
 		ChatMod mod = ChatMod.getInstance();
     	
 		if(mod.isToggled() && mod.getCompactSetting().isToggled()) {

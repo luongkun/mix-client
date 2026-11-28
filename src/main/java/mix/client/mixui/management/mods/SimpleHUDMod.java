@@ -15,20 +15,14 @@ public class SimpleHUDMod extends HUDMod {
 		
 		Mix instance = Mix.getInstance();
 		NanoVGManager nvg = instance.getNanoVGManager();
-		boolean hasIcon = getIcon() != null;
-		float addX = hasIcon ? this.getTextWidth(getIcon(), HUD_ICON_SIZE, Fonts.ICON) + HUD_ICON_GAP : 0;
 		
 		if(getText() != null) {
 			nvg.setupAndDraw(() -> {
 				
-				float bgWidth = (this.getTextWidth(this.getText(), HUD_FONT_SIZE, Fonts.REGULAR) + HUD_PADDING_X * 2F) + addX;
+				float bgWidth = this.getTextWidth(this.getText(), HUD_FONT_SIZE, Fonts.REGULAR) + HUD_PADDING_X * 2F;
 				
 				this.drawBackground(bgWidth, HUD_HEIGHT);
-				this.drawText(this.getText(), HUD_PADDING_X + addX, HUD_PADDING_Y, HUD_FONT_SIZE, Fonts.REGULAR);
-				
-				if(hasIcon) {
-					this.drawText(getIcon(), HUD_PADDING_X, 4F, HUD_ICON_SIZE, Fonts.ICON);
-				}
+				this.drawText(this.getText(), HUD_PADDING_X, HUD_PADDING_Y, HUD_FONT_SIZE, Fonts.REGULAR);
 				
 				this.setWidth((int) bgWidth);
 				this.setHeight((int) HUD_HEIGHT);
@@ -37,10 +31,6 @@ public class SimpleHUDMod extends HUDMod {
 	}
 	
 	public String getText() {
-		return null;
-	}
-	
-	public String getIcon() {
 		return null;
 	}
 }

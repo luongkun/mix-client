@@ -15,6 +15,7 @@ import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.color.Theme;
 import mix.client.mixui.management.file.FileManager;
 import mix.client.mixui.management.language.Language;
+import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.HUDMod;
 import mix.client.mixui.management.mods.Mod;
 import mix.client.mixui.management.mods.ModManager;
@@ -34,6 +35,8 @@ import mix.client.mixui.utils.file.FileUtils;
 
 public class ProfileManager {
 
+	private static final int THEME_SCHEMA = 2;
+	private static final int BACKGROUND_SCHEMA = 2;
 	private CopyOnWriteArrayList<Profile> profiles = new CopyOnWriteArrayList<Profile>();
 	private BackgroundManager backgroundManager;
 	
@@ -116,6 +119,8 @@ public class ProfileManager {
 			appJsonObject.addProperty("Theme", colorManager.getTheme().getId());
 			appJsonObject.addProperty("Background", backgroundManager.getCurrentBackground().getId());
 			appJsonObject.addProperty("Language", instance.getLanguageManager().getCurrentLanguage().getId());
+			appJsonObject.addProperty("Theme Schema", THEME_SCHEMA);
+			appJsonObject.addProperty("Background Schema", BACKGROUND_SCHEMA);
 			
 			jsonObject.add("Appearance", appJsonObject);
 			
@@ -237,9 +242,19 @@ public class ProfileManager {
             JsonObject appJsonObject = JsonUtils.getObjectProperty(jsonObject, "Appearance");
 			JsonObject modJsonObject = JsonUtils.getObjectProperty(jsonObject, "Mods");
 			
-			colorManager.setCurrentColor(colorManager.getColorByName(JsonUtils.getStringProperty(appJsonObject, "Accent Color", "Teal Love")));
-			colorManager.setTheme(Theme.getThemeById(JsonUtils.getIntProperty(appJsonObject, "Theme", Theme.LIGHT.getId())));
-			backgroundManager.setCurrentBackground(backgroundManager.getBackgroundById(JsonUtils.getIntProperty(appJsonObject, "Background", 0)));
+			int themeSchema = JsonUtils.getIntProperty(appJsonObject, "Theme Schema", 1);
+			int themeId = JsonUtils.getIntProperty(appJsonObject, "Theme", Theme.LIQUID_GLASS.getId());
+			if (themeSchema < THEME_SCHEMA && themeId == Theme.LIGHT.getId()) {
+				themeId = Theme.LIQUID_GLASS.getId();
+			}
+			colorManager.setCurrentColor(colorManager.getColorByName(JsonUtils.getStringProperty(appJsonObject, "Accent Color", "Default")));
+			colorManager.setTheme(Theme.getThemeById(themeId));
+			int backgroundSchema = JsonUtils.getIntProperty(appJsonObject, "Background Schema", 1);
+			int backgroundId = JsonUtils.getIntProperty(appJsonObject, "Background", 0);
+			if (backgroundSchema < BACKGROUND_SCHEMA && backgroundId >= 1 && backgroundId <= 3) {
+				backgroundId = 0;
+			}
+			backgroundManager.setCurrentBackground(backgroundManager.getBackgroundById(backgroundId));
 			instance.getLanguageManager().setCurrentLanguage(Language.getLanguageById(JsonUtils.getStringProperty(appJsonObject, "Language", Language.ENGLISH.getId())));
 			
 			for(Mod m : modManager.getMods()) {
@@ -285,8 +300,13 @@ public class ProfileManager {
 								if(s instanceof ComboSetting) {
 									
 									ComboSetting cSetting = (ComboSetting) s;
-									
-									cSetting.setOption(cSetting.getOptionByNameKey(JsonUtils.getStringProperty(sJsonObject, s.getNameKey(), cSetting.getDefaultOption().getNameKey())));
+									String optionKey = JsonUtils.getStringProperty(sJsonObject, s.getNameKey(), cSetting.getDefaultOption().getNameKey());
+									if (themeSchema < THEME_SCHEMA
+											&& s.getNameKey().equals(TranslateText.HUD_THEME.getKey())
+											&& optionKey.equals(TranslateText.NORMAL.getKey())) {
+										optionKey = TranslateText.LIQUID_GLASS.getKey();
+									}
+									cSetting.setOption(cSetting.getOptionByNameKey(optionKey));
 								}
 								
 								if(s instanceof NumberSetting) {

@@ -21,7 +21,6 @@ import mix.client.mixui.visuals.furiah.fx.Terrain;
 import mix.client.mixui.visuals.furiah.fx.look.WorldLight;
 import mix.client.mixui.visuals.furiah.fx.pass.FxPasses;
 import mix.client.mixui.visuals.furiah.fx.style.Signature;
-import mix.client.mixui.visuals.furiah.gui.widget.SignatureColorsWidget;
 import mix.client.mixui.visuals.furiah.module.Module;
 import mix.client.mixui.visuals.furiah.render.Camera;
 import mix.client.mixui.visuals.furiah.render.Easing;
@@ -303,17 +302,7 @@ public final class LandingImpactModule extends Module {
       this.add(this.lighting.match);
       this.add(this.lighting.minimum);
       this.add(this.lighting.night);
-      this.add(SignatureColorsWidget.setting(new SignatureColorsWidget.Source() {
-         @Override
-         public Signature selectedSignature() {
-            return LandingImpactModule.this.getSelectedStyle().signature();
-         }
 
-         @Override
-         public String selectedStyleName() {
-            return LandingImpactModule.this.style.get().displayName();
-         }
-      }));
       this.dummyJumps = this.add(
          new BooleanSetting(
                "dummyJumps",

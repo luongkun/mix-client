@@ -12,7 +12,6 @@ import mix.client.mixui.visuals.furiah.module.trails.TrailFrame;
 import mix.client.mixui.visuals.furiah.module.trails.TrailStyle;
 import mix.client.mixui.visuals.furiah.module.trails.TrailStyleBase;
 import mix.client.mixui.visuals.furiah.module.trails.TrailsModule;
-import mix.client.mixui.visuals.furiah.module.watermark.WaterMarkModule;
 import mix.client.mixui.visuals.furiah.render.ColorUtil;
 import mix.client.mixui.visuals.furiah.render.Easing;
 import mix.client.mixui.visuals.furiah.render.RenderState;
@@ -125,9 +124,8 @@ public final class RibbonStyle extends TrailStyleBase {
    }
 
    private static float glintAt(float length) {
-      WaterMarkModule wm = FuriahsVisuals.instance == null ? null : FuriahsVisuals.instance.getWaterMark();
-      float sweepTime = wm == null ? 0.9F : Math.max(0.2F, wm.glintSweep());
-      float every = wm == null ? 4.0F : wm.glintEvery();
+      float sweepTime = 0.9F;
+      float every = 4.0F;
       float period = Math.max(every, sweepTime + 0.25F);
       double now = ClientClock.seconds();
       double t = (now - Math.floor(now / period) * period) / sweepTime;

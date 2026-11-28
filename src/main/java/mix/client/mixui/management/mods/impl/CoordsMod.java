@@ -8,12 +8,10 @@ import mix.client.mixui.management.event.EventTarget;
 import mix.client.mixui.management.event.impl.EventRender2D;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
 import mix.client.mixui.management.mods.settings.impl.ComboSetting;
 import mix.client.mixui.management.mods.settings.impl.combo.Option;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
-import mix.client.mixui.management.nanovg.font.Icon;
 import net.minecraft.util.BlockPos;
 import net.minecraft.world.chunk.Chunk;
 
@@ -21,7 +19,6 @@ public class CoordsMod extends SimpleHUDMod {
 
 	private ComboSetting designSetting = new ComboSetting(TranslateText.DESIGN, this, TranslateText.SIMPLE, new ArrayList<Option>(Arrays.asList(
 			new Option(TranslateText.SIMPLE), new Option(TranslateText.FANCY))));
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	public CoordsMod() {
 		super(TranslateText.COORDS, TranslateText.COORDS_DEDSCRIPTION);
@@ -68,8 +65,4 @@ public class CoordsMod extends SimpleHUDMod {
 		return "X: " + (int) mc.thePlayer.posX + " Y: " + (int) mc.thePlayer.posY + " Z: " + (int) mc.thePlayer.posZ;
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.MAP_PIN : null;
-	}
 }

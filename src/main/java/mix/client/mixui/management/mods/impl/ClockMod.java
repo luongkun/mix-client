@@ -15,16 +15,13 @@ import mix.client.mixui.management.event.EventTarget;
 import mix.client.mixui.management.event.impl.EventRender2D;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.SimpleHUDMod;
-import mix.client.mixui.management.mods.settings.impl.BooleanSetting;
 import mix.client.mixui.management.mods.settings.impl.ComboSetting;
 import mix.client.mixui.management.mods.settings.impl.combo.Option;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
-import mix.client.mixui.management.nanovg.font.Icon;
 
 public class ClockMod extends SimpleHUDMod {
 
-	private BooleanSetting iconSetting = new BooleanSetting(TranslateText.ICON, this, true);
 	
 	private ComboSetting modeSetting = new ComboSetting(TranslateText.DESIGN, this, TranslateText.SIMPLE, new ArrayList<Option>(Arrays.asList(
 			new Option(TranslateText.SIMPLE), new Option(TranslateText.FANCY))));
@@ -50,10 +47,6 @@ public class ClockMod extends SimpleHUDMod {
 		return df.format(Calendar.getInstance().getTime());
 	}
 	
-	@Override
-	public String getIcon() {
-		return iconSetting.isToggled() ? Icon.CLOCK : null;
-	}
 	
 	private void drawNanoVG() {
 		

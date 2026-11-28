@@ -7,12 +7,10 @@ import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import mix.client.mixui.visuals.furiah.gui.widget.Widget;
 import mix.client.mixui.visuals.furiah.setting.Displayable;
-import mix.client.mixui.visuals.furiah.setting.HasWidget;
 import mix.client.mixui.visuals.furiah.setting.Setting;
 
-public final class ImageAssignmentSetting extends Setting implements HasWidget {
+public final class ImageAssignmentSetting extends Setting {
    private final ParticlesModule module;
    private final int kind;
    private ImageAssignmentSetting.Mode mode = ImageAssignmentSetting.Mode.VANILLA;
@@ -26,10 +24,7 @@ public final class ImageAssignmentSetting extends Setting implements HasWidget {
       this.kind = kind;
    }
 
-   @Override
-   public Widget createWidget() {
-      return new AssignmentWidget(this.module, this, this.kind);
-   }
+
 
    public ImageAssignmentSetting.Mode getMode() {
       return this.mode;

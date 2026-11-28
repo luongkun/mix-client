@@ -178,7 +178,7 @@ public class Render3DUtils {
      * 去恢复 —— 而 {@code GlStateManager$BooleanState.setState()} 里有一句
      * {@code if (wanted == currentState) return;}：缓存值没变就根本不发 GL 指令。
      * raw 改了真实状态、缓存却还停在旧值，于是那次「恢复」是空转，真实状态永远回不来。
-     * 这正是连续几次「目标信息变白板、手臂变白、Dango 歌词变纯色方块」的根源。</p>
+     * 这正是连续几次「目标信息变白板、手臂变白、歌词变纯色方块」的根源。</p>
      *
      * <p>现在改成 {@code glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT)} +
      * {@code glPopAttrib()} 整组压栈还原，绘制期只发 raw GL、<b>完全不碰 GlStateManager

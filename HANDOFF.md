@@ -19,6 +19,9 @@
 ## 2. Chạy nhanh
 
 ```bash
+# test cập nhật: ký manifest, các ca phải từ chối, hoán đổi file, helper đổi app.asar
+node tools/update-test/run.mjs
+
 # compile client + launcher JAR
 ./gradlew compileJava launcherClasses --offline
 
@@ -49,7 +52,7 @@ Yêu cầu: JDK 8 (`JAVA_HOME`), Node 20+. Gradle dùng wrapper `gradlew.bat`.
 ## 3. Entry point và bootstrap
 
 - `mix.client.mixui.injection.mixin.mixins.client.MixinMinecraft` gọi `Mix.getInstance().start()` ở `startGame`.
-- `Mix.start()` dựng toàn bộ manager, đăng ký 136 mod, MixHandler, Dango bridge và bật `GlobalSettingsMod`.
+- `Mix.start()` dựng toàn bộ manager, đăng ký mod, MixHandler, cầu SMTC nhận diện nhạc đang phát trên máy và bật `GlobalSettingsMod`.
 - `MixinGuiMainMenu` thay `GuiMainMenu` bằng `GuiMixMainMenu`.
 - `GlobalSettingsMod` mở `GuiModMenu` bằng RShift.
 - `mix.client.bootstrap.MixTweaker` là tweaker duy nhất:
@@ -78,15 +81,23 @@ src/main/resources/
   mixclient.bootstrap.json      config Mixin rỗng cho manifest/FML
   mixins.mixui.json              plain / MCP
   mixins.mixui-forge.json        OptiFine / Forge + refmap
-  assets/minecraft/mixclient/    font, language, cape, icon, sound MixUI
+  assets/minecraft/mixclient/    font, language, cape, icon, sound, smtc-bridge.ps1
   assets/minecraft/shaders/      blur / color / motion shader
   assets/mixclient/targetinfo/   ảnh target info
-  assets/dangomusic/             DangoMusic
 
 src/launcher/java/mix/launcher/  Java launcher JAR
 launcher-desktop/                Electron + React + Vite + Tailwind
 tools/                           mapping, remap, update, capture tooling
-libs/                            NanoVG/LWJGL3, JCEF, ViaVersion, Dango...
+libs/                            NanoVG/LWJGL3, JCEF, ViaVersion...
+```
+
+Module nhạc (v2, đã bỏ Dango):
+
+```text
+management/music/audio/          AudioEngine (Java Sound) + Mp3/Wav decoder + Spectrum
+management/music/systemmedia/    SystemMediaBridge: cầu SMTC qua PowerShell
+management/music/ytdlp/          tải bài về thư viện cục bộ (ytdlp.exe)
+mp3/decoder/                     JLayer 1.0.1 đổi package (LGPL 2.1, license ở META-INF/licenses)
 ```
 
 ## 5. Build pipeline
@@ -105,8 +116,7 @@ chuẩn bị và kiểm tra đầu ra, ghi hash vào `build/release-receipt.json
 | `deobfClient` / `widenClientJar` | tạo MCP client jar và nới access |
 | `remapClientNotch` | tạo `MixClient-notch.jar` |
 | `remapShadowsSrg` / `remapShadowsNotch` | remap shadow cho MixUI |
-| `remapDangoSrg` | tạo bản Dango cho Forge |
-| `dist` | gom client, launcher, libs, OptiFine, Dango, `version.json` |
+| `dist` | gom client, launcher, libs, OptiFine, `version.json` |
 | `smokeTest` | chạy `LauncherMain --smoke-test` |
 | `smokeForge` | chạy `LauncherMain --forge-smoke` |
 
@@ -125,7 +135,7 @@ Kết quả kiểm tra ngày 25/11/2026 và các giới hạn hiện tại: xem
 -Dmixclient.uicapture.world=true
 ```
 
-`UiCapture` tạo world phẳng, mở menu, chụp các màn Home/Modules/Settings/Music/Frost/Dango/HUD, in `MIXCLIENT_SMOKE_OK` rồi tắt game.
+`UiCapture` tạo world phẳng, mở menu, chụp MainMenu/Home/Modules/Settings/Music/Frost/HUD, in `MIXCLIENT_SMOKE_OK` rồi tắt game.
 
 Dấu hiệu thành công:
 
@@ -138,9 +148,12 @@ BUILD SUCCESSFUL
 
 - Electron dùng OAuth PKCE loopback → Xbox/XSTS/Minecraft, hỗ trợ offline/refresh và nhiều tài khoản.
 - Renderer không được cấp Node trực tiếp; IPC đi qua `preload.cjs`.
-- `LauncherMain --launch-file` đọc cấu hình rồi `GameLauncher` dựng classpath MCP/Notch/SRG.
+- Electron ghi cấu hình launch (kèm session token) vào **stdin** của `MixClient-Launcher.jar --launch-stdin`; `GameLauncher` dựng classpath MCP/Notch/SRG. Token không còn được ghi ra đĩa: không còn `launch.json`, và `AccountManager` giữ tài khoản kiểu launcher trong bộ nhớ thay vì ghi vào `Account.json` (bản ghi cũ dạng đó bị xóa lúc nạp).
 - Forge chạy `FMLTweaker` trước `MixTweaker`; OptiFine chạy `MixTweaker` trước `OptiFineTweaker`.
-- Swing launcher vẫn được giữ nhưng đã bỏ hoàn toàn UI profile native.
+- Giao diện Swing (`LauncherFrame`, `MicrosoftAuth`) và `Updater` Java đã được gỡ khỏi source. Chạy jar không tham số chỉ in cách dùng và thoát mã 2; `%APPDATA%/.mixclient/launcher.json` (từng chứa token Microsoft dạng plaintext) bị xóa lúc khởi chạy.
+- Cập nhật chỉ nhận manifest có **chữ ký Ed25519** (envelope `payload` / `signature` / `keyId`, xem `tools/lib/update-signing.mjs`). Khóa công khai nhúng trong `launcher-desktop/electron/update.js`, khóa riêng nằm ngoài repo. Mọi file trong manifest bắt buộc có sha256; URL phải là HTTPS (ngoại lệ `http://127.0.0.1` cho feed test); renderer chỉ chọn phần cần cài (`game` / `launcher` / `both`), manifest luôn do main tự tải.
+- URL manifest được ghim vào gói lúc đóng gói: `MIXCLIENT_UPDATE_URL` → `launcher-desktop/electron/update-config.json` (xem [RELEASING.md](RELEASING.md)). Bản đã đóng gói không đọc biến môi trường này nữa; chỉ bản checkout chưa đóng gói mới dùng nó.
+- Test cập nhật: `node tools/update-test/run.mjs` (ký, từ chối manifest không chữ ký/sửa nội dung/sai khóa/thiếu hash/URL giả), `tools/update-test/packaged.mjs --baked` cho bản đóng gói.
 
 ## 8. Lưu ý runtime
 
@@ -148,11 +161,10 @@ BUILD SUCCESSFUL
 - Khi OptiFine Fast Render tắt FBO, `BlurUtils` bỏ qua blur để tránh bind texture `-1`; launcher không còn ép `ofFastRender=true`.
 - `NanoVGManager` không bind đè FBO mà `ScreenAnimation`/`ScreenAlpha`/`ScreenStencil` đã tạo; Esc đóng `GuiModMenu` ngay lập tức.
 - Forge dùng `GuiIngameForge` override `renderGameOverlay`; `MixinGuiIngameForge` phát lại `EventRender2D` để HUD không bị mất hoàn toàn.
-- Dango Island/Song Card dùng chung token màu, font, padding và chiều cao với HUD chính; Script HUD vẫn giữ màu do JSON người dùng định nghĩa.
-- DynamicIsland/SongCard gốc của Dango bị chặn render bằng mixin; chỉ còn HUD do Mix tự vẽ. Time Changer không xuất hiện trong Array List HUD.
+- MediaCardMod (HUD “đang phát”) dùng chung token màu, font, padding và chiều cao với HUD chính; Script HUD vẫn giữ màu do JSON người dùng định nghĩa.
+- Nhạc hệ thống: MediaCardMod và thẻ nhạc ở MainScene đọc `SystemMediaBridge` (SMTC qua `smtc-bridge.ps1`); MusicInfoMod lấy phổ từ `MusicManager.updateVisualizer()`. Time Changer không xuất hiện trong Array List HUD.
 - Home lấy head từ skin account/session và launcher skin-cache theo nick; avatar dưới nút Edit HUD đã được xóa.
 - `build/dist` là output cứng mà cả Java launcher và Electron cùng dùng.
-- Dango bytecode đã được remap sang `mix.client.mixui.integration.dango.DangoI18n`; không còn package/shim upstream.
 - Build lần đầu cần mạng để tải ForgeGradle/Minecraft/mapping; sau đó có thể dùng `--offline`.
 - `mix.client.bootstrap.MixTweaker` phải nằm ngoài package `mix.client.mixui.injection.mixin` vì FML loại trừ package chứa tweaker khỏi classloader.
 
@@ -170,7 +182,19 @@ Nguồn tham chiếu: Furiah Visuals tag `1.0`, commit `16b64075a7e8abfef593a5ac
 
 ## 10. Nợ kỹ thuật còn lại
 
-1. Kiểm tra Dango bridge trong OptiFine (`available=false` trong smoke).
-2. Rà soát token plaintext trong `launch.json` và chữ ký manifest update.
-3. Hai launcher Java Swing và Electron vẫn trùng logic; có thể archive Swing sau.
+1. Refresh token của tài khoản Microsoft đăng nhập **ngay trong game** vẫn được lưu dạng plaintext trong `Account.json` (khóa “Refresh Token”); cần DPAPI (chưa có JNA trong `libs/`) hoặc bỏ lưu. Đã xử lý phần token của launcher: xem mục 7.
+2. `forge.js` tải Forge installer và các thư viện theo URL không có mã băm.
+3. Launcher Electron chưa có CSP và chưa chặn `will-navigate` / cửa sổ mới; `safeStorage` không khả dụng thì rơi về base64 im lặng.
 4. Working tree có nhiều thay đổi chưa commit; cần rà diff trước khi commit.
+5. Nhạc hệ thống: bridge chạy một tiến trình PowerShell mỗi giây một lần đọc; nếu cần tinh gọn CPU hơn có thể chuyển sang sự kiện (register `SessionChanged`) thay vì poll. Ảnh bìa bài cục bộ trong MediaCardMod lấy từ ID3 album art đã trích sẵn; artist của bài cục bộ chưa đọc từ ID3.
+
+## 11. Nhạc v2 và main menu mới (phiên 25/11/2026)
+
+- **Bỏ Dango hoàn toàn**: jar, bridge, mixin, task remap, assets `dangomusic`, license ZXing/JLayer-of-Dango. Nguồn nhạc cũ Netease/online đã bỏ theo yêu cầu.
+- **Engine phát cục bộ**: `AudioEngine` (Java Sound + JLayer decoder nhúng trong `mp3/decoder`) thay cho JavaFX MediaPlayer — JRE game không có native JavaFX nên bản cũ chưa từng phát được tiếng. Đã kiểm chứng bằng harness ngoài game: 28/28 (giải mã, seek khớp correlation 1.0, pause/resume, end-of-track, HTTP stream).
+- **Nhạc hệ thống**: `SystemMediaBridge` chạy `smtc-bridge.ps1` (SMTC của Windows — cùng nguồn với flyout media trên taskbar), xuất JSON mỗi ~0.9s + nhận lệnh playpause/next/prev qua stdin. Đã thử với session thật của máy (Chrome/YouTube): metadata tiếng Việt + emoji, vị trí, ảnh bìa, điều khiển toggle về True. Tài khoản không đăng nhập hay app không hỗ trợ SMTC thì module chỉ hiện rỗng.
+- **UI**: `MusicCategory` mới (Local/Queue/System), `MediaCardMod` thay DangoSongCardMod, MainScene mới (đồng hồ, hai nút, thẻ Continue đọc save mới nhất, thẻ nhạc hệ thống, dock), background mới “Waves”.
+- **Ảnh bìa hệ thống**: `OpenReadAsync` của SMTC trả stream mà PowerShell không cast được interface (RCW không IDispatch) và thread STA chết chờ khi poll op. Cách chạy đúng: bridge spawn với `-MTA` + helper C# `ThumbHelper.dll` (nguồn `tools/systemmedia/ThumbHelper.cs`, biên dịch bằng csc.exe in-box kèm tham chiếu `WinMetadata/*.winmd` + facade `System.Runtime.dll`; DLL đi theo resources và được extract cạnh script). Cover ghi atomically (`cover.bin.tmp` → rename), chỉ ghi lại khi bài đổi.
+- **Font tiếng Việt**: cả 3 weight MiSans thiếu Latin Extended Additional (ố, ạ, ớ, Ư…) nên chữ tiếng Việt thành ô vuông. Ba subset Inter (~96KB/weight, OFL) được nhúng kèm và đăng ký qua `nvgAddFallbackFontId` trong `FontManager.wireFallbacks` — glyph nào MiSans có vẫn dùng MiSans, thiếu thì rơi về Inter.
+- **Ký tự không render được**: tiêu đề từ SMTC được lọc emoji (ngoài BMP), variation selector, ZWJ và các khối symbol BMP trong `Snapshot.sanitize`.
+- **Lưu ý khi phát hành**: không còn yêu cầu `dango-mix-srg.jar` trong `tools/release.mjs`; `assets/dangomusic` đã xóa; khóa ký update vẫn như mục 7 (sao lưu `mixclient-update-ed25519.pem`).
