@@ -1,6 +1,7 @@
 package mix.client.mixui.management.music;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.io.FileWriter;
@@ -9,398 +10,361 @@ import java.util.Iterator;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.imageio.ImageIO;
-import javax.swing.SwingUtilities;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import javafx.embed.swing.JFXPanel;
-import javafx.scene.media.AudioSpectrumListener;
-import javafx.scene.media.Media;
-import javafx.scene.media.MediaPlayer;
-import javafx.scene.media.MediaPlayer.Status;
 import mix.client.mixui.Mix;
 import mix.client.mixui.management.file.FileManager;
-import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.impl.GlobalSettingsMod;
-import mix.client.mixui.management.mods.impl.MusicInfoMod;
-import mix.client.mixui.management.mods.settings.impl.ComboSetting;
+import mix.client.mixui.management.music.audio.AudioEngine;
+import mix.client.mixui.management.music.audio.Mp3Decoder;
+import mix.client.mixui.management.music.audio.PcmDecoder;
+import mix.client.mixui.management.music.audio.WavDecoder;
 import mix.client.mixui.management.music.ytdlp.Ytdlp;
+import mix.client.mixui.utils.Multithreading;
 import mix.client.mixui.mp3agic.Mp3File;
 import mix.client.mixui.mp3agic.interfaces.ID3v2;
 import mix.client.mixui.utils.ImageUtils;
 import mix.client.mixui.utils.JsonUtils;
 import mix.client.mixui.utils.Multithreading;
-import mix.client.mixui.utils.RandomUtils;
 import mix.client.mixui.utils.file.FileUtils;
 
+/**
+ * The local music library and its player.
+ *
+ * <p>Playback runs on the bundled {@link AudioEngine}: Java Sound plus the
+ * bundled MP3 decoder, nothing else to install and nothing that depends on
+ * JavaFX (whose native libraries are absent from the game's JRE, which is why
+ * the old JavaFX-based player never actually produced sound). What the
+ * computer plays elsewhere — Spotify, a browser — is not played here; the
+ * {@link mix.client.mixui.management.music.systemmedia.SystemMediaBridge}
+ * reports that separately.</p>
+ */
 public class MusicManager {
 
 	private CopyOnWriteArrayList<Music> musics = new CopyOnWriteArrayList<Music>();
 	private Ytdlp ytdlp = new Ytdlp();
-	
-	private Music currentMusic;
-	private Media media;
-	private MediaPlayer mediaPlayer;
-	
+
+	private final AudioEngine engine = new AudioEngine();
+
+	private volatile Music currentMusic;
+
 	public MusicManager() {
 		load();
 		loadData();
 	}
-	
+
+	/* ---------------- library ---------------- */
+
 	public void loadData() {
-		
+
 		FileManager fileManager = Mix.getInstance().getFileManager();
 		File cacheDir = new File(fileManager.getCacheDir(), "music");
 		File dataJson = new File(cacheDir, "Data.json");
-		
+
 		ArrayList<String> favorites = new ArrayList<String>();
-		
+
 		if(!dataJson.exists()) {
 			fileManager.createFile(dataJson);
 		}
-		
+
 		try (FileReader reader = new FileReader(dataJson)) {
-			
+
 			Gson gson = new Gson();
 			JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
-			
+
 			if(jsonObject != null) {
-				
+
 				JsonArray jsonArray = JsonUtils.getArrayProperty(jsonObject, "Favorite Musics");
-				
+
 				if(jsonArray != null) {
-					
+
 					Iterator<JsonElement> iterator = jsonArray.iterator();
-					
+
 					while(iterator.hasNext()) {
-						
+
 						JsonElement jsonElement = (JsonElement) iterator.next();
 						JsonObject rJsonObject = gson.fromJson(jsonElement, JsonObject.class);
-						
+
 						favorites.add(JsonUtils.getStringProperty(rJsonObject, "Favorite", "null"));
 					}
 				}
 			}
 		} catch (Exception e) {}
-		
+
 		for(Music m : musics) {
 			if(favorites.contains(m.getName())) {
 				m.setType(MusicType.FAVORITE);
 			}
 		}
 	}
-	
+
 	public void saveData() {
-		
+
 		FileManager fileManager = Mix.getInstance().getFileManager();
 		File cacheDir = new File(fileManager.getCacheDir(), "music");
 		File dataJson = new File(cacheDir, "Data.json");
-		
+
 		if(!dataJson.exists()) {
 			fileManager.createFile(dataJson);
 		}
-		
+
 		try(FileWriter writer = new FileWriter(dataJson)) {
-			
+
 			JsonObject jsonObject = new JsonObject();
 			JsonArray jsonArray = new JsonArray();
 			Gson gson = new Gson();
-			
+
 			for(Music m : musics) {
-				
+
 				if(m.getType().equals(MusicType.FAVORITE)) {
-					
+
 					JsonObject innerJsonObject = new JsonObject();
-					
+
 					innerJsonObject.addProperty("Favorite", m.getName());
-					
+
 					jsonArray.add(innerJsonObject);
 				}
 			}
-			
+
 			jsonObject.add("Favorite Musics", jsonArray);
-			
+
 			gson.toJson(jsonObject, writer);
-			
+
 		} catch(Exception e) {}
 	}
-	
+
+	/* ---------------- playback ---------------- */
+
 	public void play() {
-		
+
 		if(currentMusic == null) {
 			return;
 		}
-		
-		if(mediaPlayer != null) {
-			mediaPlayer.dispose();
+
+		final Music music = currentMusic;
+		final PcmDecoder decoder = openDecoder(music);
+		if(decoder == null) {
+			return;
 		}
-		
-		if(media == null || mediaPlayer == null) {
-			SwingUtilities.invokeLater(new Runnable() {
-				@Override
-				public void run() {
-					new JFXPanel();
-				}
-			});
-		}
-		
-		media = new Media(currentMusic.getAudio().toURI().toString());
-		mediaPlayer = new MediaPlayer(media);
-		mediaPlayer.setAudioSpectrumInterval(0.06);
-		mediaPlayer.setAudioSpectrumListener(new AudioSpectrumListener() {
-			
-			@Override
-			public void spectrumDataUpdate(double timestamp, double duration, float[] magnitudes, float[] phases) {
-				
-				ComboSetting setting = MusicInfoMod.getInstance().getDesignSetting();
-				boolean isWaveform = setting.getOption().getTranslate().equals(TranslateText.WAVEFORM);
-				
-				for(int i = 0; i < 100; i++) {
-					
-					if(isWaveform) {
-						MusicWaveform.visualizer[i] = (float) ((magnitudes[i] + 60) * (-1.17));
-					} else {
-						MusicWaveform.visualizer[i] = (float) ((magnitudes[i] + 60) * (-3.0));
-					}
-				}
-			}
-		});
-		
-		mediaPlayer.setOnEndOfMedia(new Runnable() {
-			@Override
-			public void run() {
-				stop();
-				currentMusic = musics.get(RandomUtils.getRandomInt(0, musics.size() - 1));
+
+		/* only the engine knows about JavaFX-style volume any more */
+		setVolume();
+
+		engine.play(decoder, 0F, () -> {
+			/* end of track: advance the way next() does, on the audio thread */
+			Music next = nextAfter(music);
+			if(next != null) {
+				currentMusic = next;
 				play();
 			}
 		});
-		
-		mediaPlayer.play();
-		setVolume();
 	}
-	
-	public void setVolume() {
-		if(mediaPlayer != null) {
-			mediaPlayer.setVolume(GlobalSettingsMod.getInstance().getVolumeSetting().getValue());
+
+	/** Opens the file as a decoder, or null when the format cannot be played. */
+	private PcmDecoder openDecoder(Music music) {
+
+		File audio = music.getAudio();
+
+		try {
+			String extension = FileUtils.getExtension(audio);
+			if(extension.equals("mp3")) {
+				return new Mp3Decoder(() -> new FileInputStream(audio), audio.length());
+			}
+			return new WavDecoder(audio);
+		} catch(Exception e) {
+			return null;
 		}
 	}
-	
-	public void next() {
-		
-		if(currentMusic == null) {
-			return;
+
+	/** The row after this one in the library, wrapping around; null only when the library is empty. */
+	private Music nextAfter(Music music) {
+		if(musics.isEmpty()) {
+			return null;
 		}
-		
-		int max = musics.size();
-		int index = musics.indexOf(currentMusic);
-		
-		if(index < max - 1) {
-			index++;
-		}else {
+		int index = musics.indexOf(music);
+		if(index < 0) {
 			index = 0;
 		}
-		
-		currentMusic = musics.get(index);
+		return musics.get((index + 1) % musics.size());
+	}
+
+	public void setVolume() {
+		engine.setVolume(GlobalSettingsMod.getInstance().getVolumeSetting().getValueFloat());
+	}
+
+	public void next() {
+
+		Music next = nextAfter(currentMusic);
+		if(next != null) {
+			currentMusic = next;
+			play();
+		}
+	}
+
+	public void back() {
+
+		if(currentMusic == null || musics.isEmpty()) {
+			return;
+		}
+
+		int index = musics.indexOf(currentMusic);
+		if(index < 0) {
+			index = 0;
+		}
+
+		currentMusic = musics.get((index - 1 + musics.size()) % musics.size());
 		play();
 	}
-	
-	public void back() {
-		
+
+	public void switchPlayBack() {
 		if(currentMusic == null) {
 			return;
 		}
-		
-		int max = musics.size();
-		int index = musics.indexOf(currentMusic);
-		
-		if(index > 0) {
-			index--;
+		if(engine.isPaused() && engine.isActive()) {
+			engine.setPaused(false);
+		}else if(engine.isActive()) {
+			engine.setPaused(true);
 		}else {
-			index = max - 1;
-		}
-		
-		currentMusic = musics.get(index);
-		play();
-	}
-	
-	public void switchPlayBack() {
-		if(mediaPlayer != null) {
-			if(mediaPlayer.getStatus().equals(Status.PAUSED)) {
-				mediaPlayer.play();
-			}else if(mediaPlayer.getStatus().equals(Status.PLAYING)) {
-				mediaPlayer.pause();
-			}
+			play();
 		}
 	}
-	
+
 	/**
-	 * 暂停播放，位置留在播放器里。
+	 * Pauses, keeping the playhead where it is.
 	 *
-	 * <p>进入菜单这种「人会回来」的场景不能用 {@link #stop()}：stop 会把播放位置归零，
-	 * 回来续播等于从头再放。只有真正 PLAYING 时才动手，
-	 * HALTED/STOPPED 上 pause 没有意义，还会把状态搅乱。</p>
-	 *
-	 * <p>mediaPlayer 为空（音乐模块没初始化）或 JavaFX 抛异常时静默返回，
-	 * 打开菜单不该因为音乐出不来。</p>
+	 * <p>For "the player will come back" moments (entering the menu) —
+	 * {@link #stop()} resets the position. Only a loaded player is touched;
+	 * when the music module is not initialized this is a no-op so a broken
+	 * player cannot break the menu.</p>
 	 */
 	public void pause() {
-		
-		if(mediaPlayer == null) {
-			return;
-		}
-		
 		try {
-			if(mediaPlayer.getStatus().equals(Status.PLAYING)) {
-				mediaPlayer.pause();
+			if(engine.isActive() && !engine.isPaused()) {
+				engine.setPaused(true);
 			}
 		} catch (Throwable t) {
 			// 音乐模块自己出问题，不能连累菜单
 		}
 	}
-	
+
 	/**
-	 * 跳到指定秒数。
+	 * Jumps to a position in seconds.
 	 *
-	 * <p>播放条要能拖进度，就必须有一个「直接定位」的入口：{@code switchPlayBack} 只会
-	 * 在暂停/播放之间切，{@code play()} 会重建 MediaPlayer 从头放。JavaFX 的
-	 * {@code MediaPlayer.seek} 是唯一不打断播放状态的定位方式。</p>
-	 *
-	 * <p>越界钳到 [0, 总时长]：进度条右端的像素可能算出比时长多几十毫秒，
-	 * 直接 seek 过去会停在末尾并触发 onEndOfMedia，表现成「一拖就换歌」。</p>
+	 * <p>Values beyond the end are clamped to just before it: the last pixels
+	 * of a progress bar can compute to a few dozen milliseconds past the
+	 * length, and seeking straight to the end plays the end-of-track callback
+	 * and skips the song.</p>
 	 */
 	public void seek(double seconds) {
-		
-		if(mediaPlayer == null) {
+		if(!engine.isActive()) {
 			return;
 		}
-		
-		try {
-			double total = mediaPlayer.getTotalDuration() == null ? 0.0D
-					: mediaPlayer.getTotalDuration().toSeconds();
-			double target = Math.max(0.0D, seconds);
-			
-			if(total > 0.0D) {
-				target = Math.min(target, Math.max(0.0D, total - 0.25D));
-			}
-			
-			mediaPlayer.seek(javafx.util.Duration.seconds(target));
-		} catch (Throwable t) {
-			// 时长还没解析出来时 seek 会抛，这一帧不定位即可
+		float total = engine.duration();
+		double target = Math.max(0.0D, seconds);
+		if(total > 0.0F) {
+			target = Math.min(target, Math.max(0.0F, total - 0.25F));
 		}
+		engine.seek((float) target);
 	}
-	
-	/**
-	 * 从暂停恢复播放。
-	 *
-	 * <p>只在 PAUSED 时 play：已经在播的再调 play 会跳回开头，
-	 * 已经被 stop 掉的则不该被这里复活。</p>
-	 */
+
+	/** Resumes from a pause; a stopped or playing player is left alone. */
 	public void resume() {
-		
-		if(mediaPlayer == null) {
-			return;
-		}
-		
 		try {
-			if(mediaPlayer.getStatus().equals(Status.PAUSED)) {
-				mediaPlayer.play();
+			if(engine.isActive() && engine.isPaused()) {
+				engine.setPaused(false);
 			}
 		} catch (Throwable t) {
 			// 同上
 		}
 	}
-	
+
 	public void stop() {
-		if(mediaPlayer != null) {
-			mediaPlayer.stop();
-		}
+		currentMusic = null;
+		engine.stop();
 	}
-	
+
 	public boolean isPlaying() {
-		
-		if(mediaPlayer == null) {
-			return false;
-		}
-		
-		return mediaPlayer.getStatus().equals(Status.PLAYING);
+		return currentMusic != null && engine.isActive() && !engine.isPaused();
 	}
-	
+
 	public float getCurrentTime() {
-		
-		if(mediaPlayer == null) {
-			return 0;
-		}
-		
-		return (float) mediaPlayer.getCurrentTime().toSeconds();
+		return engine.position();
 	}
-	
+
 	public float getEndTime() {
-		
-		if(mediaPlayer == null) {
-			return 0;
-		}
-		
-		return (float) mediaPlayer.getMedia().getDuration().toSeconds();
+		return Math.max(0F, engine.duration());
 	}
-	
+
+	/** True when the local player holds a track, playing or paused. */
+	public boolean isLoaded() {
+		return currentMusic != null && engine.isActive();
+	}
+
+	public AudioEngine getEngine() {
+		return engine;
+	}
+
+	/* ---------------- library scanning ---------------- */
+
 	public void load() {
-		
+
 		FileManager fileManager = Mix.getInstance().getFileManager();
 		File musicDir = fileManager.getMusicDir();
 		File cacheDir = new File(fileManager.getCacheDir(), "music");
-		
+
 		if(!cacheDir.exists()) {
 			fileManager.createDir(cacheDir);
 		}
-		
+
 		for(File f : musicDir.listFiles()) {
-			
+
 			if(FileUtils.getExtension(f).equals("mp3")) {
-				
+
 				File imageFile = new File(cacheDir, f.getName().replace(".mp3", ""));
-				
+
 				if(!imageFile.exists()) {
-					
+
 					try {
-						
+
 						Mp3File mp3File = new Mp3File(f);
-						
+
 						if(mp3File.hasId3v2Tag()) {
-							
+
 							ID3v2 id3v2tag = mp3File.getId3v2Tag();
-							
+
 							if(id3v2tag.getAlbumImage() != null) {
-								
+
 								byte[] imageData = id3v2tag.getAlbumImage();
-								
+
 								FileOutputStream fos = new FileOutputStream(imageFile);
-								
+
 								fos.write(imageData);
 								fos.close();
-								
+
 								ImageIO.write(ImageUtils.resize(ImageIO.read(imageFile), 256, 256), "png", imageFile);
 							}
 						}
-						
+
 					} catch(Exception e) {}
 				}
 			}
 		}
-		
+
 		for(File f : musicDir.listFiles()) {
 			if(FileUtils.isAudioFile(f)) {
-				
+
 				if(getMusicByAudioFile(f) != null) {
 					continue;
 				}
-				
+
 				if(FileUtils.getExtension(f).equals("mp3")) {
-					
+
 					File imageFile = new File(cacheDir, f.getName().replace(".mp3", ""));
-					
+
 					if(imageFile.exists()) {
 						musics.add(new Music(f, imageFile, MusicType.ALL));
 					}else {
@@ -412,37 +376,40 @@ public class MusicManager {
 			}
 		}
 	}
-	
+
 	public void loadAsync() {
 		Multithreading.runAsync(()-> {
 			load();
 		});
 	}
-	
+
 	public Music getMusicByName(String name) {
-		
+
 		for(Music m : musics) {
 			if(m.getName().equals(name)) {
 				return m;
 			}
 		}
-		
+
 		return null;
 	}
-	
+
 	public Music getMusicByAudioFile(File file) {
-		
+
 		for(Music m : musics) {
 			if(m.getAudio().equals(file)) {
 				return m;
 			}
 		}
-		
+
 		return null;
 	}
-	
+
 	public void delete(Music m) {
 		musics.remove(m);
+		if(currentMusic == m) {
+			stop();
+		}
 		m.getAudio().delete();
 		load();
 	}
