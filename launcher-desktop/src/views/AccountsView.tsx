@@ -90,7 +90,7 @@ export default function AccountsView({
                 type="button"
                 onClick={submit}
                 disabled={busy || adding}
-                className="h-[42px] flex-none bg-accent px-5 font-sans text-[13px] font-semibold text-[#0b0b0c] transition hover:bg-[#8cffa0] disabled:opacity-50"
+                className="h-[42px] flex-none bg-accent px-5 font-sans text-[13px] font-semibold text-[#0b0b0c] transition hover:bg-[#e2eaf2] disabled:opacity-50"
               >
                 Add
               </button>
@@ -130,7 +130,7 @@ export default function AccountsView({
                 }}
                 className={`flex h-16 cursor-pointer items-center gap-3 rounded-[14px] border px-4 transition ${
                   selected
-                    ? 'border-[rgba(170,255,169,0.55)] bg-[#1b1b1e]'
+                    ? 'border-[rgba(210,221,232,0.55)] bg-elevated shadow-[0_0_24px_rgba(210,221,232,0.10)]'
                     : 'border-[rgba(255,255,255,0.06)] bg-surface hover:border-[rgba(255,255,255,0.12)]'
                 }`}
               >
@@ -148,7 +148,7 @@ export default function AccountsView({
                   <small className="font-sans text-[12px] text-ink-3">{TYPE_LABEL[entry.type]}</small>
                 </span>
                 {selected ? (
-                  <span className="rounded-[6px] bg-[rgba(170,255,169,0.14)] px-2 py-1 font-sans text-[11px] font-semibold text-accent-text">
+                  <span className="rounded-[6px] bg-[rgba(210,221,232,0.14)] px-2 py-1 font-sans text-[11px] font-semibold text-accent-text">
                     Selected
                   </span>
                 ) : null}
@@ -174,7 +174,7 @@ export default function AccountsView({
 
         {/* right: 3D carousel */}
         <section className="relative flex min-h-0 flex-col overflow-hidden rounded-card border border-[rgba(255,255,255,0.06)] bg-surface">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_55%_at_50%_42%,rgba(170,255,169,0.10)_0%,rgba(27,27,30,0)_70%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_55%_at_50%_42%,rgba(210,221,232,0.10)_0%,rgba(5,5,6,0)_70%)]" />
 
           <div className="relative flex min-h-0 flex-1 items-end justify-center">
             {previous ? (

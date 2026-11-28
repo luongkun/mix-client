@@ -26,10 +26,9 @@ const DEFAULTS = {
   activeProfile: 'Default',
   version: '1.8.9',
   branch: 'RELEASE 1.8.0',
-  /* exactly one loader runs: 'forge' loads mods and 'optifine' replaces the
-     render pipeline without any mod support. OptiFine is the default because
-     it ships inside the build; Forge needs its first-run download. */
-  loader: 'optifine',
+  /* Forge is the default because it can join both vanilla and Forge servers;
+     OptiFine ships as a Forge mod, while standalone OptiFine has no mod support. */
+  loader: 'forge',
   username: 'Player',
   msClientId: DEFAULT_MS_CLIENT_ID,
   updateUrl: '',
@@ -47,9 +46,24 @@ const DEFAULTS = {
    own, so an upgrade drops them and starts from a single Default again. */
 const LEGACY_PROFILES = ['Default', 'PvP', 'Cinematic'];
 
-/* A distribution build can bake the manifest in, so the player never has to
-   type a URL: `MIXCLIENT_UPDATE_URL=https://… npm run dist:win`. */
-const BAKED_UPDATE_URL = (process.env.MIXCLIENT_UPDATE_URL ?? '').trim();
+/* The manifest URL of a release is written into electron/update-config.json by
+   tools/release.mjs when MIXCLIENT_UPDATE_URL is set at packaging time, so the
+   player never has to type one. A packaged build reads it from that file only:
+   the environment of the machine it runs on never names the update source. A
+   checkout, which has no package yet, still takes it from MIXCLIENT_UPDATE_URL. */
+const BAKED_CONFIG = path.join(here, 'update-config.json');
+
+function bakedUpdateUrl() {
+  if (!app.isPackaged) {
+    return (process.env.MIXCLIENT_UPDATE_URL ?? '').trim();
+  }
+  try {
+    const url = JSON.parse(fs.readFileSync(BAKED_CONFIG, 'utf8')).updateUrl;
+    return typeof url === 'string' ? url.trim() : '';
+  } catch {
+    return '';
+  }
+}
 
 let win = null;
 let game = null;
@@ -458,6 +472,10 @@ function signOut() {
 
 /* ---------------- game ---------------- */
 
+/* The game reads its launch configuration from stdin, so the session token is
+   never written to disk. (Older builds left it in userData/launch.json.) */
+const legacyLaunchFile = () => path.join(app.getPath('userData'), 'launch.json');
+
 async function launch(options = {}) {
   if (game && game.exitCode === null) {
     return { ok: false, message: 'The game is already running.' };
@@ -508,13 +526,12 @@ async function launch(options = {}) {
     return { ok: false, message: String(error.message ?? error) };
   }
 
-  const config = {
+  const launchConfig = {
     username: session?.name || options.username || 'Player',
     uuid: session?.uuid,
     accessToken: session?.accessToken,
     userType: session && !session.offline ? 'msa' : 'legacy',
     accountMode: session && !session.offline ? 'microsoft' : 'offline',
-    msClientId: state.msClientId || undefined,
     ramMb: Number(options.ramMb) || 2048,
     /* Exactly one loader runs. Forge owns the game through FML, loads mods/
        (OptiFine included — ensureOptiFine drops the shipped jar in there), and
@@ -525,18 +542,14 @@ async function launch(options = {}) {
     smokeTest: false
   };
   if (options.server) {
-    config.server = options.server;
-    config.port = Number(options.port) || 25565;
+    launchConfig.server = options.server;
+    launchConfig.port = Number(options.port) || 25565;
   }
 
-  const launchFile = path.join(app.getPath('userData'), 'launch.json');
-  fs.mkdirSync(path.dirname(launchFile), { recursive: true });
-  fs.writeFileSync(launchFile, JSON.stringify(config, null, 2), 'utf8');
-
   const java = resolveJava(options.javaPath || state.javaPath);
-  const args = ['-Dfile.encoding=UTF-8', '-jar', jar, '--launch-file', launchFile];
+  const args = ['-Dfile.encoding=UTF-8', '-jar', jar, '--launch-stdin'];
   send('game:log', `> ${java} ${args.join(' ')}`);
-  send('game:log', `> account: ${config.username} (${config.accountMode})`);
+  send('game:log', `> account: ${launchConfig.username} (${launchConfig.accountMode})`);
   if (useForge) {
     const installed = mods.list();
     const enabled = installed.mods.filter((entry) => entry.enabled).length;
@@ -557,6 +570,12 @@ async function launch(options = {}) {
   } catch (error) {
     return { ok: false, message: String(error.message ?? error) };
   }
+  /* the configuration — with the session token — goes straight into the
+     launcher jar and exists nowhere else */
+  game.stdin.on('error', () => {
+    /* the jar exited before reading: the exit handler reports it */
+  });
+  game.stdin.end(JSON.stringify(launchConfig), 'utf8');
 
   const pipe = (stream, tag) => {
     let buffer = '';
@@ -585,14 +604,27 @@ async function launch(options = {}) {
     send('game:exit', -1);
   });
 
-  return { ok: true, message: `Launching as ${config.username}` };
+  return { ok: true, message: `Launching as ${launchConfig.username}` };
 }
 
 /* ---------------- updates ---------------- */
 
 function updateUrl() {
   const configured = readState().updateUrl;
-  return (typeof configured === 'string' && configured.trim() !== '' ? configured.trim() : BAKED_UPDATE_URL);
+  if (typeof configured === 'string' && configured.trim() !== '') {
+    return configured.trim();
+  }
+  const baked = bakedUpdateUrl();
+  try {
+    if (baked) {
+      updater.validateUrl(baked);
+    }
+  } catch {
+    /* a malformed baked URL would fail on every start; behave as if none was set */
+    console.error(`[update] ignoring the baked manifest URL: ${baked}`);
+    return '';
+  }
+  return baked;
 }
 
 async function checkUpdate() {
@@ -625,16 +657,15 @@ async function checkUpdate() {
 }
 
 /**
- * Install the game files and/or stage the launcher update.
+ * Install the game files and/or stage the launcher update from a manifest that
+ * has already been fetched and signature-checked.
  *
  * `parts` is 'game', 'launcher' or 'both'. Staging the launcher is cheap and
  * safe — nothing is replaced until the app closes — so the start-up update
  * stages it too and the player just gets a "Restart" button.
  */
-async function applyUpdate(payload) {
-  const url = updateUrl();
-  const update = payload?.update ?? (await updater.check(url));
-  const parts = payload?.parts ?? 'both';
+async function applyChecked(update, parts) {
+  parts = parts === 'game' || parts === 'launcher' ? parts : 'both';
   const result = { ok: true, version: updater.localVersion(distDir()), launcher: null };
 
   if (parts !== 'launcher') {
@@ -665,6 +696,16 @@ async function applyUpdate(payload) {
   }
   result.message = messages.length ? `Updated ${messages.join(' · ')}` : 'Nothing to install';
   return result;
+}
+
+/** The renderer's entry point. It only names the part to install: the manifest
+ *  is always fetched from the configured feed here, never taken from the page. */
+async function applyUpdate(payload) {
+  const url = updateUrl();
+  if (!url) {
+    return { ok: false, message: 'Set an update manifest URL in Settings first.' };
+  }
+  return applyChecked(await updater.check(url), payload?.parts);
 }
 
 /**
@@ -736,7 +777,7 @@ async function runAutoUpdate() {
         changelog: check.changelog,
         files: check.files
       });
-      await applyUpdate({ update: check.update, parts: 'game' });
+      await applyChecked(check.update, 'game');
       send('update:status', {
         phase: 'done',
         version: updater.localVersion(distDir()),
@@ -747,7 +788,7 @@ async function runAutoUpdate() {
 
     if (launcherWanted) {
       send('update:status', { phase: 'launcher-downloading', version: check.launcher.remote, local: check.launcher.local });
-      const staged = await applyUpdate({ update: check.update, parts: 'launcher' });
+      const staged = await applyChecked(check.update, 'launcher');
       if (staged.launcher?.staged) {
         send('update:status', {
           phase: 'launcher-ready',
@@ -960,6 +1001,12 @@ ipcMain.handle('app:window', (_event, action) => {
 });
 
 app.whenReady().then(() => {
+  try {
+    /* a token left behind by a build that still wrote launch.json */
+    fs.rmSync(legacyLaunchFile(), { force: true });
+  } catch {
+    /* read-only user data: nothing to clean up then */
+  }
   createWindow();
   /* the update needs the renderer listening for progress, so it runs once the
      window has finished loading; a missing or failing manifest is silent */

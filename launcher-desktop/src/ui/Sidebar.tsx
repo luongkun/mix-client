@@ -57,7 +57,7 @@ function RailButton({ item, active, onNavigate }: { item: Item; active: boolean;
       onClick={() => ready && onNavigate(id)}
       className={`grid h-10 w-10 place-items-center rounded-full transition ${
         active
-          ? 'bg-accent-soft text-accent-text'
+          ? 'bg-accent-soft text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_0_0_1px_rgba(210,221,232,0.22)]'
           : ready
             ? 'text-ink-2 hover:bg-elevated hover:text-ink'
             : 'text-ink-3/70 hover:bg-elevated/60'

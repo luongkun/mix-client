@@ -1,7 +1,5 @@
 package mix.launcher;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -37,7 +35,6 @@ public final class GameLauncher {
     /* kept in sync with launcher-desktop/electron/forge.js — the profile the
        launcher installs and the id this class looks up have to match */
     public static final String FORGE_ID = "1.8.9-forge1.8.9-11.15.1.2318-1.8.9";
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     public static final class LaunchConfig {
         public String username = "Player";
@@ -56,14 +53,6 @@ public final class GameLauncher {
         public boolean forge;
         public boolean fpsBoost;
         public String accountMode = "offline";
-        public String msClientId;
-        public String msAccessToken;
-        public String msRefreshToken;
-        public long msExpiresAt;
-        public String msUuid;
-        public String msName;
-        public String updateUrl;
-        public boolean autoUpdate;
         public String accessToken;
         public String uuid;
         public String userType = "legacy";
@@ -377,7 +366,7 @@ public final class GameLauncher {
             classpath.add(forgeClientJar);
             classpath.add(mixinJar);
             /* The Mix UI ships its own runtime set in lib/ -- lwjgl3 + NanoVG,
-               the music/Dango libraries, JavaFX, JCEF, joml, caffeine. Only the
+               JavaFX, JCEF, joml, caffeine. Only the
                mixin jar was being added here, so every one of those was missing
                and the UI died on its first NanoVG or JavaFX call. ASM is skipped:
                Forge needs its own set, see below. */
@@ -386,16 +375,6 @@ public final class GameLauncher {
                     continue;
                 }
                 File entry = file;
-                /* Dango is built with MCP member names, which Forge's runtime
-                   (deobfuscated to SRG) cannot link: Minecraft.getMinecraft()
-                   threw NoSuchMethodError and the music module never started.
-                   dist ships the matching func_/field_ copy for this mode. */
-                if ("dango-mix.jar".equalsIgnoreCase(file.getName())) {
-                    entry = new File(distDir, "dango-mix-srg.jar");
-                    if (!entry.isFile()) {
-                        throw new IllegalStateException("Missing SRG Dango jar: " + entry + " (run gradlew dist)");
-                    }
-                }
                 if (!classpath.contains(entry)) {
                     classpath.add(entry);
                 }
@@ -426,7 +405,7 @@ public final class GameLauncher {
                 classpath.addAll(Arrays.asList(asmLibs));
             }
             /* ...and the rest of the Mix UI runtime (lwjgl3 + NanoVG, JavaFX,
-               JCEF, Dango, joml, caffeine) is needed just the same */
+               JCEF, joml, caffeine) is needed just the same */
             for (File file : clientLibs) {
                 if (file.getName().toLowerCase().contains("asm")) {
                     continue;
@@ -550,8 +529,8 @@ public final class GameLauncher {
         if (Boolean.getBoolean("mixclient.uicapture.visuals")) {
             command.add("-Dmixclient.uicapture.visuals=true");
         }
-        if (Boolean.getBoolean("mixclient.dango.diag")) {
-            command.add("-Dmixclient.dango.diag=true");
+        if (Boolean.getBoolean("mixclient.uicapture.mainmenu")) {
+            command.add("-Dmixclient.uicapture.mainmenu=true");
         }
         command.add("-cp");
         command.add(classpathBuilder.toString());
@@ -953,33 +932,6 @@ public final class GameLauncher {
             }
         } catch (Exception exception) {
             log.accept("Could not read log: " + exception.getMessage());
-        }
-    }
-
-    public static LaunchConfig loadConfig(File dataDir) {
-        LaunchConfig config = new LaunchConfig();
-        File file = new File(dataDir, "launcher.json");
-        if (file.isFile()) {
-            try (FileReader reader = new FileReader(file)) {
-                LaunchConfig loaded = GSON.fromJson(reader, LaunchConfig.class);
-                if (loaded != null) {
-                    config = loaded;
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        return config;
-    }
-
-    public static void saveConfig(File dataDir, LaunchConfig config) {
-        try {
-            if (!dataDir.exists() && !dataDir.mkdirs()) {
-                return;
-            }
-            try (Writer writer = new FileWriter(new File(dataDir, "launcher.json"))) {
-                GSON.toJson(config, writer);
-            }
-        } catch (Exception ignored) {
         }
     }
 }

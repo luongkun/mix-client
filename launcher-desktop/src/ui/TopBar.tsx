@@ -17,10 +17,7 @@ export default function TopBar({ title, onMinimize, onClose, onCreate, onSetting
     <header className="flex h-16 flex-none items-center gap-4 pl-6 pr-3">
       <div className="flex items-center gap-3">
         <span className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-               strokeLinecap="round" strokeLinejoin="round" className="text-ink">
-            <path d="M7 18a4 4 0 010-8 5.5 5.5 0 0110.5 1.6A3.2 3.2 0 0117.5 18z" />
-          </svg>
+          <img src="./assets/mix-logo.svg" alt="" draggable={false} className="h-[22px] w-[22px]" />
         </span>
         <h1 className="page-title text-ink">{title}</h1>
       </div>

@@ -125,7 +125,7 @@ export default function WardrobeView({ skin, slim, localSkins, selected, onSelec
           <button
             type="button"
             onClick={onAdd}
-            className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-accent px-3.5 text-[12.5px] font-semibold text-[#0b0b0c] transition hover:bg-[#8cffa0]"
+            className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-accent px-3.5 text-[12.5px] font-semibold text-[#0b0b0c] transition hover:bg-[#e2eaf2]"
           >
             <Upload size={14} strokeWidth={2} />
             Add skin
@@ -140,7 +140,7 @@ export default function WardrobeView({ skin, slim, localSkins, selected, onSelec
               onClick={() => onSelect(entry.id)}
               className={`flex h-[140px] w-[120px] flex-col rounded-[12px] border p-3 text-left transition ${
                 current?.id === entry.id
-                  ? 'border-accent bg-[rgba(170,255,169,0.12)]'
+                  ? 'border-accent bg-[rgba(210,221,232,0.12)]'
                   : 'border-line bg-surface hover:border-white/10 hover:bg-elevated'
               }`}
             >

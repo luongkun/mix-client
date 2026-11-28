@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
+  <title id="title">Mix Client</title>
+  <desc id="desc">Liquid glass app icon with the Mix M monogram.</desc>
+  <defs>
+    <linearGradient id="plate" x1="12" y1="6" x2="52" y2="59" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1F2728"/><stop offset="1" stop-color="#0A0D11"/>
+    </linearGradient>
+    <linearGradient id="leftGlass" x1="18" y1="12" x2="28" y2="50" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F7FAFC"/><stop offset="1" stop-color="#7E94AA"/>
+    </linearGradient>
+    <linearGradient id="rightGlass" x1="46" y1="12" x2="36" y2="50" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#AEBFD0"/><stop offset="1" stop-color="#D2DDE8"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="58" height="58" rx="15" fill="url(#plate)" stroke="#D2DDE8" stroke-opacity=".36" stroke-width=".8"/>
+  <path d="M9 17C18 7 42 6 54 16" fill="none" stroke="#FFFFFF" stroke-opacity=".17" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M9 49C12 38 16 24 20 14C21 11 24 10 27 13L32 24L28 34C25 41 22 46 19 51Z" fill="url(#leftGlass)" stroke="#0C1015" stroke-opacity=".58" stroke-width="1.1"/>
+  <path d="M55 49C52 38 48 24 44 14C43 11 40 10 37 13L32 24L36 34C39 41 42 46 45 51Z" fill="url(#rightGlass)" stroke="#0C1015" stroke-opacity=".58" stroke-width="1.1"/>
+  <path d="M10 47C13 35 17 23 20.5 15M54 47C51 35 47 23 43.5 15" fill="none" stroke="#FFFFFF" stroke-opacity=".48" stroke-width=".8" stroke-linecap="round"/>
+</svg>

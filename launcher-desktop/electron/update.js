@@ -1,14 +1,18 @@
-/* Client update: a manifest lists the files to replace in the build folder.
+/* Client update: a signed manifest lists the files to replace in the build folder.
 
-   Two things this module guarantees, because a half-written jar means a client
-   that will not start:
-   - every download is verified (sha256, or sha1 for old manifests) before it is
-     allowed near the build folder;
+   Three things this module guarantees, because a half-written jar means a client
+   that will not start — and an unsigned one means a client nobody released:
+   - the manifest is only read after its Ed25519 signature is verified against
+     the public key compiled into the launcher. The file hashes are inside the
+     signed payload, so a tampered feed or CDN cannot pass a build off as yours;
+   - every download is verified (sha256) before it is allowed near the build folder;
    - the swap keeps the previous file until the whole set is in place, so a
      failure half way through puts everything back.
 
    Paths and URLs are validated too: a manifest must not be able to write
-   outside the folder it names. */
+   outside the folder it names, and files only come over HTTPS. Plain HTTP is
+   accepted from 127.0.0.1 alone, which is the loopback feed the update tests
+   run — and it still has to carry a valid signature. */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -18,14 +22,38 @@ import { Readable } from 'node:stream';
 
 const USER_AGENT = 'MixClient/1.0';
 
-function validateUrl(url) {
-  if (!url || (!url.startsWith('https://') && !url.startsWith('http://127.0.0.1'))) {
+/* The release signing key. The private half stays on the release machine
+   (tools/make-update-key.mjs); a manifest is trusted only when it carries an
+   Ed25519 signature made with this public key. To rotate: generate a new pair,
+   publish a launcher carrying the new key first, then sign with the new key. */
+const UPDATE_PUBLIC_KEY_HEX = '302a300506032b6570032100b6cb389783b6fdf9c843b52e56db428881a890ef7e4a364781435e18937399fc';
+export const UPDATE_KEY_ID = 'dc13a4e42f945e1c';
+
+const UPDATE_PUBLIC_KEY = crypto.createPublicKey({
+  key: Buffer.from(UPDATE_PUBLIC_KEY_HEX, 'hex'),
+  format: 'der',
+  type: 'spki'
+});
+
+export const TRUSTED_UPDATE_KEY = { keyId: UPDATE_KEY_ID, publicKey: UPDATE_PUBLIC_KEY };
+
+export function validateUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`Update URL must be HTTPS: ${url}`);
+  }
+  /* compared as a parsed hostname, so "http://127.0.0.1.example.com" is not
+     mistaken for the loopback exception */
+  const loopback = parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1';
+  if ((parsed.protocol !== 'https:' && !loopback) || parsed.username !== '' || parsed.password !== '') {
     throw new Error(`Update URL must be HTTPS: ${url}`);
   }
 }
 
 function validatePath(entry) {
-  if (!entry || entry.includes('..') || entry.startsWith('/') || entry.startsWith('\\') || /^[A-Za-z]:/.test(entry)) {
+  if (typeof entry !== 'string' || entry === '' || entry.includes('..') || entry.startsWith('/') || entry.startsWith('\\') || /^[A-Za-z]:/.test(entry)) {
     throw new Error(`Invalid update path: ${entry}`);
   }
 }
@@ -49,39 +77,63 @@ async function readJson(url) {
   return response.json();
 }
 
+/** Checks the envelope's signature and returns the manifest inside it.
+ *  `trusted` is the release key; the update tests pass their own throwaway. */
+export function verifyManifest(root, trusted = TRUSTED_UPDATE_KEY) {
+  if (!root || typeof root !== 'object' || typeof root.payload !== 'string' || typeof root.signature !== 'string') {
+    throw new Error('The update manifest is not signed.');
+  }
+  if (root.keyId !== trusted.keyId) {
+    throw new Error(`The update manifest was signed with an unknown key (${String(root.keyId)}).`);
+  }
+  const signature = /^[0-9a-f]{128}$/i.test(root.signature) ? Buffer.from(root.signature, 'hex') : null;
+  if (!signature || !crypto.verify(null, Buffer.from(root.payload, 'utf8'), trusted.publicKey, signature)) {
+    throw new Error('The update manifest signature does not match its content.');
+  }
+  return JSON.parse(root.payload);
+}
+
 function readFiles(list, validate) {
-  return (list ?? []).map((file) => {
-    validate(file.path);
+  if (!Array.isArray(list)) {
+    throw new Error('The update manifest has no file list.');
+  }
+  return list.map((file) => {
+    validate(file?.path);
     validateUrl(file.url);
+    /* a file without a hash would be installed unverified, so there is no
+       fallback: the manifest tool always writes one */
+    if (!/^[0-9a-f]{64}$/i.test(String(file.sha256 ?? ''))) {
+      throw new Error(`Every update file needs a sha256: ${file.path}`);
+    }
     if (path.basename(file.path) === 'MixClient-Launcher.jar') {
       throw new Error('The manifest must not replace the running launcher jar.');
     }
     return {
       path: file.path,
       url: file.url,
-      sha256: file.sha256 ?? null,
-      sha1: file.sha1 ?? null,
+      sha256: file.sha256.toLowerCase(),
       size: Number(file.size) || 0
     };
   });
 }
 
-export async function check(manifestUrl) {
+export async function check(manifestUrl, { trusted } = {}) {
   const root = await readJson(manifestUrl);
-  if (!root.version) {
+  const signed = verifyManifest(root, trusted ?? TRUSTED_UPDATE_KEY);
+  if (!signed?.version) {
     throw new Error('The update manifest has no version.');
   }
-  const files = readFiles(root.files, validatePath);
-  const launcher = root.launcher
+  const files = readFiles(signed.files, validatePath);
+  const launcher = signed.launcher
     ? {
-        version: String(root.launcher.version ?? root.version),
-        files: readFiles(root.launcher.files, validateLauncherPath)
+        version: String(signed.launcher.version ?? signed.version),
+        files: readFiles(signed.launcher.files, validateLauncherPath)
       }
     : null;
   if (launcher && launcher.files.length === 0) {
     throw new Error('The manifest has an empty launcher section.');
   }
-  return { version: String(root.version), changelog: root.changelog ?? '', files, launcher };
+  return { version: String(signed.version), changelog: signed.changelog ?? '', files, launcher };
 }
 
 export function localVersion(distDir) {
@@ -113,10 +165,8 @@ export function isNewer(local, remote) {
   return local !== remote;
 }
 
-function digest(file, algorithm) {
-  const hash = crypto.createHash(algorithm);
-  hash.update(fs.readFileSync(file));
-  return hash.digest('hex');
+function sha256(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
 async function download(url, target, signal) {
@@ -130,11 +180,8 @@ async function download(url, target, signal) {
 }
 
 function verify(file, target) {
-  if (file.sha256 && digest(target, 'sha256') !== file.sha256.toLowerCase()) {
+  if (sha256(target) !== file.sha256) {
     throw new Error(`SHA-256 mismatch for ${file.path}`);
-  }
-  if (!file.sha256 && file.sha1 && digest(target, 'sha1') !== file.sha1.toLowerCase()) {
-    throw new Error(`SHA-1 mismatch for ${file.path}`);
   }
   if (file.size && fs.statSync(target).size !== file.size) {
     throw new Error(`Size mismatch for ${file.path}`);
@@ -145,16 +192,7 @@ function verify(file, target) {
    that already matches is not downloaded again. */
 function matches(file, target) {
   try {
-    if (!fs.existsSync(target)) {
-      return false;
-    }
-    if (file.sha256) {
-      return digest(target, 'sha256') === file.sha256.toLowerCase();
-    }
-    if (file.sha1) {
-      return digest(target, 'sha1') === file.sha1.toLowerCase();
-    }
-    return file.size > 0 && fs.statSync(target).size === file.size;
+    return fs.existsSync(target) && sha256(target) === file.sha256;
   } catch {
     return false;
   }

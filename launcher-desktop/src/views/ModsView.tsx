@@ -180,7 +180,7 @@ export default function ModsView({ mods, busy, onAdd, onToggle, onRemove, onUseA
             type="button"
             onClick={onAdd}
             disabled={busy}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-accent px-3 text-[12.5px] font-semibold text-[#0b0b0c] transition hover:bg-[#8cffa0] disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-accent px-3 text-[12.5px] font-semibold text-[#0b0b0c] transition hover:bg-[#e2eaf2] disabled:opacity-60"
           >
             <Plus size={14} strokeWidth={2} />
             Add mods
@@ -207,7 +207,7 @@ export default function ModsView({ mods, busy, onAdd, onToggle, onRemove, onUseA
                   disabled={busy}
                   className={`h-8 flex-none rounded-lg px-3 text-[12.5px] font-medium transition ${
                     mod.enabled
-                      ? 'bg-accent-soft text-accent-text hover:bg-[rgba(170,255,169,0.22)]'
+                      ? 'bg-accent-soft text-accent-text hover:bg-[rgba(210,221,232,0.22)]'
                       : 'bg-elevated text-ink-2 hover:bg-hover hover:text-ink'
                   }`}
                 >

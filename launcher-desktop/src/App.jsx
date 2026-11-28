@@ -19,7 +19,7 @@ const FALLBACK_STATE = {
   javaPath: 'java',
   closeOnLaunch: false,
   /* one loader per launch, picked in Versions; OptiFine ships inside the build */
-  loader: 'optifine',
+  loader: 'forge',
   activeProfile: 'Default',
   username: 'Player',
   msClientId: '9b19dce6-ef75-4294-8640-00ad95dd7e35',
@@ -204,7 +204,7 @@ export default function App() {
     const result = await api.launch({
       profile: state.activeProfile,
       ramMb: state.ramMb,
-      loader: state.loader ?? 'optifine'
+      loader: state.loader ?? 'forge'
     });
     if (!result?.ok) {
       setLaunching(false);
@@ -402,7 +402,7 @@ export default function App() {
               }}
               profileName={state.activeProfile}
               version={state.version ?? '1.8.9'}
-              loader={state.loader ?? 'optifine'}
+              loader={state.loader ?? 'forge'}
             />
           ) : null}
 
@@ -410,7 +410,7 @@ export default function App() {
             <VersionsView
               version={state.version ?? '1.8.9'}
               branch={state.branch ?? 'RELEASE 1.8.0'}
-              loader={state.loader ?? 'optifine'}
+              loader={state.loader ?? 'forge'}
               launching={launching}
               onVersion={(id) => update({ version: id })}
               onBranch={(branchName) => update({ branch: branchName })}

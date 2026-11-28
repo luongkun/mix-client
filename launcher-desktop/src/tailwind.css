@@ -5,10 +5,8 @@
 @source './**/*.{jsx,tsx,js,ts}';
 
 /* Mix Client design system.
-   The palette is the in-game theme, not a separate launcher skin: the Dark
-   theme's neutral surfaces (#131314 / #222327) and the "Default" accent mint
-   (#AAFFA9 -> #11FFBD) are the same values the client renders with, so the
-   launcher and the game read as one product. Type is MiSans, the face the
+   The launcher mirrors the in-game Liquid Glass theme: neutral dark surfaces,
+   translucent panels and a silver-blue accent. Type is MiSans, the face the
    in-game UI uses. */
 
 /* MiSans carries both voices now: it is the client's own UI face, subset to
@@ -83,22 +81,24 @@
 }
 
 @theme {
-  /* Theme.DARK in mix.client.mixui.management.color.Theme */
-  --color-canvas: #131314;
-  --color-surface: #1b1b1e;
-  --color-elevated: #222327;
-  --color-hover: #2b2b30;
-  --color-line: rgba(255, 255, 255, 0.07);
+  /* Theme.LIQUID_GLASS in mix.client.mixui.management.color.Theme — the "black
+   liquid glass" pass: everything is neutral near-black, no blue cast left in
+   any token, so cards and the canvas around them read as one material. */
+  --color-canvas: #050506;
+  --color-surface: rgba(14, 14, 16, 0.72);
+  --color-elevated: rgba(24, 24, 27, 0.78);
+  --color-hover: rgba(36, 36, 40, 0.88);
+  --color-line: rgba(255, 255, 255, 0.09);
   --color-line-soft: rgba(255, 255, 255, 0.05);
-  /* AccentColor "Default": #AAFFA9 -> #11FFBD, the client's default gradient */
-  --color-accent: #aaff9f;
-  --color-accent-soft: rgba(170, 255, 169, 0.14);
-  --color-accent-text: #11ffbd;
-  --color-ink: #ffffff;
-  --color-ink-2: #ebebeb;
-  --color-ink-3: #9a9a9e;
+  /* AccentColor "Default": #D2DDE8 -> #7E94AA */
+  --color-accent: #d2dde8;
+  --color-accent-soft: rgba(210, 221, 232, 0.13);
+  --color-accent-text: #aebfd0;
+  --color-ink: #f1f5f9;
+  --color-ink-2: #dbe3eb;
+  --color-ink-3: #9caab8;
   --color-placeholder: var(--color-ink-3);
-  --color-online: #11ffbd;
+  --color-online: #aebfd0;
 
   /* MiSans for both roles: it is what the in-game UI is set in. */
   --font-sans: 'MiSans', 'Inter', 'Inter Var', system-ui, sans-serif;
@@ -122,12 +122,23 @@ body {
 
 body {
   margin: 0;
-  background: var(--color-canvas);
+  color-scheme: dark;
+  /* Liquid glass ambient: one soft white sheen and one faint accent bloom over
+     true black — depth without any navy cast. */
+  background:
+    radial-gradient(circle at 14% 6%, rgba(255, 255, 255, 0.045), transparent 36%),
+    radial-gradient(circle at 86% 88%, rgba(210, 221, 232, 0.05), transparent 42%),
+    radial-gradient(ellipse 70% 34% at 50% 118%, rgba(126, 148, 170, 0.07), transparent 70%),
+    var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 14px;
   overflow: hidden;
   user-select: none;
+}
+
+::selection {
+  background: rgba(210, 221, 232, 0.24);
 }
 
 ::-webkit-scrollbar {
@@ -138,6 +149,25 @@ body {
   background: #2b2b30;
   border-radius: 8px;
   border: 3px solid var(--color-canvas);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3a3a40;
+}
+
+.bg-surface,
+.bg-elevated {
+  backdrop-filter: blur(22px) saturate(125%);
+  -webkit-backdrop-filter: blur(22px) saturate(125%);
+  /* the glass edge: a hair of light along the top rim makes every panel read
+     as one slab of dark glass, on top of its border */
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(210, 221, 232, 0.35);
 }
 
 @utility page-title {

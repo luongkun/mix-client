@@ -247,7 +247,7 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
                   <button
                     type="button"
                     onClick={onSignIn}
-                    className="h-9 rounded-[10px] bg-accent px-3.5 text-[12.5px] font-semibold text-[#0b0b0c] hover:bg-[#8cffa0]"
+                    className="h-9 rounded-[10px] bg-accent px-3.5 text-[12.5px] font-semibold text-[#0b0b0c] hover:bg-[#e2eaf2]"
                   >
                     Sign in
                   </button>

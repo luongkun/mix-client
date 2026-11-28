@@ -1,7 +1,7 @@
 {
   "name": "mixclient-launcher",
   "private": true,
-  "version": "1.9.7",
+  "version": "1.9.16",
   "description": "Mix Client desktop launcher",
   "author": "Mix Client",
   "type": "module",
@@ -15,6 +15,7 @@
     "pack": "node ../tools/release.mjs --dir",
     "dist:win": "node ../tools/release.mjs",
     "release:prepare": "node ../tools/release.mjs --prepare-only",
+    "release:github": "node ../tools/publish-github-release.mjs",
     "smoke:matrix": "node ../tools/smoke-matrix.mjs",
     "manifest": "node ../tools/make-update-manifest.mjs"
   },
@@ -35,7 +36,7 @@
   "build": {
     "appId": "com.mixclient.launcher",
     "productName": "Mix Client",
-    "copyright": "Copyright \u00a9 2026 Mix Client",
+    "copyright": "Copyright © 2026 Mix Client",
     "afterPack": "build/afterPack.cjs",
     "directories": {
       "output": "release",

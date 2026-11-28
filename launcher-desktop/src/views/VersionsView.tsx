@@ -128,7 +128,7 @@ export default function VersionsView({
                 onClick={() => entry.available && onVersion(entry.id)}
                 className={`group relative h-[150px] overflow-hidden rounded-2xl text-left transition ${
                   entry.available ? 'cursor-pointer' : 'cursor-not-allowed'
-                } ${selected ? 'ring-2 ring-[#aaff9f]' : 'ring-1 ring-[rgba(255,255,255,0.06)]'}`}
+                } ${selected ? 'ring-2 ring-[#d2dde8]' : 'ring-1 ring-[rgba(255,255,255,0.06)]'}`}
               >
                 <img
                   src={entry.shot}
@@ -149,7 +149,7 @@ export default function VersionsView({
                 <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/10" />
 
                 {entry.badge ? (
-                  <span className="absolute right-3 top-3 rounded-full bg-[#aaff9f] px-2 py-[3px] font-display text-[9px] font-extrabold uppercase tracking-wider text-[#0b0b0c]">
+                  <span className="absolute right-3 top-3 rounded-full bg-[#d2dde8] px-2 py-[3px] font-display text-[9px] font-extrabold uppercase tracking-wider text-[#0b0b0c]">
                     {entry.badge}
                   </span>
                 ) : null}
@@ -209,7 +209,7 @@ export default function VersionsView({
               className="h-[38px] rounded-xl border border-[rgba(255,255,255,0.06)] bg-elevated px-3 font-sans text-[13px] text-ink outline-none"
             >
               {BRANCHES.map((entry) => (
-                <option key={entry} value={entry} className="bg-[#222327]">
+                <option key={entry} value={entry} className="bg-[#16161a]">
                   {entry}
                 </option>
               ))}
@@ -249,7 +249,7 @@ export default function VersionsView({
           type="button"
           onClick={onLaunch}
           disabled={launching}
-          className="flex h-[46px] w-full items-center justify-center gap-2 rounded-[12px] bg-gradient-to-b from-[#aaff9f] to-[#11ffbd] font-display text-[15px] font-black uppercase tracking-wider text-[#0b0b0c] shadow-lg shadow-black/30 transition hover:to-[#0fdcb0] disabled:opacity-60"
+          className="flex h-[46px] w-full items-center justify-center gap-2 rounded-[12px] bg-gradient-to-b from-[#d2dde8] to-[#7e94aa] font-display text-[15px] font-black uppercase tracking-wider text-[#0b0b0c] shadow-lg shadow-black/30 transition hover:to-[#aebfd0] disabled:opacity-60"
         >
           <Play size={16} strokeWidth={2.4} />
           Launch game
@@ -280,8 +280,8 @@ function LoaderButton({
       title={`${label} — ${hint}`}
       className={`flex h-[54px] min-w-0 items-center gap-2.5 rounded-xl px-2.5 text-left transition ${
         active
-          ? 'border-[1.5px] border-accent bg-elevated shadow-sm shadow-blue-500/20'
-                : 'border border-line bg-[#1b1b1e] opacity-55 hover:opacity-90'
+          ? 'border-[1.5px] border-accent bg-elevated shadow-[0_8px_28px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]'
+          : 'border border-line bg-surface opacity-55 hover:opacity-90'
       }`}
     >
       <span className="grid h-7 w-7 flex-none place-items-center">{children}</span>

@@ -56,6 +56,8 @@ export default function HomeView({
         <section className="relative h-60 flex-none overflow-hidden rounded-card border border-line bg-surface">
           <div className="absolute inset-0 bg-[radial-gradient(120%_140%_at_15%_20%,#1e1e21_0%,#171719_45%,#121214_100%)]" />
           <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(19,19,20,0.35)_45%,rgba(19,19,20,0.92)_100%)]" />
+          {/* liquid glass bloom: a faint silver bloom behind the call to action */}
+          <div className="absolute inset-0 bg-[radial-gradient(52%_80%_at_78%_40%,rgba(210,221,232,0.10)_0%,rgba(5,5,6,0)_70%)]" />
 
           <div className="absolute bottom-1 left-10 flex h-[230px] items-end">
             <Skin3D skin={previewSkin} slim={slim} width={200} height={226} zoom={0.8} />
@@ -75,7 +77,7 @@ export default function HomeView({
                 type="button"
                 onClick={onLaunch}
                 disabled={launching}
-                className="mt-1 inline-flex h-11 items-center gap-2 rounded-[10px] bg-accent px-6 font-display text-[13px] font-extrabold uppercase tracking-wider text-[#0b0b0c] transition hover:bg-[#8cffa0] disabled:opacity-60"
+                className="mt-1 inline-flex h-11 items-center gap-2 rounded-[10px] bg-gradient-to-b from-[#eef3f9] to-[#c6d3e2] px-6 font-display text-[13px] font-extrabold uppercase tracking-wider text-[#0b0b0c] shadow-[0_10px_30px_-6px_rgba(210,221,232,0.38)] transition hover:shadow-[0_12px_36px_-6px_rgba(210,221,232,0.55)] hover:brightness-105 active:translate-y-px disabled:opacity-60 disabled:shadow-none"
               >
                 <Play size={15} strokeWidth={2} />
                 {`Launch Mix Client ${version}`}
@@ -84,7 +86,7 @@ export default function HomeView({
               <button
                 type="button"
                 onClick={onOpenAccounts}
-                className="mt-1 inline-flex h-11 items-center gap-2 rounded-[10px] bg-accent px-6 font-display text-[13px] font-extrabold uppercase tracking-wider text-[#0b0b0c] transition hover:bg-[#8cffa0]"
+                className="mt-1 inline-flex h-11 items-center gap-2 rounded-[10px] bg-gradient-to-b from-[#eef3f9] to-[#c6d3e2] px-6 font-display text-[13px] font-extrabold uppercase tracking-wider text-[#0b0b0c] shadow-[0_10px_30px_-6px_rgba(210,221,232,0.38)] transition hover:shadow-[0_12px_36px_-6px_rgba(210,221,232,0.55)] hover:brightness-105 active:translate-y-px"
               >
                 Sign in
               </button>
@@ -100,7 +102,7 @@ export default function HomeView({
 
           {progress ? (
             <div className="absolute inset-x-0 bottom-0 h-1 bg-white/10">
-              <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
+              <div className="h-full bg-gradient-to-r from-[#d2dde8] to-[#7e94aa]" style={{ width: `${percent}%` }} />
             </div>
           ) : null}
         </section>

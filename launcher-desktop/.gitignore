@@ -3,3 +3,5 @@ dist/
 release/
 jre/
 release-test*/
+# written by tools/release.mjs only while a package is being built
+electron/update-config.json
