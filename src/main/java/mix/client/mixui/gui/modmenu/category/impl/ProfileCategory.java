@@ -7,6 +7,7 @@ import mix.client.mixui.gui.modmenu.CategoryIslandRenderer;
 import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.Category;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.file.FileManager;
@@ -25,6 +26,7 @@ import mix.client.mixui.utils.animation.normal.Animation;
 import mix.client.mixui.utils.animation.normal.Direction;
 import mix.client.mixui.utils.animation.normal.other.SmoothStepAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 public class ProfileCategory extends Category {
 	// 分类标签外面那座悬浮小岛，逻辑在 CategoryIslandRenderer 里，四个页面共用
 	private final CategoryIslandRenderer chipIsland = new CategoryIslandRenderer();
@@ -165,8 +167,8 @@ public class ProfileCategory extends Category {
 						accent.getColor1(), accent.getColor2());
 				nvg.drawText(name, chipX + 13F, chipY + 8F, Color.WHITE, 10.5F, Fonts.MEDIUM);
 			}else {
-				nvg.drawRoundedRect(chipX, chipY, chipWidth, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
-						hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+				GlassSurface.drawNested(nvg, chipX, chipY, chipWidth, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
+						hovered ? 1F : 0F, 0F);
 				nvg.drawText(name, chipX + 13F, chipY + 8F, ModMenuTheme.onSurfaceVariant(), 10.5F, Fonts.MEDIUM);
 			}
 			chipX += chipWidth + 8F;
@@ -175,8 +177,8 @@ public class ProfileCategory extends Category {
 
 	private void drawProfileCard(NanoVGManager nvg, Profile p, float x, float y, float width, boolean hovered, AccentColor accent) {
 		boolean create = p.getId() == 999;
-		nvg.drawRoundedRect(x, y, width, CARD_HEIGHT, 12,
-				hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+		GlassSurface.draw(nvg, x, y, width, CARD_HEIGHT, DesignTokens.RADIUS_CARD,
+				hovered ? 1F : 0F, 0F);
 		if(create) {
 			nvg.drawRoundedRect(x + 14F, y + 18F, 48F, 48F, 14F, ModMenuTheme.primaryContainer());
 			nvg.drawCenteredText(Icon.PLUS, x + 38F, y + 27F, ModMenuTheme.onPrimaryContainer(), 22, Fonts.ICON);
@@ -184,7 +186,7 @@ public class ProfileCategory extends Category {
 					ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
 			nvg.drawText(TranslateText.PROFILE.getText(), x + 74F, y + 46F,
 					ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
-			nvg.drawRoundedRect(x + width - 38F, y + 18F, 24F, 24F, 12F, ModMenuTheme.surfaceContainer());
+			GlassSurface.drawNested(nvg, x + width - 38F, y + 18F, 24F, 24F, 12F, hovered ? 1F : 0F, 0F);
 			nvg.drawCenteredText(Icon.ARROW_RIGHT, x + width - 26F, y + 23F,
 					ModMenuTheme.onSurfaceVariant(), 12, Fonts.ICON);
 			return;
@@ -199,13 +201,13 @@ public class ProfileCategory extends Category {
 				ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
 		// Star
 		float starX = x + width - 62F;
-		nvg.drawRoundedRect(starX, y + 18F, 24F, 24F, 12F, ModMenuTheme.surfaceContainer());
+		GlassSurface.drawNested(nvg, starX, y + 18F, 24F, 24F, 12F, 0F, 0F);
 		nvg.drawCenteredText(Icon.STAR, starX + 12F, y + 23F, ModMenuTheme.onSurfaceVariant(), 12, Fonts.ICON);
 		nvg.drawCenteredText(Icon.STAR_FILL, starX + 12F, y + 23F,
 				ColorUtils.applyAlpha(new Color(255, 193, 74), (int) (p.getStarAnimation().getValue() * 255)), 12, Fonts.ICON);
 		// Delete
 		float trashX = x + width - 32F;
-		nvg.drawRoundedRect(trashX, y + 18F, 24F, 24F, 12F, ModMenuTheme.surfaceContainer());
+		GlassSurface.drawNested(nvg, trashX, y + 18F, 24F, 24F, 12F, 0F, 0F);
 		nvg.drawCenteredText(Icon.TRASH, trashX + 12F, y + 23F, ModMenuTheme.error(), 12, Fonts.ICON);
 	}
 	private void drawAddProfile(int mouseX, int mouseY, float partialTicks) {
@@ -219,11 +221,11 @@ public class ProfileCategory extends Category {
 		// 不透明页底：下面的浏览器还在往左滑出，不留这一层的话左侧 24px 边距里
 		// 会把导航栏和卡片透出来，看起来像第二层没盖住第一层。
 		nvg.drawRect(getX(), getY(), getWidth(), getHeight(), ModMenuTheme.surface());
-		nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 14, ModMenuTheme.surfaceContainer());
+		GlassSurface.draw(nvg, panelX, panelY, panelWidth, panelHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
 		// Header
 		boolean backHovered = MouseUtils.isInside(mouseX, mouseY, panelX + 8F, panelY + 8F, 34F, 34F);
-		nvg.drawRoundedRect(panelX + 8F, panelY + 8F, 34F, 34F, 17F,
-				backHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+		GlassSurface.drawNested(nvg, panelX + 8F, panelY + 8F, 34F, 34F, 17F,
+				backHovered ? 1F : 0F, 0F);
 		nvg.drawCenteredText(Icon.ARROW_LEFT, panelX + 25F, panelY + 17F, ModMenuTheme.onSurface(), 16, Fonts.ICON);
 		nvg.drawText(TranslateText.ADD_PROFILE.getText(), panelX + 56F, panelY + 10F,
 				ModMenuTheme.onSurface(), 15, Fonts.DEMIBOLD);
@@ -239,8 +241,7 @@ public class ProfileCategory extends Category {
 			float y = panelY + 98F;
 			boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, 44F, 44F);
 			icon.getAnimation().setAnimation(currentIcon.equals(icon) ? 1.0F : 0.0F, 16);
-			nvg.drawRoundedRect(x, y, 44F, 44F, 12F,
-					hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+			GlassSurface.drawNested(nvg, x, y, 44F, 44F, 12F, hovered ? 1F : 0F, 0F);
 			nvg.drawRoundedImage(icon.getIcon(), x + 6F, y + 6F, 32F, 32F, 8F);
 			float selected = icon.getAnimation().getValue();
 			if(selected > 0.01F) {
@@ -276,8 +277,8 @@ public class ProfileCategory extends Category {
 			nvg.drawCenteredText(TranslateText.CREATE.getText(), buttonX + buttonWidth / 2F, buttonY + 11F,
 					Color.WHITE, 10.5F, Fonts.MEDIUM);
 		}else {
-			nvg.drawRoundedRect(buttonX, buttonY, buttonWidth, 34F, 17F,
-					buttonHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+			GlassSurface.drawNested(nvg, buttonX, buttonY, buttonWidth, 34F, 17F,
+					buttonHovered ? 1F : 0F, 0F);
 			nvg.drawCenteredText(TranslateText.CREATE.getText(), buttonX + buttonWidth / 2F, buttonY + 11F,
 					ModMenuTheme.onSurfaceVariant(), 10.5F, Fonts.MEDIUM);
 		}

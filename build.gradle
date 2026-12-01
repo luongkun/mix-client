@@ -17,7 +17,7 @@ apply plugin: 'java'
 /* client build version — this is what the launcher's updater compares, and what
    ends up in build/dist/version.json (the launcher shell has its own version in
    launcher-desktop/package.json) */
-version = '1.8.10'
+version = '1.8.12'
 group = 'mix.client'
 archivesBaseName = 'MixClient'
 
@@ -262,4 +262,9 @@ task smokeForge(type: JavaExec, dependsOn: 'dist') {
     main = 'mix.launcher.LauncherMain'
     jvmArgs = ['-Dfile.encoding=UTF-8']
     args '--forge-smoke'
+}
+
+task regressionTest(type: JavaExec, dependsOn: 'testClasses') {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'mix.client.mixui.management.event.EventManagerRegression'
 }

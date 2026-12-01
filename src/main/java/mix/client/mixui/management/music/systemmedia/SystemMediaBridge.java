@@ -43,6 +43,8 @@ public final class SystemMediaBridge {
         /* milliseconds on the clock when position was sampled */
         final long sampledAt;
         final double position;
+        /* epoch millis of the player's timeline update, 0 when not reported */
+        final long updatedAtMs;
 
         Snapshot() {
             present = false;
@@ -58,6 +60,7 @@ public final class SystemMediaBridge {
             duration = 0D;
             sampledAt = 0L;
             position = 0D;
+            updatedAtMs = 0L;
         }
 
         Snapshot(JsonObject json, long now) {
@@ -75,6 +78,8 @@ public final class SystemMediaBridge {
             duration = num(json, "duration");
             sampledAt = now;
             position = num(json, "position");
+            updatedAtMs = json.has("updated") && json.get("updated").isJsonPrimitive()
+                    ? json.get("updated").getAsLong() : 0L;
         }
 
         /** Milliseconds on the clock when the bridge sampled this snapshot. */
@@ -113,15 +118,30 @@ public final class SystemMediaBridge {
             return clean;
         }
 
-        /** The playhead now, extrapolated between the bridge's updates. */
+        /**
+         * The playhead now.  This is the single place that turns a reading into
+         * "now": players only push a new timeline every few seconds (Spotify:
+         * measured ~5 s) and the bridge emits one line per ~900 ms, so the raw
+         * position is advanced by the age of the player's own timeline timestamp
+         * (reported as {@code updated}), not by any compensation on the bridge
+         * side as well.  Readings from an older bridge without that field fall
+         * back to the arrival time of the line.
+         */
         public double position() {
             if (!present) {
                 return 0D;
             }
-            if (playing) {
-                return position + (System.currentTimeMillis() - sampledAt) / 1000.0;
+            if (!playing) {
+                return position;
             }
-            return position;
+            long reference = updatedAtMs > 0L ? updatedAtMs : sampledAt;
+            double elapsed = (System.currentTimeMillis() - reference) / 1000.0;
+            if (elapsed <= 0D) {
+                return position;
+            }
+            // A player that stops refreshing the timeline would otherwise run the
+            // lyric away from the audio; past this the reading is abandoned.
+            return position + Math.min(elapsed, MAX_EXTRAPOLATION_SECONDS);
         }
 
         /** 0..1, or 0 when the source does not report a length. */
@@ -180,6 +200,9 @@ public final class SystemMediaBridge {
      * still feels immediate.</p>
      */
     private static final long PRESENT_GRACE_MS = 3000L;
+
+    /** Furthest a reading is advanced past its player timestamp, in seconds. */
+    private static final double MAX_EXTRAPOLATION_SECONDS = 10.0D;
 
     /** What getSnapshot() answers once nothing has arrived for a while. */
     private static final Snapshot EMPTY = new Snapshot();

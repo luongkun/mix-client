@@ -30,6 +30,14 @@ public class EventManager {
 	@SuppressWarnings("unchecked")
 	private void register(Method method, Object o) {
 		Class<?> clazz = method.getParameterTypes()[0];
+		ArrayHelper<Data> registered = REGISTRY_MAP.get(clazz);
+		if (registered != null) {
+			for (Data data : registered) {
+				if (data.source == o && data.target.equals(method)) {
+					return;
+				}
+			}
+		}
 		final Data methodData = new Data(o, method, method.getAnnotation(EventTarget.class).value());
 
 		if (!methodData.target.isAccessible()) {
@@ -53,8 +61,9 @@ public class EventManager {
 	public void unregister(final Object o) {
 
 		for (ArrayHelper<Data> flexibalArray : REGISTRY_MAP.values()) {
-			for (Data methodData : flexibalArray) {
-				if (methodData.source.equals(o)) {
+			for (int i = flexibalArray.size() - 1; i >= 0; i--) {
+				Data methodData = flexibalArray.get(i);
+				if (methodData.source == o) {
 					flexibalArray.remove(methodData);
 				}
 			}
@@ -65,9 +74,11 @@ public class EventManager {
 
 	public void unregister(final Object o, final Class<? extends Event> clazz) {
 		if (REGISTRY_MAP.containsKey(clazz)) {
-			for (final Data methodData : REGISTRY_MAP.get(clazz)) {
-				if (methodData.source.equals(o)) {
-					REGISTRY_MAP.get(clazz).remove(methodData);
+			ArrayHelper<Data> registered = REGISTRY_MAP.get(clazz);
+			for (int i = registered.size() - 1; i >= 0; i--) {
+				Data methodData = registered.get(i);
+				if (methodData.source == o) {
+					registered.remove(methodData);
 				}
 			}
 
@@ -80,7 +91,8 @@ public class EventManager {
 		Iterator<Entry<Class<?>, ArrayHelper<Data>>> iterator = REGISTRY_MAP.entrySet().iterator();
 
 		while (iterator.hasNext()) {
-			if (!b || iterator.next().getValue().isEmpty()) {
+			Entry<Class<?>, ArrayHelper<Data>> entry = iterator.next();
+			if (!b || entry.getValue().isEmpty()) {
 				iterator.remove();
 			}
 		}
@@ -114,11 +126,12 @@ public class EventManager {
 	}
 
 	private boolean isMethodBad(final Method method) {
-		return method.getParameterTypes().length != 1 || !method.isAnnotationPresent(EventTarget.class);
+		return method.getParameterTypes().length != 1 || !method.isAnnotationPresent(EventTarget.class)
+				|| !Event.class.isAssignableFrom(method.getParameterTypes()[0]);
 	}
 
 	private boolean isMethodBad(Method method, Class<? extends Event> clazz) {
-		return isMethodBad(method) || method.getParameterTypes()[0].equals(clazz);
+		return isMethodBad(method) || !method.getParameterTypes()[0].equals(clazz);
 	}
 
 	public ArrayHelper<Data> get(final Class<? extends Event> clazz) {

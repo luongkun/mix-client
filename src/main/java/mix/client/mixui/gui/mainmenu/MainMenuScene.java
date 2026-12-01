@@ -28,6 +28,10 @@ public class MainMenuScene {
 	
 	public void mouseReleased(int mouseX, int mouseY, int mouseButton) {}
 	
+	public void mouseDragged(int mouseX, int mouseY, int mouseButton) {}
+	
+	public void mouseScrolled(int wheel) {}
+	
 	public void handleInput() {}
 	
 	public void onGuiClosed() {}

@@ -18,6 +18,7 @@ import mix.client.mixui.management.mods.settings.impl.combo.Option;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.animation.simple.SimpleAnimation;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
@@ -119,11 +120,12 @@ public class ModernHotbarMod extends HUDMod {
     			barHeight = 22;
     			
     			if(option.getTranslate().equals(TranslateText.MIX)) {
-    				nvg.drawShadow(barX, barY, barWidth, barHeight, 6);
-    				nvg.drawGradientRoundedRect(barX, barY, barWidth, barHeight, 6, ColorUtils.applyAlpha(currentColor.getColor1(), 190), ColorUtils.applyAlpha(currentColor.getColor2(), 190));
+    				GlassSurface.draw(nvg, barX, barY, barWidth, barHeight, 10F, 0F, 0F);
+    				nvg.drawGradientRoundedRect(barX, barY, barWidth, barHeight, 10F,
+    						ColorUtils.applyAlpha(currentColor.getColor1(), 70),
+    						ColorUtils.applyAlpha(currentColor.getColor2(), 70));
     			}else {
-    				nvg.drawShadow(barX, barY, barWidth, barHeight, 6);
-    				nvg.drawRoundedRect(barX, barY, barWidth, barHeight, 6, new Color(0, 0, 0, 100));
+    				GlassSurface.draw(nvg, barX, barY, barWidth, barHeight, 10F, 0F, 0F);
     			}
     		}else {
     			
@@ -132,8 +134,7 @@ public class ModernHotbarMod extends HUDMod {
     			barWidth = sr.getScaledWidth();
     			barHeight = 22;
     			
-    			nvg.drawShadow(barX, barY, barWidth, barHeight, 0);
-    			nvg.drawRect(barX, barY, barWidth, barHeight, new Color(20, 20, 20, 180));
+    			GlassSurface.draw(nvg, barX, barY, barWidth, barHeight, 0F, 0F, 0F);
     		}
     		
             EntityPlayer entityplayer = (EntityPlayer) mc.getRenderViewEntity();
@@ -148,11 +149,7 @@ public class ModernHotbarMod extends HUDMod {
             }
 
         	if(!option.getTranslate().equals(TranslateText.CHILL)) {
-    			if(option.getTranslate().equals(TranslateText.MIX)) {
-    				nvg.drawRoundedRect(selX + 1, sr.getScaledHeight() - 22 - 4, 22, 22, 6, new Color(255, 255, 255, 140));
-        		}else {
-        			nvg.drawRoundedRect(selX + 1, sr.getScaledHeight() - 22 - 4, 22, 22, 6, new Color(0, 0, 0, 100));
-        		}
+    			GlassSurface.drawNested(nvg, selX + 1, sr.getScaledHeight() - 22 - 4, 22, 22, 6F, 0F, 0.5F);
     		}else {
     			nvg.drawRect(selX + 1, sr.getScaledHeight() - 22, 22, 22, new Color(230, 230, 230, 180));
     		}

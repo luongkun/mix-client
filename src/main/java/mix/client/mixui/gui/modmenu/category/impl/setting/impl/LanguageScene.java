@@ -4,6 +4,7 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.impl.SettingCategory;
 import mix.client.mixui.gui.modmenu.category.impl.setting.SettingScene;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.language.Language;
 import mix.client.mixui.management.language.LanguageManager;
@@ -13,6 +14,7 @@ import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 
 public class LanguageScene extends SettingScene {
 
@@ -37,8 +39,8 @@ public class LanguageScene extends SettingScene {
 			float cardWidth = this.getWidth();
 			boolean hovered = MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, 64F);
 
-			nvg.drawRoundedRect(cardX, cardY, cardWidth, 64F, 12,
-					hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+			GlassSurface.draw(nvg, cardX, cardY, cardWidth, 64F, DesignTokens.RADIUS_CARD,
+					hovered ? 1F : 0F, 0F);
 
 			nvg.drawRoundedImage(lang.getFlag(), cardX + 14F, cardY + 16F, 48F, 32F, 6F);
 			nvg.drawText(lang.getName(), cardX + 78F, cardY + 22F,
@@ -51,8 +53,8 @@ public class LanguageScene extends SettingScene {
 			float selected = lang.getAnimation().getValue();
 			float checkX = cardX + cardWidth - 44F;
 
-			nvg.drawRoundedRect(checkX, cardY + 18F, 28F, 28F, 14F,
-					selected > 0.01F ? ModMenuTheme.primaryContainer() : ModMenuTheme.surfaceContainerHigh());
+			GlassSurface.drawNested(nvg, checkX, cardY + 18F, 28F, 28F, 14F, 0F,
+					selected > 0.01F ? 0.65F : 0F);
 			nvg.drawCenteredText(Icon.CHECK, checkX + 14F, cardY + 24F,
 					ColorUtils.applyAlpha(currentColor.getInterpolateColor(), (int) (selected * 255)), 15, Fonts.ICON);
 

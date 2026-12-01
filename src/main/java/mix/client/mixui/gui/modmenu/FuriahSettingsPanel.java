@@ -12,12 +12,14 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 
 import mix.client.mixui.Mix;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
+import mix.client.mixui.utils.render.GlassSurface;
 import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
 import mix.client.mixui.visuals.furiah.module.Module;
 import mix.client.mixui.visuals.furiah.module.particles.ImageAssignmentSetting;
@@ -91,8 +93,7 @@ public final class FuriahSettingsPanel {
 
         nvg.drawRoundedRect(categoryX, categoryY, categoryWidth, categoryHeight, 0F,
                 new Color(0, 0, 0, 120));
-        nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 18F,
-                ModMenuTheme.surfaceContainerLow());
+        GlassSurface.draw(nvg, panelX, panelY, panelWidth, panelHeight, DesignTokens.RADIUS_PANEL, 0F, 0F);
         nvg.drawGradientOutlineRoundedRect(panelX, panelY, panelWidth, panelHeight, 18F, 1.5F,
                 ModMenuTheme.primaryContainer(), ModMenuTheme.primaryContainer());
         nvg.drawText(module.getName(), panelX + 20F, panelY + 20F, ModMenuTheme.onSurface(),
@@ -137,8 +138,7 @@ public final class FuriahSettingsPanel {
             float h = height(setting);
             Rect row = new Rect(panelX + 16F, y, panelWidth - 32F, h);
             rows.put(setting, row);
-            nvg.drawRoundedRect(row.x, row.y, row.width, row.height, 10F,
-                    ModMenuTheme.surfaceContainer());
+            GlassSurface.drawNested(nvg, row.x, row.y, row.width, row.height, 10F, 0F, 0F);
             drawSetting(nvg, setting, row, mouseX, mouseY);
             y += h + 8F;
         }

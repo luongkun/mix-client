@@ -1,20 +1,21 @@
 # HANDOFF — Mix Client
 
-> Cập nhật: **25/11/2026** · Trạng thái: **MixUI-only**, hệ native cũ đã được loại bỏ khỏi source.
-> Client: **1.8.2** · Launcher Electron: **1.9.7** · Minecraft: **1.8.9 Forge / MCP `stable_22`**.
+> Cập nhật: **01/12/2026** · Trạng thái: **MixUI-only**, hệ native cũ đã được loại bỏ khỏi source.
+> Client: **1.8.12** · Launcher Electron: **1.9.18** · Minecraft: **1.8.9 Forge / MCP `stable_22`**.
 
 ## 1. Trạng thái hiện tại
 
 - Client chỉ còn hệ **MixUI** dưới `src/main/java/mix/client/mixui/`; nhãn hiệu hiện tại là **Mix Client**.
-- Rebrand zero-trace: source, ba jar client, launcher jar, Dango jar và `app.asar` không còn chuỗi `soar`; màn Home hiển thị “Welcome to Mix Client!”.
-- MixUI đăng ký **136 mod**, có event bus, profile, HUD, account, music, quick-play và profile riêng.
-- Mixin active: **106 mixin MixUI** trong `mixins.mixui.json` / `mixins.mixui-forge.json`.
-- Đã xóa: `MixClient` singleton native, 82 module native, HUD/event/config native, 8 mixin legacy, engine `mix.ui.engine`, GL redirect, MSDF tooling, multi-test và profiler native.
-- `compileJava`, `launcherClasses`, `dist` và build renderer Electron đã chạy xanh.
-- Smoke runtime đã xanh ở cả **plain / Forge / OptiFine** với `MIXCLIENT_SMOKE_OK`.
-- Smoke fullscreen 1920×1200 đã xanh ở cả **FBO bật** và **Forge + OptiFine Fast Render (FBO tắt)**, `glGetError() = 0`, không còn `GL_INVALID_VALUE`.
-- Probe 8 frame liên tiếp cho thấy NanoVG giữ đúng FBO tường minh (`target=2`), hầu hết frame giống hệt; Esc đóng menu trong **4–5 ms**.
-- OptiFine smoke có cảnh báo Dango bridge `available=false`; UI vẫn chạy và smoke hoàn tất.
+- Rebrand zero-trace được giữ nguyên; Dango và các thành phần native/legacy đã bị gỡ khỏi runtime.
+- MixUI có event bus, profile, HUD, account, music, quick-play và profile riêng.
+- Build hiện tại patch **103 mixin class ở plain / 104 ở Forge** (`gui.MixinGuiIngameForge` chỉ có trong config Forge); `compileJava`, `launcherClasses` và `dist` đã chạy xanh.
+- Sau đợt sửa main menu ngày 30/11/2026: `mainmenu-only`, `account-only` và `glass smoke` đều pass với `MIXCLIENT_SMOKE_OK`; không còn NPE ở wardrobe model.
+- Đã build lại và chạy `smoke:matrix` sau sửa ngày 01/12/2026: plain/Forge/OptiFine đều pass (`build/smoke/2026-12-01T04-31-22-900Z/`). Kết quả chi tiết xem mục 13.
+- Wardrobe pixel-verification matrix mới nhất sau sửa góc nhìn: **Plain/Forge/OptiFine đều pass** (`build/smoke/2026-12-01T05-18-54-157Z-mainmenu/`); cả ba `previewVerified=true`, ảnh Accounts/Wardrobe khác nhau. Chi tiết/mốc lịch sử ở mục 13.
+- Các kết quả fullscreen 1920×1200 và FBO/Fast Render trong mục cũ là bằng chứng lịch sử ngày 25/11/2026, chưa được xác nhận lại cho source hiện tại.
+- Working tree vẫn có nhiều thay đổi chưa commit. Bản cài trên máy đã khớp `build/dist` (cùng SHA-256 sau `tools/sync-local.ps1`); chỉ NSIS/installer là chưa build.
+- HUD nhạc có 4 mode (Card / Island / Adapt / Lyric) — chi tiết ở mục 14.
+- Wardrobe ngày 01/12/2026: sửa 9 lỗi (chiều cuộn, click ngoài clip, tổng item, scrollbar đè card...) và thêm preview cape, tile theo family, badge Premium, lọc Worn only, scrollbar kéo được — chi tiết ở mục 15. Sau đó thêm bàn phím, dán skin Ctrl+V, i18n và tách `WardrobeInventory` khỏi scene — mục 16.
 
 ## 2. Chạy nhanh
 
@@ -22,14 +23,26 @@
 # test cập nhật: ký manifest, các ca phải từ chối, hoán đổi file, helper đổi app.asar
 node tools/update-test/run.mjs
 
+# hồi quy event bus (không mở game)
+./gradlew regressionTest --offline
+
 # compile client + launcher JAR
 ./gradlew compileJava launcherClasses --offline
 
 # build toàn bộ vào build/dist
 ./gradlew dist --offline
 
+# build + chép JAR vào bản Mix Client đang cài trên máy này
+powershell -ExecutionPolicy Bypass -File tools/sync-local.ps1
+
 # smoke MixUI qua UiCapture
 ./gradlew smokeTest --offline
+
+# smoke riêng main menu: click Accounts -> Esc -> Wardrobe
+JAVA_TOOL_OPTIONS="-Dmixclient.uicapture.mainmenu=true" ./gradlew smokeTest --offline
+
+# smoke riêng AccountScene
+JAVA_TOOL_OPTIONS="-Dmixclient.uicapture.mainmenu=true -Dmixclient.uicapture.account=true" ./gradlew smokeTest --offline
 
 # smoke Forge (cần profile Forge đã cài)
 ./gradlew smokeForge --offline
@@ -44,6 +57,8 @@ Launcher Electron:
 cd launcher-desktop
 npm run dev
 npm run app
+npm run test:regression
+npm run smoke:mainmenu
 npm run dist:win
 ```
 
@@ -74,7 +89,7 @@ src/main/java/mix/client/
     debug/UiCapture.java         smoke screenshot sequence
     gui/                         main menu, mod menu, HUD editor, splash
     management/                  mods, profiles, events, accounts, music...
-    injection/mixin/mixins/      106 mixin active (Forge HUD event included)
+    injection/mixin/mixins/      103 mixin ở plain / 104 ở Forge (thêm Forge HUD event)
     injection/transformer/       LwjglTransformer
 
 src/main/resources/
@@ -119,14 +134,15 @@ chuẩn bị và kiểm tra đầu ra, ghi hash vào `build/release-receipt.json
 | `dist` | gom client, launcher, libs, OptiFine, `version.json` |
 | `smokeTest` | chạy `LauncherMain --smoke-test` |
 | `smokeForge` | chạy `LauncherMain --forge-smoke` |
+| `regressionTest` | chạy `EventManagerRegression` (11 check, không mở game) |
 
 `ShadowRemapper` chỉ xử lý prefix `mix/client/mixui/injection/`.
 
+Chép bản build vào client đang cài trên máy: `tools/sync-local.ps1` chạy `gradlew dist --offline --no-parallel --max-workers=1` rồi robocopy `/XO` vào `…\Programs\MixClient\resources\dist`. Phải tuần tự: remap JVM chạy song song từng làm cạn commit limit của máy (dwm.exe chết, màn hình đen).
+
 ## 6. Smoke test MixUI
 
-Kết quả kiểm tra ngày 25/11/2026 và các giới hạn hiện tại: xem
-[SMOKE-REPORT.md](SMOKE-REPORT.md). Chạy lại cả ba chế độ bằng
-`npm run smoke:matrix` từ `launcher-desktop` sau khi build `dist`.
+Kết quả ngày 01/12/2026 và lịch sử ngày 25/11/2026: xem [SMOKE-REPORT.md](SMOKE-REPORT.md). Full matrix sau build mới ngày 01/12/2026 đạt cả plain/Forge/OptiFine; xem mục 13. Main menu/account smoke ngày 30/11/2026 vẫn được giữ như bằng chứng lịch sử.
 
 `GameLauncher` bật:
 
@@ -135,7 +151,9 @@ Kết quả kiểm tra ngày 25/11/2026 và các giới hạn hiện tại: xem
 -Dmixclient.uicapture.world=true
 ```
 
-`UiCapture` tạo world phẳng, mở menu, chụp MainMenu/Home/Modules/Settings/Music/Frost/HUD, in `MIXCLIENT_SMOKE_OK` rồi tắt game.
+Chuỗi mặc định còn assert cả **4 mode Spotify** (card/island/adapt/lyric) bằng fixture media + 3 dòng LRC, nên matrix có pass/fail thật cho phần này; chi tiết ở mục 14 và [SMOKE-REPORT.md](SMOKE-REPORT.md).
+
+`UiCapture` tạo world phẳng, mở menu rồi chụp theo chuỗi: `ui-mainmenu`, `ui-mainmenu-login`, `ui-mainmenu-account`, `ui-mainmenu-wardrobe`, `ui-home`, `ui-module`/`ui-module2`, `ui-setting`, `ui-music`, `ui-frost-on`/`ui-frost-off`, `ui-hud`, `ui-hud-editor`, `ui-hud-fullscreen`, `ui-hud-no-icons`; 7 tab cosmetics (`ui-cosmetics-cape/kill/hit/trail/trail-motion/landing/ambience/particles/settings`), `ui-cosmetics-target-aura`, và bốn nhóm visual (`ui-visuals-trail/landing/landing-close/particles/world`). Nhóm Spotify có `ui-spotify-card`, `ui-spotify-island`, `ui-spotify-island-expanded`, `ui-spotify-adapt`, `ui-spotify-adapt-lyrics`, `ui-spotify-lyric`; chuỗi mặc định tự bơm fixture media + 3 dòng LRC nên cả sáu ảnh luôn chạy, không phụ thuộc SMTC thật. Cuối chuỗi in `MIXCLIENT_SMOKE_OK` rồi tắt game. Nhánh `mainmenu-only` hiện click row Accounts thật, chụp `ui-mainmenu-account`, nhấn Esc để về MainScene, click row Wardrobe thật rồi chụp `ui-mainmenu-wardrobe`; hai ảnh phải khác nhau. `tools/smoke-matrix.mjs` đã fail nếu log có `NullPointerException` hoặc `[wardrobe] model draw failed`.
 
 Dấu hiệu thành công:
 
@@ -161,8 +179,8 @@ BUILD SUCCESSFUL
 - Khi OptiFine Fast Render tắt FBO, `BlurUtils` bỏ qua blur để tránh bind texture `-1`; launcher không còn ép `ofFastRender=true`.
 - `NanoVGManager` không bind đè FBO mà `ScreenAnimation`/`ScreenAlpha`/`ScreenStencil` đã tạo; Esc đóng `GuiModMenu` ngay lập tức.
 - Forge dùng `GuiIngameForge` override `renderGameOverlay`; `MixinGuiIngameForge` phát lại `EventRender2D` để HUD không bị mất hoàn toàn.
-- MediaCardMod (HUD “đang phát”) dùng chung token màu, font, padding và chiều cao với HUD chính; Script HUD vẫn giữ màu do JSON người dùng định nghĩa.
-- Nhạc hệ thống: MediaCardMod và thẻ nhạc ở MainScene đọc `SystemMediaBridge` (SMTC qua `smtc-bridge.ps1`); MusicInfoMod lấy phổ từ `MusicManager.updateVisualizer()`. Time Changer không xuất hiện trong Array List HUD.
+- `SpotifyMod` (HUD “đang phát”, 4 mode) dùng chung token màu, font, padding và chiều cao với HUD chính; Script HUD vẫn giữ màu do JSON người dùng định nghĩa.
+- Nhạc hệ thống: `SpotifyMod` và thẻ nhạc ở MainScene đọc `SystemMediaBridge` (SMTC qua `smtc-bridge.ps1`); MusicInfoMod lấy phổ từ `MusicManager.updateVisualizer()`. Time Changer không xuất hiện trong Array List HUD.
 - Home lấy head từ skin account/session và launcher skin-cache theo nick; avatar dưới nút Edit HUD đã được xóa.
 - `build/dist` là output cứng mà cả Java launcher và Electron cùng dùng.
 - Build lần đầu cần mạng để tải ForgeGradle/Minecraft/mapping; sau đó có thể dùng `--offline`.
@@ -186,15 +204,136 @@ Nguồn tham chiếu: Furiah Visuals tag `1.0`, commit `16b64075a7e8abfef593a5ac
 2. `forge.js` tải Forge installer và các thư viện theo URL không có mã băm.
 3. Launcher Electron chưa có CSP và chưa chặn `will-navigate` / cửa sổ mới; `safeStorage` không khả dụng thì rơi về base64 im lặng.
 4. Working tree có nhiều thay đổi chưa commit; cần rà diff trước khi commit.
-5. Nhạc hệ thống: bridge chạy một tiến trình PowerShell mỗi giây một lần đọc; nếu cần tinh gọn CPU hơn có thể chuyển sang sự kiện (register `SessionChanged`) thay vì poll. Ảnh bìa bài cục bộ trong MediaCardMod lấy từ ID3 album art đã trích sẵn; artist của bài cục bộ chưa đọc từ ID3.
+5. Nhạc hệ thống: `SystemMediaBridge` giữ **một** process PowerShell sống lâu (`-MTA`); `smtc-bridge.ps1` tự loop đọc SMTC mỗi 900 ms và bridge tự khởi động lại nếu process chết. Nếu cần tinh gọn CPU hơn có thể chuyển sang sự kiện (register `SessionChanged`) thay vì poll. Phần bù thời gian nằm duy nhất ở `SystemMediaBridge.Snapshot.position()`: bridge gửi `position` thô + `updated` (epoch ms của `LastUpdatedTime`), Java cộng `min(now − updated, 10 s)`; `SpotifyMediaSession.advancePlayhead` giữ playhead không lùi. Ảnh bìa bài cục bộ trong `SpotifyMod` lấy từ ID3 album art đã trích sẵn; artist của bài cục bộ chưa đọc từ ID3.
+6. `NanoVGManager` vẫn tạo `NVGPaint`/`NVGColor` không giải phóng. Đã thử free paint/giới hạn color cache nhưng gây `STATUS_HEAP_CORRUPTION` (`0xC0000374`), nên toàn bộ thay đổi trong file này đã được hoàn nguyên về bản ổn định; cần sửa vòng đời native cẩn thận hơn.
+7. `AcrylicGlass` đã dùng texture framebuffer từ `BlurUtils`, với wallpaper blur cache làm fallback khi FBO không khả dụng. Ngày 01/12/2026 đã sửa height âm thành kích thước dương + `NVG_IMAGE_FLIPY`, giữ `NVG_IMAGE_NODELETE` để NanoVG không xóa texture do Minecraft sở hữu. Chưa xác nhận parity toàn bộ với OpenAdapt.
+8. Đã build lại và chạy full `smoke:matrix` sau sửa ngày 01/12/2026; chưa build NSIS/installer. Bản cài cục bộ đã hash-verify khớp `build/dist`. Xem mục 13.
 
 ## 11. Nhạc v2 và main menu mới (phiên 25/11/2026)
 
 - **Bỏ Dango hoàn toàn**: jar, bridge, mixin, task remap, assets `dangomusic`, license ZXing/JLayer-of-Dango. Nguồn nhạc cũ Netease/online đã bỏ theo yêu cầu.
 - **Engine phát cục bộ**: `AudioEngine` (Java Sound + JLayer decoder nhúng trong `mp3/decoder`) thay cho JavaFX MediaPlayer — JRE game không có native JavaFX nên bản cũ chưa từng phát được tiếng. Đã kiểm chứng bằng harness ngoài game: 28/28 (giải mã, seek khớp correlation 1.0, pause/resume, end-of-track, HTTP stream).
 - **Nhạc hệ thống**: `SystemMediaBridge` chạy `smtc-bridge.ps1` (SMTC của Windows — cùng nguồn với flyout media trên taskbar), xuất JSON mỗi ~0.9s + nhận lệnh playpause/next/prev qua stdin. Đã thử với session thật của máy (Chrome/YouTube): metadata tiếng Việt + emoji, vị trí, ảnh bìa, điều khiển toggle về True. Tài khoản không đăng nhập hay app không hỗ trợ SMTC thì module chỉ hiện rỗng.
-- **UI**: `MusicCategory` mới (Local/Queue/System), `MediaCardMod` thay DangoSongCardMod, MainScene mới (đồng hồ, hai nút, thẻ Continue đọc save mới nhất, thẻ nhạc hệ thống, dock), background mới “Waves”.
+- **UI**: `MusicCategory` mới (Local/Queue/System), `SpotifyMod` thay DangoSongCardMod (sau đó tách 4 mode, xem mục 14), MainScene mới (đồng hồ, hai nút, thẻ Continue đọc save mới nhất, thẻ nhạc hệ thống, dock), background mới “Waves”.
 - **Ảnh bìa hệ thống**: `OpenReadAsync` của SMTC trả stream mà PowerShell không cast được interface (RCW không IDispatch) và thread STA chết chờ khi poll op. Cách chạy đúng: bridge spawn với `-MTA` + helper C# `ThumbHelper.dll` (nguồn `tools/systemmedia/ThumbHelper.cs`, biên dịch bằng csc.exe in-box kèm tham chiếu `WinMetadata/*.winmd` + facade `System.Runtime.dll`; DLL đi theo resources và được extract cạnh script). Cover ghi atomically (`cover.bin.tmp` → rename), chỉ ghi lại khi bài đổi.
 - **Font tiếng Việt**: cả 3 weight MiSans thiếu Latin Extended Additional (ố, ạ, ớ, Ư…) nên chữ tiếng Việt thành ô vuông. Ba subset Inter (~96KB/weight, OFL) được nhúng kèm và đăng ký qua `nvgAddFallbackFontId` trong `FontManager.wireFallbacks` — glyph nào MiSans có vẫn dùng MiSans, thiếu thì rơi về Inter.
 - **Ký tự không render được**: tiêu đề từ SMTC được lọc emoji (ngoài BMP), variation selector, ZWJ và các khối symbol BMP trong `Snapshot.sanitize`.
 - **Lưu ý khi phát hành**: không còn yêu cầu `dango-mix-srg.jar` trong `tools/release.mjs`; `assets/dangomusic` đã xóa; khóa ký update vẫn như mục 7 (sao lưu `mixclient-update-ed25519.pem`).
+
+## 12. Fix main menu OpenAdapt parity (30/11/2026)
+
+### Đã hoàn tất
+
+- **Wardrobe runtime:** thay `model.render(null, ...)` bằng `PreviewEntity` an toàn; model skin hiện lên và không còn NPE. Khôi phục blend/depth/alpha/cull/color material/texture sau khi vẽ model.
+- **Wardrobe GUI nhỏ:** grid co card theo cả chiều rộng và chiều cao; GUI 480×270 không còn return trước khi vẽ inventory.
+- **Account/auth:** header chuyển Microsoft refresh sang worker; browser OAuth capture URL trước khi đóng scene và có guard `loginStarted`; session/account/save được marshal về client thread.
+- **Account state:** chặn offline trùng tên account Microsoft; xóa account active giữ `currentAccount = null` đúng cách.
+- **Smoke:** nhánh mainmenu dùng click thật Accounts → Esc → Wardrobe, ảnh account/wardrobe khác nhau; smoke matrix fail trên NPE/model draw failure.
+- **P2:** hitbox account dùng rect đã render; scroll wardrobe dùng delta-time; cache ảnh dùng absolute path; FirstLogin ẩn Back và ăn Esc để không thoát onboarding.
+- **Glass parity tạm:** cache blur chuyển quarter-resolution sigma 1.9, thêm lens zoom 1.12 và shadow; compile/dist và glass smoke pass.
+
+### Đang dở / bước tiếp theo
+
+- Live framebuffer capture đã được nối qua `BlurUtils.getBlurredTexture()` → `AcrylicGlass.prepare()`. Static blur vẫn là fallback khi FBO tắt; ngày 01/12/2026 đã sửa cách khai báo chiều cao image NanoVG, xem mục 13.
+- Chưa sửa được rò native `NVGPaint`/`NVGColor`; lần thử free gây heap corruption nên `NanoVGManager` đã được hoàn nguyên.
+- Full `smoke:matrix` đã chạy lại ngày 01/12/2026; chưa build NSIS và chưa cài/hash-verify bản mới. Xem mục 13 để phân biệt build trước/sau đợt sửa.
+
+Backup trước đợt sửa: `.tmp/backup-mainmenu-fixes-20261129-234829/`. Chưa commit hoặc push bất kỳ thay đổi nào.
+
+## 13. Sửa lỗi và hồi quy (01/12/2026)
+
+- **Event bus:** đăng ký cùng listener/method không tạo handler trùng; unregister không bỏ sót handler liền nhau; overload lọc event không còn đảo điều kiện; `cleanMap(false)` không gọi `Iterator.remove()` trước `next()`; bỏ qua handler có tham số không phải `Event`.
+- **Launch:** khóa ngay từ giai đoạn chuẩn bị để chặn Play đồng thời; chờ sự kiện `spawn` trước khi trả thành công; lỗi spawn giải phóng trạng thái để thử lại; sự kiện trễ của tiến trình cũ không ghi đè tiến trình mới.
+- **Account/auth Electron:** lưu refresh token mới vào cả session đang dùng và tài khoản đã lưu; bỏ qua OAuth hoàn tất sau khi hủy/đăng xuất; revision của session chặn refresh khôi phục tài khoản đã đăng xuất hoặc launch bằng account cũ sau khi đổi account.
+- Microsoft refresh token không hợp lệ giờ dừng launch và báo lỗi; không còn rơi âm thầm xuống session offline.
+- **Loader migration:** đọc hai cờ Forge/OptiFine từ cấu hình gốc, không để default Forge che mất lựa chọn OptiFine cũ.
+- **Renderer launcher:** báo lỗi và thoát Loading khi `app:state` bị từ chối; khôi phục nút Play khi launch IPC thất bại; chặn nhấn Play liên tiếp trong cùng một lượt render.
+- **Glass:** wrap texture với width/height dương và `NVG_IMAGE_FLIPY`; `UiCapture` kiểm tra kích thước image live khi blur framebuffer khả dụng.
+- **Wardrobe:** sau khi xem ảnh smoke, phát hiện model bị scale gấp đôi nên cắt đầu/thân; sửa hệ số từ chiều cao pixel sang chiều cao / 2 world units, chuẩn hóa normal khi scale và bind texture tường minh sau NanoVG. Bỏ footer cũ đang đè footer của Wardrobe. Nhánh capture cố định hướng nhìn và kiểm tra pixel trước/sau render, không chỉ kiểm tra `glError=0`.
+- **Smoke mainmenu:** thêm `npm run smoke:mainmenu` (Plain → Forge → OptiFine), yêu cầu marker preview pixel hợp lệ và ảnh Accounts/Wardrobe khác hash. Cách này bắt được preview lỗi mà marker thành công chung trước đây bỏ lọt.
+
+Kiểm tra đã chạy:
+
+- `gradlew.bat regressionTest dist --offline`: pass; **11 kiểm tra event bus**. Test đầu tiên đã tái hiện lỗi đăng ký trùng trên class build cũ trước khi compile bản sửa.
+- `npm run test:regression` trong `launcher-desktop`: **13/13 pass**, dùng mock Electron/React hooks/Java/mạng, không xác minh OAuth Microsoft thật hoặc DOM.
+- `node tools/update-test/run.mjs`: **42/42 pass** trên fixture riêng.
+- `npm run build`: pass; còn cảnh báo kích thước chunk `skinview3d` > 500 kB, không phải lỗi build.
+
+- Full menu/HUD matrix trước sửa preview: `build/smoke/2026-12-01T04-31-22-900Z/`; plain **75,2s**, Forge **87,9s**, OptiFine **76,6s**; mỗi chế độ có **11 ảnh**, exit code 0, `MIXCLIENT_SMOKE_OK`, không có lỗi Mixin/NPE/model draw hoặc crash report được bộ test phát hiện. Plain và Forge có marker `live glass texture size OK`; OptiFine đang bật Fast Render nên đi fallback.
+- Mainmenu-only trước sửa preview: **marker pass**, click thật Accounts → Esc → Wardrobe; có marker live glass, wardrobe `glError=0`, không có NPE/model draw failure, ảnh Accounts/Wardrobe khác hash. Tuy nhiên xem ảnh vẫn thấy model scale gấp đôi và tối; không dùng lượt này để kết luận preview đúng. Log/ảnh/kết quả ở `build/smoke/2026-12-01-mainmenu-regression/`; lượt kiểm tra pixel trung gian trượt ở `build/smoke/2026-12-01-preview-failure/`.
+- Mainmenu matrix trung gian: `build/smoke/2026-12-01T05-00-55-342Z-mainmenu/`, **cả ba trượt kiểm tra pixel** (không timeout, không thiếu ảnh, không lỗi Mixin/NPE). Model đã đúng kích thước/ánh sáng nhưng capture quay lưng; source sau đó bỏ góc bù 180°. Các kết quả full matrix phía trên có trước thay đổi preview này.
+- Mainmenu pixel matrix mới nhất: `build/smoke/2026-12-01T05-18-54-157Z-mainmenu/`; **Plain 119,7s / Forge 158,2s / OptiFine 109,2s — PASS cả ba**, đủ 3 ảnh mỗi loader; exit code 0, không timeout, thiếu ảnh, lỗi Mixin, NPE/model-draw hoặc crash report. Cả ba `previewVerified=true`, `distinctMainmenuScenes=true`; mẫu pixel plain/Forge là `changed=75032 colored=2914 sourceColored=true ready=true`. Đã xem ảnh Forge/OptiFine: model nhìn thẳng, đủ texture, gọn trong khung; footer Wardrobe không còn đè nhau.
+- Baseline trước khi build lại: `build/smoke/2026-12-01T04-24-46-282Z/`, cả ba chế độ cũng pass. Lỗi OptiFine ngày 30/11 (exit `-805306369`) **chưa tái hiện**, không coi nó đã được truy nguyên/sửa bằng các thay đổi lần này.
+
+Chưa đóng gói NSIS/installer, chưa commit hoặc push. Token lưu trong game, fallback base64 Electron và các nợ kỹ thuật khác ở mục 10 chưa được xử lý trong đợt này. Cách chạy các test và phạm vi kiểm tra: `tools/regression/README.md`.
+
+## 14. Bốn mode HUD Spotify
+
+`SpotifyMod` (`TranslateText.MEDIA_SONG_CARD`) chọn mode qua `ComboSetting` `DESIGN`, theo thứ tự **Card → Island → Adapt → Lyric**. Cả bốn dùng chung `Fonts.SPOTIFY` và **một** `AdaptLyricsClient` do mod sở hữu (truyền vào renderer qua constructor), nên chỉ có một worker LRCLIB cho tất cả mode.
+
+| Mode | Renderer | Kích thước / đặc điểm |
+|---|---|---|
+| Card | `SpotifyRenderer` | 240 × 56/75 design; cover, một hàng `0:48 ——— 3:46`, blur backdrop tùy chọn |
+| Island | `SpotifyRenderer` (nhánh island) | `ISLAND_W 214 × ISLAND_H 34`, mở dần thành card theo `open` |
+| Adapt | `SpotifyAdaptRenderer` | nền `0xE8080808`; width tự đo theo tên bài, kẹp 164–300; `BASE_HEIGHT 46` + lyric 3 dòng (11 px/dòng) |
+| Lyric | `SpotifyIslandLyricsRenderer` | pill cao 34, min width 120; reveal từng ký tự, width snap theo dòng, bars + cover xoay |
+
+- **Nguồn lyric:** `AdaptLyricsClient` gọi LRCLIB (`/api/get`, fallback `/api/search`), parse LRC. `lines(position)` trả dòng hiện tại + 2 dòng kế (dòng rỗng thành `• • •`); `currentCue(position)` trả `text / progress / elapsed / index / gap` cho pill.
+- **Thời gian:** bridge chỉ gửi `position` thô + `updated`; phép bù duy nhất ở `Snapshot.position()` (cap 10 s). `SpotifyMediaSession.advancePlayhead` giữ playhead không lùi trong cửa sổ 1,2 s và reset khi đổi bài, nên mọi mode đọc cùng một playhead đã bù.
+- **Adapt:** `layout()` đo trong NanoVG pass (cần font context) rồi `applyAdaptSize()`; hàng tiến trình là `elapsed ——— total` trên một dòng nên bar không đè lên mốc thời gian. Lyric nằm dưới đường phân cách tại `BASE_HEIGHT`.
+- **Lyric (Island Lyrics):** reveal chạy theo `cue.elapsed` với `REVEAL_SECONDS = 0.12`, nên đổi dòng đúng mốc LRC và vào giữa câu thì hiện đủ ngay; dòng rỗng giữ phase LYRIC với `• • •`, không rơi về “tên bài · ca sĩ”.
+- **Kiểm chứng:** chuỗi smoke mặc định (steps 290–366) dùng fixture media + lyric, assert lần lượt card 240×75, island mở rộng 240×75, island thu gọn 214×34, adapt width 164–300/height 46, adapt đúng **3 dòng lyric**, lyric cao 34 với đúng câu `First smoke lyric`; sau đó in marker `Spotify modes verified card=true island=true adapt=true lyric=true lyricLines=3` và `tools/smoke-matrix.mjs` bắt buộc marker này. Nhánh visuals (case 234/238) giữ shot adapt riêng. Kết quả plain 01/12/2026: exit 0, `MIXCLIENT_SMOKE_OK`, log/số đo trong [SMOKE-REPORT.md](SMOKE-REPORT.md). **Chưa chạy lại Forge/OptiFine** cho các assert mới và chưa đánh giá thẩm mỹ ảnh.
+
+## 15. Wardrobe: sửa lỗi và nâng cấp (01/12/2026)
+
+### Sửa lỗi
+
+- **Chiều cuộn:** `scrollValue` chạy `-scrollMax..0` nhưng handler vẫn trừ `wheel * SCROLL_STEP` nên lăn lên lại đi xuống; đổi sang cộng, khớp `AccountScene` và vanilla.
+- **Click thẻ bị scissor cắt:** thẻ chỉ cách vùng clip một `cardH` vẫn ghi `hits`; hover/hit giờ yêu cầu chuột nằm trong rect của grid.
+- **Cuộn ngoài vùng:** thêm `inventoryRect`; cuộn khi trỏ ở panel skin/rail/search không còn đẩy grid.
+- **Tổng item:** `inventoryTotal()` cộng thêm skin (kể cả card Upload) để khớp số card của tab All và badge rail.
+- **Hitbox Back:** rect dùng `slide` đúng như lúc vẽ, hết lệch khi animation vào.
+- **Thao tác mặc/tháo:** bọc `activate.run()` trong try/catch, log thay vì ném vào `GuiScreen`.
+- **Rail teo:** `rowHeight` tối thiểu 12 px, hết chồng chữ khi cửa sổ thấp.
+- **Slim + skin 64x32:** báo notification thay vì im lặng.
+- **Scrollbar đè card:** grid giữ 12 px bên phải (`SCROLL_RESERVE`) cho thanh cuộn.
+
+### Nâng cấp
+
+- **Cape trên preview:** `renderCape` của `ModelPlayer` vẽ sau model với transform của `LayerCape`, đung đưa nhẹ; đọc cape hiện tại mỗi lần resolve.
+- **Tile theo family:** mỗi family có motif riêng (trail sọc, landing vòng, ambience đốm, kill tia, hit chữ thập, particles chấm, aura vòng, glow quầng, skies dải màu) + icon Material Symbol, thay cho blob + chấm giống nhau cho mọi effect.
+- **Badge Premium** trên card cape premium.
+- **Worn only:** chip cạnh ô search, lọc theo `Entry.isWorn()` sau khi áp search; ẩn khi header không đủ chỗ.
+- **Scrollbar kéo được:** hit area 12 px, click track nhảy thumb, kéo đổi `scrollTarget`.
+- **Hiệu năng:** resolve skin/throttle 400 ms (có invalidation khi đổi cape/skin), cache `nvgImageSize` theo file, crop đầu skin ghi ở worker thread (hàng đợi `pendingHeads`, đánh dấu `failedHeads`), không còn `headFor` đồng bộ trên render thread.
+- **Bàn phím:** mũi tên di chuyển focus giữa card (Up/Down nhảy cả hàng), Enter/Space mặc-tháo card đang focus, Home/End về đầu/cuối, Ctrl+F focus ô search; card focus có vòng accent và tự cuộn vào khung; click thẻ cũng đặt focus.
+- **Dán skin:** Ctrl+V khi grid đang focus đọc ảnh từ clipboard (helper `IOUtils.getImageFromClipboard`) và lưu thành `cache/skin/pasted-<ms>.png` nếu đúng 64x64 hoặc 64x32; Ctrl+V trong ô search dán chữ. Kéo-thả file từ Explorer không làm được trên LWJGL2/MC 1.8.9 mà không thêm JNA (libs chưa có), nên clipboard là đường thay thế.
+- **i18n:** thêm nhóm `text.wardrobe.*` (en/ja/cn) và các hằng `TranslateText.WARDROBE_*`; tiêu đề, Back, Classic/Slim/Rotate, tìm kiếm, Worn only, empty state, đếm item, Premium, mô tả None, thông báo lỗi/thành công đều qua bản dịch. Rail và caption family dùng `TranslateText.COSMETICS_TAB_*`; tên family tiếng Anh vẫn là khóa định danh.
+
+### Kiểm chứng
+
+`npm run smoke:matrix -- --mainmenu` sau build mới nhất: plain/Forge/OptiFine **PASS**, 7 ảnh mỗi loader (thêm `ui-mainmenu-wardrobe-effects`, `ui-mainmenu-wardrobe-worn`, `ui-mainmenu-wardrobe-focus`). Assert trong log:
+
+- `wardrobe search "cape" matches=16`, `wardrobe search still matches=16`
+- `wardrobe worn-only matches=11 before=251` (0 < lọc < tổng)
+- `wardrobe wear: before=9 after=10` rồi `wardrobe take-off: after=9` — hook đưa card Trail/Comet về trạng thái xác định trước khi đo, nên không phụ thuộc profile đã lưu.
+- `preview pixels ... ready=true`, `glError=0`.
+
+Thư mục: `build/smoke/2026-12-01T12-49-32-616Z-mainmenu/`. Đã xem ảnh plain/Forge: scrollbar không đè card, tile family, badge Premium (cape), chip Worn only, và vòng focus quanh card Comet. Lượt trung gian `2026-12-01T12-33-06-638Z-mainmenu` trượt plain vì assert mặc/tháo giả định Comet đang tắt; đã sửa cách đo.
+
+### Còn lại
+
+- Chưa có kéo-thả file thật: `libs/` không có JNA và build offline, nên `WM_DROPFILES`/native drop chưa làm được; Ctrl+V là đường thay thế (đã có).
+- Tên item hiệu ứng (250 style) vẫn là dữ liệu tiếng Anh từ port Furiah; nhãn family đã dịch, từng item thì chưa.
+
+## 16. Wardrobe: tách inventory khỏi scene (01/12/2026)
+
+`WardrobeScene` từ ~2.5k dòng còn **2114 dòng**; dữ liệu và thao tác chuyển sang **`WardrobeInventory`** (582 dòng, cùng package):
+
+- Sở hữu danh sách card (skins/capes/effects), category, search, Worn only, `sections()`/`entries()`, đếm item, và các thao tác mặc skin/cape, chọn file skin, crop đầu skin ở worker thread.
+- Scene giữ render/layout/input; gọi `inventory.refresh()` (trả về `true` khi danh sách được dựng lại, scene xoá `imageSizeCache`), `inventory.sections()`, `inventory.search()` (StringBuilder dùng chung)…
+- `Entry` chuyển vào `WardrobeInventory` và được import vào scene; hằng `ALL/SKINS/CAPES` sống trong inventory, scene alias lại.
+- Đổi cape báo về scene qua `inventory.onCapeChanged(...)` để bỏ throttle preview.
+- Nhãn badge tài khoản chuyển sang `text.wardrobe.account` / `text.wardrobe.launchersession` / `text.wardrobe.player`; tên loại tài khoản (Microsoft/Token/Launcher/Offline) giữ nguyên như thuật ngữ.
+
+Kiểm chứng: `gradlew dist --offline --no-parallel --max-workers=1` rồi `node tools/smoke-matrix.mjs --mainmenu` — **plain/Forge/OptiFine PASS**, 7 ảnh mỗi loader; cùng bộ assert `search=16`, `worn-only 11/251`, `wear 9→10`, `take-off →9`. Thư mục `build/smoke/2026-12-01T13-04-19-078Z-mainmenu/`.

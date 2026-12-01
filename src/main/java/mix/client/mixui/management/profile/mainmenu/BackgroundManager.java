@@ -43,7 +43,7 @@ public class BackgroundManager {
 			fileManager.createFile(dataJson);
 		}
 		
-		backgrounds.add(new DefaultBackground(0, TranslateText.LIQUID_GLASS, new ResourceLocation("mixclient/mainmenu/background-liquid.png")));
+		backgrounds.add(new DefaultBackground(0, TranslateText.LIQUID_GLASS, new ResourceLocation("mixclient/mainmenu/background-nebula.png")));
 		backgrounds.add(new DefaultBackground(1, TranslateText.NIGHT, new ResourceLocation("mixclient/mainmenu/background-night.png")));
 		backgrounds.add(new DefaultBackground(2, TranslateText.DOLPHIN, new ResourceLocation("mixclient/mainmenu/background-dolphin.png")));
 		backgrounds.add(new DefaultBackground(3, TranslateText.WAVES, new ResourceLocation("mixclient/mainmenu/background-waves.png")));

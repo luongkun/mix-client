@@ -9,9 +9,19 @@ public class Fonts {
 	
 	private static final String PATH = "mixclient/fonts/";
 	
-	public static final Font REGULAR = new Font("regular", new ResourceLocation(PATH + "MiSans-Regular.ttf"));
-	public static final Font MEDIUM = new Font("medium", new ResourceLocation(PATH + "MiSans-Medium.ttf"));
-	public static final Font DEMIBOLD = new Font("demi-bold", new ResourceLocation(PATH + "MiSans-Demibold.ttf"));
+	public static final Font LIGHT = new Font("light", new ResourceLocation(PATH + "poppins-light.ttf"));
+	public static final Font REGULAR = new Font("regular", new ResourceLocation(PATH + "poppins-regular.ttf"));
+	public static final Font MEDIUM = new Font("medium", new ResourceLocation(PATH + "poppins-medium.ttf"));
+	public static final Font DEMIBOLD = new Font("demi-bold", new ResourceLocation(PATH + "poppins-semibold.ttf"));
+	public static final Font BOLD = new Font("bold", new ResourceLocation(PATH + "poppins-bold.ttf"));
+	/*
+	 * Poppins is Latin only, so the cn/ja language files would render as empty
+	 * boxes on the new primary faces. MiSans stays in resources purely as the
+	 * CJK fallback behind Poppins (see FontManager.wireFallbacks).
+	 */
+	public static final Font CJK_REGULAR = new Font("cjk-regular", new ResourceLocation(PATH + "MiSans-Regular.ttf"));
+	public static final Font CJK_MEDIUM = new Font("cjk-medium", new ResourceLocation(PATH + "MiSans-Medium.ttf"));
+	public static final Font CJK_DEMIBOLD = new Font("cjk-demibold", new ResourceLocation(PATH + "MiSans-Demibold.ttf"));
 	public static final Font ICON = new Font("icon", new ResourceLocation(PATH + "Icon.ttf"));
 	public static final Font SPOTIFY = new Font("spotify", new ResourceLocation(PATH + "sf.ttf"));
 
@@ -34,7 +44,7 @@ public class Fonts {
 	public static final Font VIET_DEMIBOLD = new Font("viet-demibold", new ResourceLocation(PATH + "InterViet-SemiBold.ttf"));
 
 	public static ArrayList<Font> getFonts() {
-		return new ArrayList<Font>(Arrays.asList(MEDIUM, DEMIBOLD, REGULAR, ICON, MATERIAL, SPOTIFY,
-				VIET_REGULAR, VIET_MEDIUM, VIET_DEMIBOLD));
+		return new ArrayList<Font>(Arrays.asList(LIGHT, BOLD, MEDIUM, DEMIBOLD, REGULAR, ICON, MATERIAL, SPOTIFY,
+				VIET_REGULAR, VIET_MEDIUM, VIET_DEMIBOLD, CJK_REGULAR, CJK_MEDIUM, CJK_DEMIBOLD));
 	}
 }

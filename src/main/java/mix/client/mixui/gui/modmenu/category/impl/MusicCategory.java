@@ -10,6 +10,7 @@ import mix.client.mixui.gui.modmenu.CategoryIslandRenderer;
 import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.Category;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.impl.GlobalSettingsMod;
@@ -27,6 +28,7 @@ import mix.client.mixui.utils.Multithreading;
 import mix.client.mixui.utils.SearchUtils;
 import mix.client.mixui.utils.animation.simple.SimpleAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.util.ResourceLocation;
 
 /**
@@ -165,7 +167,7 @@ public class MusicCategory extends Category {
 			nvg.translate(0, 50 - (downloaderAnimation.getValue() * 50));
 			float downloaderX = barX + barWidth - 260F;
 			float downloaderY = barY - 46F;
-			nvg.drawRoundedRect(downloaderX, downloaderY, 250, 38, 12, ModMenuTheme.surfaceContainer());
+			GlassSurface.draw(nvg, downloaderX, downloaderY, 250, 38, 12, 0F, 0F);
 			textBox.setPosition(downloaderX + 8, downloaderY + 7, 198, 24);
 			textBox.draw(mouseX, mouseY, partialTicks);
 			nvg.drawRoundedRect(downloaderX + 214, downloaderY + 7, 24, 24, 12, ModMenuTheme.primary());
@@ -211,8 +213,8 @@ public class MusicCategory extends Category {
 						accent.getColor1(), accent.getColor2());
 				nvg.drawText(label, chipX + 13F, chipY + 8F, Color.WHITE, 10.5F, Fonts.MEDIUM);
 			}else {
-				nvg.drawRoundedRect(chipX, chipY, width, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
-						hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+				GlassSurface.drawNested(nvg, chipX, chipY, width, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
+						hovered ? 1F : 0F, 0F);
 				nvg.drawText(label, chipX + 13F, chipY + 8F, ModMenuTheme.onSurfaceVariant(), 10.5F, Fonts.MEDIUM);
 			}
 			chipX += width + 8F;
@@ -290,8 +292,8 @@ public class MusicCategory extends Category {
 						accent.getColor1(), accent.getColor2());
 				nvg.drawText(name, x + 11F, listTop + 7F, Color.WHITE, 9.5F, Fonts.MEDIUM);
 			}else {
-				nvg.drawRoundedRect(x, listTop, width, LOCAL_FILTER_HEIGHT, LOCAL_FILTER_HEIGHT / 2F,
-						hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+				GlassSurface.drawNested(nvg, x, listTop, width, LOCAL_FILTER_HEIGHT, LOCAL_FILTER_HEIGHT / 2F,
+						hovered ? 1F : 0F, 0F);
 				nvg.drawText(name, x + 11F, listTop + 7F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.MEDIUM);
 			}
 			x += width + 6F;
@@ -321,9 +323,8 @@ public class MusicCategory extends Category {
 			boolean active = queueMode && m.equals(current);
 			boolean hovered = MouseUtils.isInside(mouseX, mouseY, rowX, rowY + scroll.getValue(), rowWidth, ROW_HEIGHT)
 					&& !CategoryIslandRenderer.overIsland(mouseX, mouseY, chipStartX, chipY, chipRowWidth, CHIP_HEIGHT);
-			nvg.drawRoundedRect(rowX, rowY, rowWidth, ROW_HEIGHT, 12, active
-					? ModMenuTheme.mix(ModMenuTheme.surfaceContainerLow(), ModMenuTheme.primary(), 0.14F)
-					: (hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow()));
+			GlassSurface.draw(nvg, rowX, rowY, rowWidth, ROW_HEIGHT, 12,
+					hovered ? 1F : 0F, active ? 0.65F : 0F);
 
 			if(m.getIcon() == null) {
 				nvg.drawRoundedImage(new ResourceLocation("mixclient/music.png"), rowX + 8, rowY + 8, 38, 38, 10);
@@ -367,7 +368,7 @@ public class MusicCategory extends Category {
 
 		float x = getX() + MARGIN;
 		float width = getWidth() - MARGIN * 2F;
-		nvg.drawRoundedRect(x, listTop, width, SYSTEM_CARD_HEIGHT, 14, ModMenuTheme.surfaceContainer());
+		GlassSurface.draw(nvg, x, listTop, width, SYSTEM_CARD_HEIGHT, DesignTokens.RADIUS_CARD, 0F, 0F);
 
 		if(snapshot == null || !snapshot.present) {
 			nvg.drawText(nvg.getLimitText(TranslateText.MEDIA_SYSTEM_EMPTY.getText(), 12, Fonts.MEDIUM, width - 60F),
@@ -426,8 +427,7 @@ public class MusicCategory extends Category {
 			nvg.drawGradientRoundedRect(x, y, 34, 34, 17, accent.getColor1(), accent.getColor2());
 			nvg.drawCenteredText(icon, x + 17, y + 17 - 8, Color.WHITE, 15, Fonts.ICON);
 		}else {
-			nvg.drawRoundedRect(x, y, 30, 30, 15,
-					hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+			GlassSurface.drawNested(nvg, x, y, 30, 30, 15, hovered ? 1F : 0F, 0F);
 			nvg.drawCenteredText(icon, x + 15, y + 15 - 8,
 					enabled ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant(), 13, Fonts.ICON);
 		}
@@ -472,7 +472,7 @@ public class MusicCategory extends Category {
 	private void drawPlayerBar(NanoVGManager nvg, int mouseX, int mouseY, float partialTicks,
 			MusicManager musicManager, AccentColor accent, float barX, float barY, float barWidth) {
 
-		nvg.drawRoundedRect(barX, barY, barWidth, BAR_HEIGHT, 14, ModMenuTheme.surfaceContainer());
+		GlassSurface.draw(nvg, barX, barY, barWidth, BAR_HEIGHT, DesignTokens.RADIUS_CARD, 0F, 0F);
 
 		boolean localBar = isLocalBar(musicManager);
 		SystemMediaBridge bridge = Mix.getInstance().getSystemMediaBridge();
@@ -590,8 +590,8 @@ public class MusicCategory extends Category {
 		}
 
 		boolean addHovered = MouseUtils.isInside(mouseX, mouseY, addX, barY + 18, addWidth, 28);
-		nvg.drawRoundedRect(addX, barY + 18, addWidth, 28, 14,
-				addHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+		GlassSurface.drawNested(nvg, addX, barY + 18, addWidth, 28, 14,
+				addHovered ? 1F : 0F, 0F);
 		nvg.drawCenteredText("+ " + TranslateText.ADD_SONG.getText(), addX + (addWidth / 2F), barY + 25,
 				ModMenuTheme.onSurface(), 9, Fonts.MEDIUM);
 	}
@@ -602,7 +602,7 @@ public class MusicCategory extends Category {
 			nvg.drawGradientRoundedRect(x, y, size, size, size / 2F, accent.getColor1(), accent.getColor2());
 			nvg.drawCenteredText(icon, x + (size / 2F), y + (size / 2F) - 8, Color.WHITE, 15, Fonts.ICON);
 		}else {
-			nvg.drawRoundedRect(x, y, size, size, size / 2F, ModMenuTheme.surfaceContainerHigh());
+			GlassSurface.drawNested(nvg, x, y, size, size, size / 2F, 0F, enabled ? 0.55F : 0F);
 			nvg.drawCenteredText(icon, x + (size / 2F), y + (size / 2F) - 8,
 					enabled ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant(), 13, Fonts.ICON);
 		}

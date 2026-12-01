@@ -28,159 +28,294 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.util.Session;
 
 public class MicrosoftAuthentication {
-	
+
+	/**
+	 * Completion for a refresh/sign-in attempt. Runs on the Minecraft thread, so
+	 * the caller can touch UI state directly: {@code account} is non-null on
+	 * success, {@code error} holds a short user-facing message otherwise.
+	 */
+	public interface Callback {
+		void onResult(Account account, String error);
+	}
+
 	private Minecraft mc = Minecraft.getMinecraft();
-	
+
 	private SkinDownloader skinDownloader;
-	
+
 	public MicrosoftAuthentication() {
 		skinDownloader = new SkinDownloader();
 	}
-	
+
 	public void loginWithRefreshToken(String refreshToken) {
-		
-        JsonObject response = HttpUtils.readJson("https://login.live.com/oauth20_token.srf?client_id=00000000402b5328&grant_type=refresh_token&refresh_token=" + refreshToken, null);
-
-        if(response.get("access_token") == null) {
-        	return;
-        }
-
-        getXboxLiveToken(response.get("access_token").getAsString(), refreshToken);
+		loginWithRefreshToken(refreshToken, null);
 	}
-	
+
+	public void loginWithRefreshToken(final String refreshToken, final Callback callback) {
+
+		try {
+
+			JsonObject response = HttpUtils.readJson("https://login.live.com/oauth20_token.srf?client_id=00000000402b5328&grant_type=refresh_token&refresh_token=" + refreshToken, null);
+
+			if(response == null || !response.has("access_token")) {
+				complete(callback, null, "Microsoft rejected the sign-in. Add the account again.");
+				return;
+			}
+
+			getXboxLiveToken(response.get("access_token").getAsString(), refreshToken, callback);
+
+		} catch (Throwable t) {
+			logFailure("Failed to refresh the Microsoft token", t);
+			complete(callback, null, "Microsoft sign-in failed. Check your connection.");
+		}
+	}
+
 	public void loginWithUrl(String url) {
 		try {
 			getMicrosoftToken(new URL(url));
 		} catch (MalformedURLException e) {}
 	}
-	
+
 	public void loginWithPopUpWindow(Runnable afterLogin) {
 		new MicrosoftLoginWindow(afterLogin);
 	}
-	
+
     private void getMicrosoftToken(URL tokenURL) {
-    	
-        JsonObject response = HttpUtils.readJson("https://login.live.com/oauth20_token.srf?client_id=00000000402b5328&grant_type=authorization_code&redirect_uri=https://login.live.com/oauth20_desktop.srf&code=" + tokenURL.toString().split("=")[1], null);
 
-        getXboxLiveToken(response.get("access_token").getAsString(), response.get("refresh_token").getAsString());
-    }
-    
-    private void getXboxLiveToken(String token, String refreshToken) {
-    	
-        JsonObject properties = new JsonObject();
-        properties.addProperty("AuthMethod", "RPS");
-        properties.addProperty("SiteName", "user.auth.xboxlive.com");
-        properties.addProperty("RpsTicket", "d=" + token);
+        try {
 
-        JsonObject request = new JsonObject();
-        request.add("Properties", properties);
-        request.addProperty("RelyingParty", "http://auth.xboxlive.com");
-        request.addProperty("TokenType", "JWT");
+            JsonObject response = HttpUtils.readJson("https://login.live.com/oauth20_token.srf?client_id=00000000402b5328&grant_type=authorization_code&redirect_uri=https://login.live.com/oauth20_desktop.srf&code=" + tokenURL.toString().split("=")[1], null);
 
-        JsonObject response = HttpUtils.postJson("https://user.auth.xboxlive.com/user/authenticate", request);
-        
-        getXSTS(response.get("Token").getAsString(), refreshToken);
-    }
-    
-    private void getXSTS(String token, String refreshToken) {
-    	
-        JsonPrimitive jsonToken = new JsonPrimitive(token);
-        JsonArray userTokens = new JsonArray();
-        userTokens.add(jsonToken);
-
-        JsonObject properties = new JsonObject();
-        properties.addProperty("SandboxId", "RETAIL");
-        properties.add("UserTokens", userTokens);
-
-        JsonObject request = new JsonObject();
-        request.add("Properties", properties);
-        request.addProperty("RelyingParty", "rp://api.minecraftservices.com/");
-        request.addProperty("TokenType", "JWT");
-
-        JsonObject response = HttpUtils.postJson("https://xsts.auth.xboxlive.com/xsts/authorize", request);
-        
-        if (response.has("XErr")) {
-            switch (response.get("XErr").getAsString()) {
-                case "2148916233":
-                	MixLogger.error("This account doesn't have an Xbox account.");
-                    break;
-                case "2148916235":
-                	MixLogger.error("Xbox isn't available in your country.");
-                    break;
-                case "2148916238":
-                	MixLogger.error("The account is under 18 and must be added to a Family (https://start.ui.xboxlive.com/AddChildToFamily)");
-                    break;
+            if(response == null || !response.has("access_token") || !response.has("refresh_token")) {
+                MixLogger.error("Microsoft rejected the browser sign-in.");
+                return;
             }
-        } else {
-            getMinecraftToken(response.getAsJsonObject("DisplayClaims").get("xui").getAsJsonArray().get(0).getAsJsonObject().get("uhs").getAsString(), response.get("Token").getAsString(), refreshToken);
+
+            getXboxLiveToken(response.get("access_token").getAsString(), response.get("refresh_token").getAsString(), null);
+
+        } catch (Throwable t) {
+            logFailure("Failed to finish the Microsoft browser sign-in", t);
         }
     }
-    
-    private void getMinecraftToken(String uhs, String token, String refreshToken) {
 
-        JsonObject request = new JsonObject();
-        request.addProperty("identityToken", String.format("XBL3.0 x=%s;%s", uhs, token));
+    private void getXboxLiveToken(String token, String refreshToken, Callback callback) {
 
-        JsonObject response = HttpUtils.postJson("https://api.minecraftservices.com/authentication/login_with_xbox", request);
+        try {
 
-        checkMinecraftOwnership(response.get("access_token").getAsString(), refreshToken);
-    }
-    
-    private void checkMinecraftOwnership(String token, String refreshToken) {
-        Map<String, String> headers = new HashMap<>();
-        boolean ownsMinecraft = false;
+            JsonObject properties = new JsonObject();
+            properties.addProperty("AuthMethod", "RPS");
+            properties.addProperty("SiteName", "user.auth.xboxlive.com");
+            properties.addProperty("RpsTicket", "d=" + token);
 
-        headers.put("Authorization", "Bearer " + token);
-        
-        JsonObject request = HttpUtils.readJson("https://api.minecraftservices.com/entitlements/mcstore", headers);
+            JsonObject request = new JsonObject();
+            request.add("Properties", properties);
+            request.addProperty("RelyingParty", "http://auth.xboxlive.com");
+            request.addProperty("TokenType", "JWT");
 
-        for (int i = 0; i < request.get("items").getAsJsonArray().size(); i++) {
-            String itemName = request.get("items").getAsJsonArray().get(i).getAsJsonObject().get("name").getAsString();
-            if (itemName.equals("product_minecraft") || itemName.equals("game_minecraft")) {
-                ownsMinecraft = true;
-                break;
+            JsonObject response = HttpUtils.postJson("https://user.auth.xboxlive.com/user/authenticate", request);
+
+            if(response == null || !response.has("Token")) {
+                complete(callback, null, "Xbox Live rejected the sign-in.");
+                return;
             }
-        }
 
-        if (!ownsMinecraft) {
-        	MixLogger.error("User doesn't own Minecraft");
-        } else {
-        	getMinecraftProfile(token, refreshToken);
+            getXSTS(response.get("Token").getAsString(), refreshToken, callback);
+
+        } catch (Throwable t) {
+            logFailure("Failed to exchange the Microsoft token with Xbox Live", t);
+            complete(callback, null, "Microsoft sign-in failed. Check your connection.");
         }
     }
-    
-    private void getMinecraftProfile(String token, String refreshToken) {
-    	
-    	Mix instance = Mix.getInstance();
-    	AccountManager accountManager = instance.getAccountManager();
-    	FileManager fileManager = instance.getFileManager();
-    	File headDir = new File(fileManager.getCacheDir(), "head");
-    	
-        Map<String, String> headers = new HashMap<>();
-        headers.put("Authorization", "Bearer " + token);
-        
-        JsonObject request = HttpUtils.readJson("https://api.minecraftservices.com/minecraft/profile", headers);
 
-        String name = request.get("name").getAsString();
-        String uuid = request.get("id").getAsString();
-        Account account = new Account(name, uuid, refreshToken, AccountType.MICROSOFT);
-        
-        if(!headDir.exists()) {
-        	fileManager.createDir(headDir);
+    private void getXSTS(String token, String refreshToken, Callback callback) {
+
+        try {
+
+            JsonPrimitive jsonToken = new JsonPrimitive(token);
+            JsonArray userTokens = new JsonArray();
+            userTokens.add(jsonToken);
+
+            JsonObject properties = new JsonObject();
+            properties.addProperty("SandboxId", "RETAIL");
+            properties.add("UserTokens", userTokens);
+
+            JsonObject request = new JsonObject();
+            request.add("Properties", properties);
+            request.addProperty("RelyingParty", "rp://api.minecraftservices.com/");
+            request.addProperty("TokenType", "JWT");
+
+            JsonObject response = HttpUtils.postJson("https://xsts.auth.xboxlive.com/xsts/authorize", request);
+
+            if(response == null) {
+                complete(callback, null, "Xbox Live rejected the sign-in.");
+                return;
+            }
+
+            if (response.has("XErr")) {
+                String error = response.get("XErr").getAsString();
+                switch (error) {
+                    case "2148916233":
+                        complete(callback, null, "This account doesn't have an Xbox profile.");
+                        break;
+                    case "2148916235":
+                        complete(callback, null, "Xbox Live isn't available in your country.");
+                        break;
+                    case "2148916238":
+                        complete(callback, null, "This account is under 18 and must be added to a Microsoft family first.");
+                        break;
+                    default:
+                        complete(callback, null, "Xbox Live refused the sign-in (" + error + ").");
+                        break;
+                }
+                return;
+            }
+
+            if(!response.has("Token") || !response.has("DisplayClaims")) {
+                complete(callback, null, "Xbox Live rejected the sign-in.");
+                return;
+            }
+
+            getMinecraftToken(response.getAsJsonObject("DisplayClaims").get("xui").getAsJsonArray().get(0).getAsJsonObject().get("uhs").getAsString(), response.get("Token").getAsString(), refreshToken, callback);
+
+        } catch (Throwable t) {
+            logFailure("Failed to authorize the session with XSTS", t);
+            complete(callback, null, "Microsoft sign-in failed. Check your connection.");
         }
-        
-        skinDownloader.downloadFace(headDir, name, UUIDTypeAdapter.fromString(uuid));
-        
-        ((IMixinMinecraft) mc).setSession(new Session(name, uuid, token, "mojang"));
-        
-		if(accountManager.getAccountByName(account.getName()) == null) {
-            accountManager.getAccounts().add(account);
-		}
-        
-        accountManager.setCurrentAccount(account);
-        accountManager.save();
+    }
 
-        check();
+    private void getMinecraftToken(String uhs, String token, String refreshToken, Callback callback) {
+
+        try {
+
+            JsonObject request = new JsonObject();
+            request.addProperty("identityToken", String.format("XBL3.0 x=%s;%s", uhs, token));
+
+            JsonObject response = HttpUtils.postJson("https://api.minecraftservices.com/authentication/login_with_xbox", request);
+
+            if(response == null || !response.has("access_token")) {
+                complete(callback, null, "Minecraft services rejected the sign-in.");
+                return;
+            }
+
+            checkMinecraftOwnership(response.get("access_token").getAsString(), refreshToken, callback);
+
+        } catch (Throwable t) {
+            logFailure("Failed to sign in to Minecraft services", t);
+            complete(callback, null, "Microsoft sign-in failed. Check your connection.");
+        }
+    }
+
+    private void checkMinecraftOwnership(String token, String refreshToken, Callback callback) {
+
+        try {
+
+            Map<String, String> headers = new HashMap<String, String>();
+            boolean ownsMinecraft = false;
+
+            headers.put("Authorization", "Bearer " + token);
+
+            JsonObject request = HttpUtils.readJson("https://api.minecraftservices.com/entitlements/mcstore", headers);
+
+            if(request != null && request.has("items") && request.get("items").isJsonArray()) {
+
+                JsonArray items = request.getAsJsonArray("items");
+
+                for (int i = 0; i < items.size(); i++) {
+                    String itemName = items.get(i).getAsJsonObject().get("name").getAsString();
+                    if (itemName.equals("product_minecraft") || itemName.equals("game_minecraft")) {
+                        ownsMinecraft = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!ownsMinecraft) {
+                complete(callback, null, "This account doesn't own Minecraft.");
+            } else {
+                getMinecraftProfile(token, refreshToken, callback);
+            }
+
+        } catch (Throwable t) {
+            logFailure("Failed to check Minecraft ownership", t);
+            complete(callback, null, "Microsoft sign-in failed. Check your connection.");
+        }
+    }
+
+    private void getMinecraftProfile(String token, String refreshToken, Callback callback) {
+
+        try {
+
+            Mix instance = Mix.getInstance();
+            AccountManager accountManager = instance.getAccountManager();
+            FileManager fileManager = instance.getFileManager();
+            File headDir = new File(fileManager.getCacheDir(), "head");
+
+            Map<String, String> headers = new HashMap<String, String>();
+            headers.put("Authorization", "Bearer " + token);
+
+            JsonObject request = HttpUtils.readJson("https://api.minecraftservices.com/minecraft/profile", headers);
+
+            if(request == null || !request.has("name") || !request.has("id")) {
+                complete(callback, null, "This account has no Minecraft profile.");
+                return;
+            }
+
+            final String name = request.get("name").getAsString();
+            final String uuid = request.get("id").getAsString();
+            final Account account = new Account(name, uuid, refreshToken, AccountType.MICROSOFT);
+
+            if(!headDir.exists()) {
+                fileManager.createDir(headDir);
+            }
+
+            skinDownloader.downloadFace(headDir, name, UUIDTypeAdapter.fromString(uuid));
+
+            runOnClientThread(() -> {
+                ((IMixinMinecraft) mc).setSession(new Session(name, uuid, token, "mojang"));
+
+                if(accountManager.getAccountByName(account.getName()) == null) {
+                    accountManager.getAccounts().add(account);
+                }
+
+                accountManager.setCurrentAccount(account);
+                accountManager.save();
+
+                check();
+            });
+
+            complete(callback, account, null);
+
+        } catch (Throwable t) {
+            logFailure("Failed to read the Minecraft profile", t);
+            complete(callback, null, "Microsoft sign-in failed. Check your connection.");
+        }
+    }
+
+    /**
+     * Delivers the result on the Minecraft thread. {@code null} callbacks (the
+     * startup refresh and the browser flow) keep the old fire-and-forget path.
+     */
+    private void complete(final Callback callback, final Account account, final String error) {
+
+        if(callback == null) {
+            return;
+        }
+
+        runOnClientThread(() -> callback.onResult(account, error));
+    }
+
+    private void runOnClientThread(Runnable task) {
+        Minecraft.getMinecraft().addScheduledTask(task);
+    }
+
+    private void logFailure(String message, Throwable throwable) {
+
+        if(throwable instanceof Exception) {
+            MixLogger.error(message, (Exception) throwable);
+        } else if(throwable != null) {
+            MixLogger.error(message + " (" + throwable + ")", new Exception(throwable));
+        } else {
+            MixLogger.error(message);
+        }
     }
 
     private void check() {

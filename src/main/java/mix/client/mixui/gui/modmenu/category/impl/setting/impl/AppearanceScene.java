@@ -7,6 +7,7 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.impl.SettingCategory;
 import mix.client.mixui.gui.modmenu.category.impl.setting.SettingScene;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.account.Account;
 import mix.client.mixui.management.account.AvatarManager;
 import mix.client.mixui.management.color.AccentColor;
@@ -23,6 +24,7 @@ import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.file.FileUtils;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.util.ResourceLocation;
 
 public class AppearanceScene extends SettingScene {
@@ -55,7 +57,7 @@ public class AppearanceScene extends SettingScene {
 		float width = this.getWidth();
 
 		// Theme
-		nvg.drawRoundedRect(x, y, width, 92F, 12, ModMenuTheme.surfaceContainerLow());
+		GlassSurface.draw(nvg, x, y, width, 92F, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawText(TranslateText.THEME.getText(), x + 16F, y + 13F, ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
 
 		float offsetX = 0;
@@ -87,7 +89,7 @@ public class AppearanceScene extends SettingScene {
 
 		// Accent colours
 		float accentY = y + 104F;
-		nvg.drawRoundedRect(x, accentY, width, 104F, 12, ModMenuTheme.surfaceContainerLow());
+		GlassSurface.draw(nvg, x, accentY, width, 104F, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawText(TranslateText.ACCENT_COLOR.getText(), x + 16F, accentY + 13F,
 				ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
 
@@ -139,7 +141,7 @@ public class AppearanceScene extends SettingScene {
 
 		// HUD theme
 		float hudY = accentY + 116F;
-		nvg.drawRoundedRect(x, hudY, width, 64F, 12, ModMenuTheme.surfaceContainerLow());
+		GlassSurface.draw(nvg, x, hudY, width, 64F, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawText(TranslateText.HUD_THEME.getText(), x + 16F, hudY + 15F,
 				ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
 		nvg.drawText(TranslateText.APPEARANCE_DESCRIPTION.getText(), x + 16F, hudY + 35F,
@@ -154,7 +156,7 @@ public class AppearanceScene extends SettingScene {
 		float halfWidth = (width - 12F) / 2F;
 
 		// UI scale
-		nvg.drawRoundedRect(x, prefY, halfWidth, 110F, 12, ModMenuTheme.surfaceContainerLow());
+		GlassSurface.draw(nvg, x, prefY, halfWidth, 110F, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawText(TranslateText.UI_SCALE.getText(), x + 16F, prefY + 13F, ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
 		nvg.drawText(TranslateText.UI_SCALE_DESCRIPTION.getText(), x + 16F, prefY + 31F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
 
@@ -185,8 +187,8 @@ public class AppearanceScene extends SettingScene {
 					nvg.drawOutlineRoundedRect(chipX, chipY, 48F, 26F, 13F, 1F, ModMenuTheme.applyAlpha(Color.WHITE, 170));
 				}
 			}else {
-				nvg.drawRoundedRect(chipX, chipY, 48F, 26F, 13F,
-						ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainer(), fits ? 255 : 150));
+				GlassSurface.drawNested(nvg, chipX, chipY, 48F, 26F, 13F,
+						hovered ? 1F : 0F, fits ? 0.45F : 0F);
 				if(hovered) {
 					nvg.drawOutlineRoundedRect(chipX, chipY, 48F, 26F, 13F, 1F, ModMenuTheme.outline());
 				}
@@ -204,7 +206,7 @@ public class AppearanceScene extends SettingScene {
 
 		// Custom avatar
 		float avatarCardX = x + halfWidth + 12F;
-		nvg.drawRoundedRect(avatarCardX, prefY, halfWidth, 110F, 12, ModMenuTheme.surfaceContainerLow());
+		GlassSurface.draw(nvg, avatarCardX, prefY, halfWidth, 110F, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawText(TranslateText.CUSTOM_AVATAR.getText(), avatarCardX + 16F, prefY + 13F, ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
 		nvg.drawText(TranslateText.CUSTOM_AVATAR_DESCRIPTION.getText(), avatarCardX + 16F, prefY + 31F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
 
@@ -227,8 +229,8 @@ public class AppearanceScene extends SettingScene {
 		nvg.drawCenteredText(TranslateText.SELECT_IMAGE.getText(), avatarCardX + 76F + 43F, prefButtonY + 8F, Color.WHITE, 9F, Fonts.MEDIUM);
 
 		boolean clearHovered = MouseUtils.isInside(mouseX, mouseY, avatarCardX + 170F, prefButtonY, 56F, 26F);
-		nvg.drawRoundedRect(avatarCardX + 170F, prefButtonY, 56F, 26F, 13F,
-				clearHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+		GlassSurface.drawNested(nvg, avatarCardX + 170F, prefButtonY, 56F, 26F, 13F,
+				clearHovered ? 1F : 0F, 0F);
 		nvg.drawCenteredText(TranslateText.CLEAR_AVATAR.getText(), avatarCardX + 170F + 28F, prefButtonY + 8F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.MEDIUM);
 
 	}

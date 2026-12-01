@@ -67,6 +67,8 @@ function bakedUpdateUrl() {
 
 let win = null;
 let game = null;
+let gamePreparing = false;
+let sessionRevision = 0;
 let loginController = null;
 let autoUpdateRunning = false;
 let autoUpdatePending = false;
@@ -89,7 +91,10 @@ function normalizeLoader(state) {
   if (state.loader === 'forge-optifine') {
     return 'forge';
   }
-  return state.forge === true ? 'forge' : 'optifine';
+  if (typeof state.forge === 'boolean' || typeof state.optifine === 'boolean') {
+    return state.forge === true ? 'forge' : 'optifine';
+  }
+  return DEFAULTS.loader;
 }
 
 function normalizeProfiles(state) {
@@ -108,7 +113,7 @@ function readState() {
   try {
     const raw = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
     const merged = { ...DEFAULTS, ...raw };
-    merged.loader = normalizeLoader(merged);
+    merged.loader = normalizeLoader(raw);
     Object.assign(merged, normalizeProfiles(merged));
     /* the two loader booleans are gone from the model; do not carry them on */
     delete merged.optifine;
@@ -139,6 +144,7 @@ function writeState(patch) {
 /* The Minecraft session token is worth protecting: use the OS keystore when
    Electron exposes one, otherwise fall back to plain JSON. */
 function saveSession(session) {
+  sessionRevision++;
   if (!session) {
     fs.rmSync(sessionFile(), { force: true });
     return;
@@ -421,6 +427,9 @@ async function beginLogin() {
       onStatus: (label) => send('auth:status', label)
     })
     .then((session) => {
+      if (controller.signal.aborted || loginController !== controller) {
+        return;
+      }
       saveSession(session);
       logLine(`sign-in ok: name=${session.name} uuid=${session.uuid}`);
       try {
@@ -465,6 +474,10 @@ function cancelLogin() {
 }
 
 function signOut() {
+  if (loginController) {
+    loginController.abort();
+    loginController = null;
+  }
   saveSession(null);
   send('auth:done', null);
   return { ok: true };
@@ -477,9 +490,20 @@ function signOut() {
 const legacyLaunchFile = () => path.join(app.getPath('userData'), 'launch.json');
 
 async function launch(options = {}) {
-  if (game && game.exitCode === null) {
-    return { ok: false, message: 'The game is already running.' };
+  if (gamePreparing || (game && game.exitCode === null && game.signalCode === null)) {
+    return { ok: false, message: 'The game is already running or being prepared.' };
   }
+  gamePreparing = true;
+  try {
+    return await launchGame(options);
+  } catch (error) {
+    return { ok: false, message: String(error?.message ?? error) };
+  } finally {
+    gamePreparing = false;
+  }
+}
+
+async function launchGame(options) {
   const jar = jarPath();
   if (!fs.existsSync(jar)) {
     return { ok: false, message: `Launcher jar not found: ${jar}` };
@@ -487,20 +511,41 @@ async function launch(options = {}) {
 
   const state = readState();
   let session = readSession();
+  let launchSessionRevision = sessionRevision;
   if (session && session.offline) {
     /* nothing to refresh: the token is a placeholder */
     send('auth:done', { name: session.name, uuid: session.uuid, mode: 'offline' });
   } else if (session) {
     try {
       const refreshed = await auth.ensureSession(session, state.msClientId || DEFAULT_MS_CLIENT_ID);
-      if (refreshed && refreshed.accessToken !== session.accessToken) {
+      if (sessionRevision !== launchSessionRevision) {
+        return { ok: false, message: 'Account changed while preparing the game. Try Play again.' };
+      }
+      if (refreshed && (refreshed.accessToken !== session.accessToken
+          || refreshed.refreshToken !== session.refreshToken)) {
         saveSession(refreshed);
+        launchSessionRevision = sessionRevision;
+        try {
+          const data = readAccounts();
+          const stored = data.accounts.find((entry) => entry?.type === 'microsoft'
+            && ((refreshed.uuid && entry.uuid === refreshed.uuid)
+              || entry.id === accountId(refreshed.name, 'microsoft')));
+          if (stored) {
+            stored.name = refreshed.name;
+            stored.uuid = refreshed.uuid;
+            stored.sealed = sealSession(refreshed);
+            writeAccounts(data);
+          }
+        } catch (error) {
+          logLine(`could not update the saved account: ${error?.message ?? error}`);
+        }
       }
       session = refreshed;
       send('auth:done', { name: session.name, uuid: session.uuid });
     } catch (error) {
-      session = null;
-      send('auth:error', `Session expired: ${String(error.message ?? error)}`);
+      const message = `Session expired: ${String(error.message ?? error)}`;
+      send('auth:error', message);
+      return { ok: false, message };
     }
   }
 
@@ -524,6 +569,10 @@ async function launch(options = {}) {
     }
   } catch (error) {
     return { ok: false, message: String(error.message ?? error) };
+  }
+
+  if (sessionRevision !== launchSessionRevision) {
+    return { ok: false, message: 'Account changed while preparing the game. Try Play again.' };
   }
 
   const launchConfig = {
@@ -590,7 +639,11 @@ async function launch(options = {}) {
   pipe(game.stdout, '');
   pipe(game.stderr, '[stderr] ');
 
+  const launchedGame = game;
   game.on('exit', (code) => {
+    if (game !== launchedGame) {
+      return;
+    }
     send('game:log', `> game exited with code ${code}`);
     send('game:exit', code);
     game = null;
@@ -600,8 +653,17 @@ async function launch(options = {}) {
     }
   });
   game.on('error', (error) => {
+    if (game !== launchedGame) {
+      return;
+    }
     send('game:log', `> launch failed: ${error.message}`);
+    game = null;
     send('game:exit', -1);
+  });
+
+  await new Promise((resolve, reject) => {
+    launchedGame.once('spawn', resolve);
+    launchedGame.once('error', reject);
   });
 
   return { ok: true, message: `Launching as ${launchConfig.username}` };

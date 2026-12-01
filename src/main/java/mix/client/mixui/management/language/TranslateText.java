@@ -182,6 +182,8 @@ public enum TranslateText {
 	// (sources: local playback + system media detection)
 	MEDIA_SONG_CARD("text.media.songcard"), MEDIA_SONG_CARD_DESCRIPTION("text.media.songcard.description"),
 	MEDIA_CARD_MODE("text.media.cardmode"), MEDIA_ISLAND_MODE("text.media.islandmode"),
+	MEDIA_ADAPT_MODE("text.media.adaptmode"), MEDIA_LYRIC_MODE("text.media.lyricmode"), MEDIA_ADAPT_COVER("text.media.adaptcover"),
+	MEDIA_ADAPT_LYRICS("text.media.adaptlyrics"), MEDIA_ADAPT_PROGRESS("text.media.adaptprogress"),
 	MEDIA_AUTO_COLLAPSE("text.media.autocollapse"), MEDIA_COLOUR("text.media.colour"),
 	MEDIA_ALBUM("text.media.album"), MEDIA_ACCENT("text.media.accent"),
 	MEDIA_BLUR_BACKGROUND("text.media.blurbackground"), MEDIA_HIDE_WHEN_PAUSED("text.media.hidewhenpaused"),
@@ -194,7 +196,27 @@ public enum TranslateText {
 	MEDIA_SYSTEM_HINT("text.media.system.hint"),
 	MENU_CONTINUE("text.menu.continue"), MENU_TODAY("text.menu.today"), MENU_DAYS_AGO("text.menu.daysago"),
 	WARDROBE("text.wardrobe"), SKINS("text.skins"), CAPES("text.capes"), UPLOAD("text.upload"),
-	SKIN_APPLIED("text.skin.applied"), SKIN_INVALID("text.skin.invalid"), NO_ACCOUNT("text.noaccount");
+	SKIN_APPLIED("text.skin.applied"), SKIN_INVALID("text.skin.invalid"), NO_ACCOUNT("text.noaccount"),
+	// Wizard chrome of the wardrobe scene. %d items / 1 item are whole phrases so
+	// languages that do not pluralise like English still read naturally.
+	WARDROBE_SUBTITLE("text.wardrobe.subtitle"), WARDROBE_LOCAL_ONLY("text.wardrobe.localonly"),
+	WARDROBE_BACK("text.wardrobe.back"),
+	WARDROBE_CLASSIC("text.wardrobe.classic"), WARDROBE_SLIM("text.wardrobe.slim"),
+	WARDROBE_ROTATE("text.wardrobe.rotate"), WARDROBE_SEARCH("text.wardrobe.search"),
+	WARDROBE_WORN_ONLY("text.wardrobe.wornonly"), WARDROBE_WEAR_HINT("text.wardrobe.wearhint"),
+	WARDROBE_EMPTY("text.wardrobe.empty"), WARDROBE_EMPTY_WORN("text.wardrobe.emptyworn"),
+	WARDROBE_NO_MATCH("text.wardrobe.nomatch"), WARDROBE_ITEMS("text.wardrobe.items"),
+	WARDROBE_ITEM("text.wardrobe.item"), WARDROBE_EQUIPPED("text.wardrobe.equipped"),
+	WARDROBE_TAKE_OFF("text.wardrobe.takeoff"), WARDROBE_NO_CAPE("text.wardrobe.nocape"),
+	WARDROBE_PREMIUM_CAPE("text.wardrobe.premiumcape"), WARDROBE_PREMIUM("text.wardrobe.premium"),
+	WARDROBE_LOCAL_SKIN("text.wardrobe.localskin"), WARDROBE_UPLOAD_HINT("text.wardrobe.uploadhint"),
+	WARDROBE_SLIM_LEGACY("text.wardrobe.slimlegacy"), WARDROBE_SIGN_IN("text.wardrobe.signin"),
+	WARDROBE_WEAR_ERROR("text.wardrobe.wearerror"), WARDROBE_ADD_ERROR("text.wardrobe.adderror"),
+	WARDROBE_SKIN_FORMAT("text.wardrobe.skinformat"), WARDROBE_PREMIUM_ONLY("text.wardrobe.premiumonly"),
+	WARDROBE_PASTE_ERROR("text.wardrobe.pasteerror"), WARDROBE_PASTED("text.wardrobe.pasted"),
+	WARDROBE_NO_IMAGE("text.wardrobe.noimage"), WARDROBE_ACCOUNT("text.wardrobe.account"),
+	WARDROBE_LAUNCHER_SESSION("text.wardrobe.launchersession"),
+	WARDROBE_PLAYER("text.wardrobe.player");
 	
 	private String key, text, fallback;
 	

@@ -1,6 +1,5 @@
 package mix.client.mixui.management.mods.impl;
 
-import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +21,7 @@ import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.management.script.ScriptEntry;
 import mix.client.mixui.management.script.ScriptManager;
+import mix.client.mixui.utils.render.GlassSurface;
 
 /**
  * HUD backed by JSON templates in mixclient/scripts.
@@ -178,7 +178,7 @@ public class ScriptHudMod extends HUDMod {
 			nvg.scale(0F, 0F, blockScale);
 
 			if(entry.isBackground() && showBackground) {
-				nvg.drawRoundedRect(0F, 0F, blockWidth, blockHeight, BACKGROUND_RADIUS, new Color(0, 0, 0, 120));
+				GlassSurface.drawNested(nvg, 0F, 0F, blockWidth, blockHeight, BACKGROUND_RADIUS, 0F, 0F);
 			}
 
 			if(hasIcon) {

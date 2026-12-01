@@ -11,6 +11,7 @@ import mix.client.mixui.gui.modmenu.CategoryIslandRenderer;
 import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.modmenu.ModIcons;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.gui.modmenu.category.Category;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.ColorManager;
@@ -48,6 +49,7 @@ import mix.client.mixui.utils.animation.normal.Direction;
 import mix.client.mixui.utils.animation.normal.other.SmoothStepAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
+import mix.client.mixui.utils.render.GlassSurface;
 
 public class ModuleCategory extends Category {
 
@@ -304,8 +306,8 @@ public class ModuleCategory extends Category {
 				nvg.drawGradientRoundedRect(chipX, chipY, chipWidth, CHIP_HEIGHT, CHIP_HEIGHT / 2F, accent.getColor1(), accent.getColor2());
 				nvg.drawText(name, chipX + 13, chipY + 8, Color.WHITE, 10.5F, Fonts.MEDIUM);
 			}else {
-				nvg.drawRoundedRect(chipX, chipY, chipWidth, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
-						hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+				GlassSurface.drawNested(nvg, chipX, chipY, chipWidth, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
+						hovered ? 1F : 0F, 0F);
 				nvg.drawText(name, chipX + 13, chipY + 8, ModMenuTheme.onSurfaceVariant(), 10.5F, Fonts.MEDIUM);
 			}
 
@@ -463,17 +465,9 @@ public class ModuleCategory extends Category {
 			}
 		}
 
-		// Only a whisper of tint inside the card: the middle must not glow and must
-		// not get darker either, so the palette stays close to the resting state.
-		Color bodyColor = ModMenuTheme.mix(ModMenuTheme.surfaceContainerLow(), ModMenuTheme.surfaceContainerHigh(), hover * 0.30F);
-		Color footerColor = ModMenuTheme.mix(ModMenuTheme.surfaceContainer(), ModMenuTheme.surfaceContainerHighest(), hover * 0.30F);
-
-		nvg.drawRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0, bodyColor);
-		nvg.drawRoundedRectVarying(x, y + bodyHeight, width, CARD_FOOTER, 0, 0, 12, 12, footerColor);
-
-		// Spotify-style hairline: the card reads as a flat #181818 sheet with a 1px
-		// edge instead of a tinted Material elevation.
-		nvg.drawOutlineRoundedRect(x, y, width, CARD_HEIGHT, 12, 1F, ModMenuTheme.outline());
+		GlassSurface.draw(nvg, x, y, width, CARD_HEIGHT, 12F, hover, animation);
+		nvg.drawRoundedRectVarying(x, y + bodyHeight, width, CARD_FOOTER, 0, 0, 12, 12,
+				new Color(255, 255, 255, 8));
 
 		// Enabled mods keep the thin accent line - this is the state that has to stay
 		// distinguishable from the thick hover halo.
@@ -680,13 +674,12 @@ public class ModuleCategory extends Category {
 		// 一条横贯全宽的渐变，圆角会在接缝两端各留一个小缺口。
 		nvg.drawRoundedRectVarying(getX(), panelY, getWidth(), Math.max(0F, getY() + getHeight() - panelY),
 				0, 0, 18, 18, ModMenuTheme.surface());
-		nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 14, ModMenuTheme.surfaceContainer());
-		nvg.drawOutlineRoundedRect(panelX, panelY, panelWidth, panelHeight, 14, 1F, ModMenuTheme.outline());
+		GlassSurface.draw(nvg, panelX, panelY, panelWidth, panelHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
 
 		// Back button
 		boolean backHovered = MouseUtils.isInside(mouseX, mouseY, panelX + 14, panelY + 15, 34, 34);
-		nvg.drawRoundedRect(panelX + 14, panelY + 15, 34, 34, 17,
-				backHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+		GlassSurface.drawNested(nvg, panelX + 14, panelY + 15, 34, 34, 17,
+				backHovered ? 1F : 0F, 0F);
 		nvg.drawCenteredTextMid(MaterialIcons.ARROW_BACK, panelX + 31, panelY + 23, ModMenuTheme.onSurface(), 16, Fonts.MATERIAL);
 
 		nvg.drawText(currentMod.getName(), panelX + 60, panelY + 15, ModMenuTheme.onSurface(), 16, Fonts.DEMIBOLD);
@@ -695,8 +688,8 @@ public class ModuleCategory extends Category {
 
 		// Reset
 		boolean resetHovered = MouseUtils.isInside(mouseX, mouseY, panelX + panelWidth - 92, panelY + 18, 24, 24);
-		nvg.drawRoundedRect(panelX + panelWidth - 92, panelY + 18, 24, 24, 12,
-				resetHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+		GlassSurface.drawNested(nvg, panelX + panelWidth - 92, panelY + 18, 24, 24, 12,
+				resetHovered ? 1F : 0F, 0F);
 		nvg.drawCenteredTextMid(MaterialIcons.REFRESH, panelX + panelWidth - 80, panelY + 24, ModMenuTheme.onSurfaceVariant(), 13, Fonts.MATERIAL);
 
 		// Enable switch
@@ -744,8 +737,8 @@ public class ModuleCategory extends Category {
 				continue;
 			}
 
-			nvg.drawRoundedRect(panelX + 16, s.rowY + 2, panelWidth - 32, ROW_HEIGHT - 4, 9,
-					ModMenuTheme.surfaceContainerLow());
+			GlassSurface.drawNested(nvg, panelX + 16, s.rowY + 2, panelWidth - 32, ROW_HEIGHT - 4, 9,
+					0F, 0F);
 			nvg.drawText(trimText(nvg, s.setting.getName(), panelWidth - 300F, 10.5F, Fonts.MEDIUM),
 					panelX + 32, s.rowY + 15, ModMenuTheme.onSurface(), 10.5F, Fonts.MEDIUM);
 		}

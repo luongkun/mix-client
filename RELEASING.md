@@ -117,6 +117,9 @@ Sau khi chuẩn bị bản build, chạy từ `launcher-desktop`:
 
 ```powershell
 npm run smoke:matrix
+
+# Accounts -> Esc -> Wardrobe, trên cùng ba loader
+npm run smoke:mainmenu
 ```
 
 Lệnh chạy plain → Forge → OptiFine lần lượt, mỗi chế độ tối đa 180 giây.
@@ -136,3 +139,23 @@ Các chẩn đoán này không tự làm trượt chuỗi menu/HUD, nên phải 
 Smoke xác minh khởi động và chuỗi menu/HUD tự động. Nó chưa xác minh đăng nhập
 Microsoft, kết nối máy chủ, kéo thả HUD, hoặc lưu rồi khôi phục profile qua một
 lần khởi động mới; cần kiểm tra riêng trước khi gọi bản phát hành là ổn định.
+
+Nhánh `smoke:mainmenu` không tạo world. Nó dùng click thật để mở Accounts, Esc
+quay về MainScene, rồi mở Wardrobe; yêu cầu ảnh hai scene khác hash và marker
+kiểm tra pixel model. Pixel được so sánh trước/sau render; skin có màu trên
+vùng mặt phải tạo được pixel màu trong preview. Ở chế độ capture, preview
+đứng yên nhìn thẳng để phép kiểm tra không phụ thuộc tốc độ máy hay góc xoay.
+Test vẫn có giới hạn 180 giây mỗi loader và ghi bằng chứng vào thư mục riêng
+`build/smoke/<timestamp>-mainmenu/`.
+
+Kiểm tra logic trước khi đóng gói:
+
+```powershell
+# Từ gốc repo
+.\gradlew.bat regressionTest --offline
+
+# Từ launcher-desktop
+npm run test:regression
+```
+
+Phạm vi và giới hạn: `tools/regression/README.md`.

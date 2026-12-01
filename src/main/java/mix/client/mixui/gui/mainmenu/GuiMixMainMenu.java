@@ -43,7 +43,9 @@ import mix.client.mixui.utils.animation.normal.Animation;
 import mix.client.mixui.utils.animation.normal.Direction;
 import mix.client.mixui.utils.animation.normal.other.DecelerateAnimation;
 import mix.client.mixui.utils.animation.simple.SimpleAnimation;
+import mix.client.mixui.utils.Multithreading;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.BlurUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
@@ -65,6 +67,7 @@ public class GuiMixMainMenu extends GuiScreen {
 
 	private boolean openAccount;
 	private SimpleAnimation accountAnimation = new SimpleAnimation();
+	private SimpleAnimation accountHover = new SimpleAnimation();
 	private float accountX, accountY, accountWidth, accountHeight;
 
 	private ArrayList<MainMenuScene> scenes = new ArrayList<MainMenuScene>();
@@ -143,9 +146,18 @@ public class GuiMixMainMenu extends GuiScreen {
 		backgroundAnimations[0].setAnimation(Mouse.getX(), 16);
 		backgroundAnimations[1].setAnimation(Mouse.getY(), 16);
 		
+		nvg.setupAndDraw(() -> drawBackground(sr, instance, nvg));
+		BlurUtils.clearFrostMask();
+		BlurUtils.drawBlurScreen(8.0F);
+		AcrylicGlass.prepare(instance.getProfileManager().getBackgroundManager().getCurrentBackground(),
+				sr, backgroundAnimations[0].getValue(), backgroundAnimations[1].getValue(),
+				BlurUtils.getBlurredTexture(), mc.displayWidth, mc.displayHeight);
 		nvg.setupAndDraw(() -> drawNanoVG(sr, instance, nvg));
 		
-		if(!isFirstLogin) {
+		/* The ported Adapt menu draws its own account pill, so the old chip is only
+		   kept for the other scenes (accounts, background, shop, wardrobe...). */
+		if(!isFirstLogin && !(currentScene instanceof MainScene)
+				&& !(currentScene instanceof AccountScene)) {
 			drawAccount(mouseX, mouseY, instance, nvg);
 		}
 		
@@ -165,34 +177,47 @@ public class GuiMixMainMenu extends GuiScreen {
 	}
 	
 	private void drawNanoVG(ScaledResolution sr, Mix instance, NanoVGManager nvg) {
-		
-		String copyright = "Copyright Mojang AB. Do not distribute!";
-		Background currentBackground = instance.getProfileManager().getBackgroundManager().getCurrentBackground();
-		
-		if(currentBackground instanceof DefaultBackground) {
-			
-			DefaultBackground bg = (DefaultBackground) currentBackground;
-			
-			nvg.drawImage(bg.getImage(), -21 + backgroundAnimations[0].getValue() / 90, backgroundAnimations[1].getValue() * -1 / 90, sr.getScaledWidth() + 21, sr.getScaledHeight() + 20);
-		}else if(currentBackground instanceof CustomBackground) {
-			
-			CustomBackground bg = (CustomBackground) currentBackground;
-			
-			nvg.drawImage(bg.getImage(), -21 + backgroundAnimations[0].getValue() / 90, backgroundAnimations[1].getValue() * -1 / 90, sr.getScaledWidth() + 21, sr.getScaledHeight() + 20);
+		drawBackground(sr, instance, nvg);
+
+		/* MainScene and AccountScene draw Adapt's own footer, so the old
+		   Mojang/version line would land on top of it. */
+		if(currentScene instanceof MainScene || currentScene instanceof AccountScene
+				|| currentScene instanceof WardrobeScene) {
+			return;
 		}
 
-		// Cool vignette: the mockup's wallpaper reads darker/navy than a raw
-		// screenshot, and it keeps the centred cards readable on any custom
-		// background without touching the image the user picked.
-		nvg.drawRect(0, 0, sr.getScaledWidth(), sr.getScaledHeight(), new Color(6, 8, 18, 62));
-		nvg.drawVerticalGradientRect(0, sr.getScaledHeight() * 0.52F, sr.getScaledWidth(),
-				sr.getScaledHeight() * 0.48F, new Color(4, 6, 14, 0), new Color(4, 6, 14, 118));
-
+		String copyright = "Copyright Mojang AB. Do not distribute!";
 		Color footer = new Color(255, 255, 255, 110);
 		nvg.drawText(copyright, 4, sr.getScaledHeight() - 12, footer, 9, Fonts.REGULAR);
 		String version = "Mix Client " + instance.getVersion();
 		nvg.drawText(version, sr.getScaledWidth() - nvg.getTextWidth(version, 9, Fonts.REGULAR) - 4,
 				sr.getScaledHeight() - 12, footer, 9, Fonts.REGULAR);
+	}
+
+	private void drawBackground(ScaledResolution sr, Mix instance, NanoVGManager nvg) {
+		Background currentBackground = instance.getProfileManager().getBackgroundManager().getCurrentBackground();
+
+		/* Adapt+ blurs the backdrop only inside its panels (Glass.drawPanel calls
+		   drawBackdropBlur); the wallpaper itself stays as the artist made it, so
+		   the blurred copy is drawn by the cards, never over the whole screen. */
+		if(currentBackground instanceof DefaultBackground) {
+
+			DefaultBackground bg = (DefaultBackground) currentBackground;
+
+			nvg.drawImage(bg.getImage(), -21 + backgroundAnimations[0].getValue() / 90, backgroundAnimations[1].getValue() * -1 / 90, sr.getScaledWidth() + 21, sr.getScaledHeight() + 20);
+		}else if(currentBackground instanceof CustomBackground) {
+
+			CustomBackground bg = (CustomBackground) currentBackground;
+
+			nvg.drawImage(bg.getImage(), -21 + backgroundAnimations[0].getValue() / 90, backgroundAnimations[1].getValue() * -1 / 90, sr.getScaledWidth() + 21, sr.getScaledHeight() + 20);
+		}
+
+		// AdaptMainMenuScreen.extractBackground: a 45% black wash over the bottom
+		// 45% and a 28/255 black one over the top quarter, nothing else.
+		nvg.drawVerticalGradientRect(0, sr.getScaledHeight() * 0.55F, sr.getScaledWidth(),
+				sr.getScaledHeight() * 0.45F, new Color(0, 0, 0, 0), new Color(0, 0, 0, 48));
+		nvg.drawVerticalGradientRect(0, 0, sr.getScaledWidth(), sr.getScaledHeight() * 0.25F,
+				new Color(0, 0, 0, 28), new Color(0, 0, 0, 0));
 	}
 	
 	private void drawAccount(int mouseX, int mouseY, Mix instance, NanoVGManager nvg) {
@@ -211,7 +236,8 @@ public class GuiMixMainMenu extends GuiScreen {
 		String presence = online ? "Online" : "Offline";
 
 		float dotsX = sr.getScaledWidth() - ACCOUNT_MARGIN - ACCOUNT_DOTS;
-		float width = Math.max(84F, 32F + nvg.getTextWidth(displayName, 8F, Fonts.VIET_MEDIUM) + 12F);
+		boolean dotsHovered = MouseUtils.isInside(mouseX, mouseY, dotsX, 10F, ACCOUNT_DOTS, ACCOUNT_DOTS);
+		float width = Math.max(84F, 32F + nvg.getTextWidth(displayName, 8F, Fonts.MEDIUM) + 12F);
 		float progress = accountAnimation.getValue();
 		accountAnimation.setAnimation(openAccount ? 1F : 0F, 16);
 		progress = accountAnimation.getValue();
@@ -220,10 +246,11 @@ public class GuiMixMainMenu extends GuiScreen {
 		accountWidth = width;
 		accountHeight = ACCOUNT_HEADER + progress * (others + 3) * ACCOUNT_ROW;
 
-		nvg.drawRoundedRect(accountX, accountY, accountWidth, accountHeight, 10F,
-				ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainer(), 232));
-		nvg.drawOutlineRoundedRect(accountX, accountY, accountWidth, accountHeight, 10F, 1F,
-				new Color(255, 255, 255, 24));
+		boolean chipHovered = MouseUtils.isInside(mouseX, mouseY, accountX, accountY,
+				accountWidth, Math.max(ACCOUNT_HEADER, accountHeight));
+		accountHover.setAnimation(chipHovered || dotsHovered || openAccount ? 1F : 0F, 14);
+		AcrylicGlass.draw(nvg, accountX, accountY, accountWidth, accountHeight, 10F,
+				accountHover.getValue(), openAccount ? 1F : 0F);
 
 		File avatar = AvatarManager.getInstance().getAvatarFile(currentAccount);
 		if (avatar != null && avatar.isFile()) {
@@ -233,19 +260,15 @@ public class GuiMixMainMenu extends GuiScreen {
 					accountX + 4.5F, accountY + 4.5F, 17F, 17F, 5F);
 		}
 		nvg.drawText(displayName, accountX + 26F, accountY + 4.5F,
-				ModMenuTheme.onSurface(), 8F, Fonts.VIET_MEDIUM);
+				ModMenuTheme.onSurface(), 8F, Fonts.MEDIUM);
 
 		Color dotColor = online ? new Color(30, 215, 96) : new Color(150, 150, 150);
 		nvg.drawCircle(accountX + 28F, accountY + 18.5F, 2F, dotColor);
 		nvg.drawText(presence, accountX + 33F, accountY + 15.5F,
-				ModMenuTheme.onSurfaceVariant(), 6F, Fonts.VIET_REGULAR);
+				ModMenuTheme.onSurfaceVariant(), 6F, Fonts.REGULAR);
 
-		boolean dotsHovered = MouseUtils.isInside(mouseX, mouseY, dotsX, accountY, ACCOUNT_DOTS, ACCOUNT_DOTS);
-		nvg.drawRoundedRect(dotsX, accountY, ACCOUNT_DOTS, ACCOUNT_DOTS, ACCOUNT_DOTS / 2F,
-				dotsHovered || openAccount ? ModMenuTheme.surfaceContainerHigh()
-						: ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainer(), 232));
-		nvg.drawOutlineRoundedRect(dotsX, accountY, ACCOUNT_DOTS, ACCOUNT_DOTS, ACCOUNT_DOTS / 2F, 1F,
-				new Color(255, 255, 255, 24));
+		AcrylicGlass.draw(nvg, dotsX, accountY, ACCOUNT_DOTS, ACCOUNT_DOTS, ACCOUNT_DOTS / 2F,
+				dotsHovered ? 1F : 0F, openAccount ? 1F : 0F);
 		nvg.drawCenteredText(Icon.MORE_HORIZONTAL, dotsX + ACCOUNT_DOTS / 2F, accountY + (ACCOUNT_DOTS - 11F) / 2F,
 				dotsHovered || openAccount ? Color.WHITE : ModMenuTheme.onSurfaceVariant(), 11F, Fonts.ICON);
 
@@ -258,8 +281,8 @@ public class GuiMixMainMenu extends GuiScreen {
 					continue;
 				}
 				File otherAvatar = AvatarManager.getInstance().getAvatarFile(account);
-				nvg.drawRoundedRect(accountX + 4F, rowY, accountWidth - 8F, ACCOUNT_ROW - 2F, 6F,
-						ModMenuTheme.surfaceContainerLow());
+				AcrylicGlass.drawNested(nvg, accountX + 4F, rowY, accountWidth - 8F, ACCOUNT_ROW - 2F, 6F,
+						0F, 0F);
 				if (otherAvatar != null && otherAvatar.isFile()) {
 					nvg.drawRoundedImage(otherAvatar, accountX + 8F, rowY + 3.5F, 14F, 14F, 4F);
 				} else {
@@ -267,7 +290,7 @@ public class GuiMixMainMenu extends GuiScreen {
 							accountX + 8F, rowY + 3.5F, 14F, 14F, 4F);
 				}
 				nvg.drawText(account.getName(), accountX + 28F, rowY + 13F,
-						ModMenuTheme.onSurface(), 8F, Fonts.VIET_REGULAR);
+						ModMenuTheme.onSurface(), 8F, Fonts.REGULAR);
 				nvg.drawCenteredText(Icon.TRASH, accountX + accountWidth - 14F, rowY + 15F,
 						new Color(224, 112, 112), 9F, Fonts.ICON);
 				rowY += ACCOUNT_ROW;
@@ -276,12 +299,12 @@ public class GuiMixMainMenu extends GuiScreen {
 			String[] labels = {TranslateText.SELECT_BACKGROUND.getText(), "Shop", "Add account"};
 			String[] icons = {Icon.IMAGE, Icon.SHOPPING, Icon.PLUS};
 			for (int i = 0; i < labels.length; i++) {
-				nvg.drawRoundedRect(accountX + 4F, rowY, accountWidth - 8F, ACCOUNT_ROW - 2F, 6F,
-						ModMenuTheme.surfaceContainerLow());
+				AcrylicGlass.drawNested(nvg, accountX + 4F, rowY, accountWidth - 8F, ACCOUNT_ROW - 2F, 6F,
+						0F, 0F);
 				nvg.drawCenteredText(icons[i], accountX + 15F, rowY + 15F,
 						ModMenuTheme.onSurfaceVariant(), 9F, Fonts.ICON);
 				nvg.drawText(labels[i], accountX + 28F, rowY + 13F,
-						ModMenuTheme.onSurface(), 8F, Fonts.VIET_REGULAR);
+						ModMenuTheme.onSurface(), 8F, Fonts.REGULAR);
 				rowY += ACCOUNT_ROW;
 			}
 			nvg.restore();
@@ -348,7 +371,11 @@ public class GuiMixMainMenu extends GuiScreen {
 		AccountManager accountManager = instance.getAccountManager();
 		boolean isFirstLogin = instance.getApi().isFirstLogin();
 		
-		if(mouseButton == 0 && !isFirstLogin) {
+		/* The ported Adapt menus draw their own header, and the old chip's
+		   hitboxes would otherwise cover the AccountScene "Add account" button. */
+		boolean adaptScene = currentScene instanceof MainScene || currentScene instanceof AccountScene;
+
+		if(mouseButton == 0 && !isFirstLogin && !adaptScene) {
 			ScaledResolution sr = new ScaledResolution(mc);
 			Account currentAccount = accountManager.getCurrentAccount();
 			int others = accountOthers(accountManager, currentAccount);
@@ -397,7 +424,8 @@ public class GuiMixMainMenu extends GuiScreen {
 							accountManager.setCurrentAccount(account);
 							accountManager.save();
 						}else if(AccountType.MICROSOFT.equals(account.getType())) {
-							accountManager.getAuthenticator().loginWithRefreshToken(account.getRefreshToken());
+							Multithreading.runAsync(() -> accountManager.getAuthenticator()
+									.loginWithRefreshToken(account.getRefreshToken()));
 						}else {
 							((IMixinMinecraft) mc).setSession(new Session(account.getName(), "0", "0", "mojang"));
 							accountManager.setCurrentAccount(account);
@@ -436,6 +464,25 @@ public class GuiMixMainMenu extends GuiScreen {
 		}
 	}
 	
+	@Override
+	public void handleMouseInput() throws java.io.IOException {
+
+		int wheel = Mouse.getEventDWheel();
+
+		super.handleMouseInput();
+
+		if(wheel != 0 && currentScene != null) {
+			currentScene.mouseScrolled(wheel > 0 ? 1 : -1);
+		}
+	}
+
+	@Override
+	protected void mouseClickMove(int mouseX, int mouseY, int clickedMouseButton, long timeSinceLastClick) {
+		if(currentScene != null) {
+			currentScene.mouseDragged(mouseX, mouseY, clickedMouseButton);
+		}
+	}
+
 	@Override
 	public void mouseReleased(int mouseX, int mouseY, int mouseButton) {
 		currentScene.mouseReleased(mouseX, mouseY, mouseButton);

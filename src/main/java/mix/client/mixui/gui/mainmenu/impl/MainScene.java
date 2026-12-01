@@ -1,301 +1,507 @@
 package mix.client.mixui.gui.mainmenu.impl;
 
 import java.awt.Color;
-import java.io.File;
-import java.text.SimpleDateFormat;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.Date;
+import java.time.DayOfWeek;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
+import org.lwjgl.nanovg.NVGColor;
+import org.lwjgl.nanovg.NVGPaint;
+import org.lwjgl.nanovg.NanoVG;
+
 import mix.client.mixui.Mix;
-import mix.client.mixui.gui.GuiEditHUD;
-import mix.client.mixui.gui.GuiFixConnecting;
+import mix.client.mixui.gui.mainmenu.AcrylicGlass;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
 import mix.client.mixui.gui.mainmenu.MainMenuScene;
-import mix.client.mixui.gui.mainmenu.impl.WardrobeScene;
-import mix.client.mixui.gui.modmenu.ModMenuTheme;
-import mix.client.mixui.management.language.TranslateText;
-import mix.client.mixui.management.music.Music;
-import mix.client.mixui.management.music.MusicManager;
-import mix.client.mixui.management.music.systemmedia.SystemMediaBridge;
+import mix.client.mixui.management.account.Account;
+import mix.client.mixui.management.account.AccountManager;
+import mix.client.mixui.management.account.AccountType;
+import mix.client.mixui.management.account.AvatarManager;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
-import mix.client.mixui.management.nanovg.font.Icon;
-import mix.client.mixui.management.profile.mainmenu.LastServerStore;
-import mix.client.mixui.utils.animation.simple.SimpleAnimation;
+import mix.client.mixui.utils.animation.Spring;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import net.minecraft.client.gui.GuiMultiplayer;
 import net.minecraft.client.gui.GuiOptions;
 import net.minecraft.client.gui.GuiSelectWorld;
 import net.minecraft.client.gui.ScaledResolution;
-import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.world.storage.SaveFormatComparator;
 
 /**
- * Lock-screen style main menu.
+ * Main menu, ported one to one from Adapt+ 3.1's {@code AdaptMainMenuScreen}.
  *
- * <p>Redrawn to the 18:49 mockup: a much larger clock, narrower floating cards,
- * a ring-shaped play button on the continue card, bare transport glyphs on the
- * music card and a four icon dock (settings / edit HUD / wardrobe / quit).</p>
+ * <p>Every geometry constant, colour, spring and stagger step below is copied
+ * from that class (and from its {@code Glass}/{@code Icons} helpers) rather than
+ * measured off a screenshot: card 214x151 at radius 10, rows of 26 with a 9 px
+ * gap before Quit, wordmark block of DISPLAY(34) + 12, greeting at (14, 13),
+ * account pill 30 high at y 12 with a 9 radius, footer 7.5 at height - 11.</p>
  *
- * Layout is computed from the top of each element. NanoVGManager.drawText and
- * drawCenteredText treat y as the TOP of a box that is `size` tall (they add
- * size/2 internally and align MIDDLE), so every child is placed by adding the
- * previous element's full height — never a baseline estimate.
+ * <p>What could not be carried over from the source: Adapt draws its background
+ * nebula and the loading-screen logo reveal with 26.3 render pipelines (GLSL),
+ * so this menu uses Mix's own background image and skips the logo-reveal fade
+ * of the "M" glyph. Everything else is the same code path.</p>
  */
 public class MainScene extends MainMenuScene {
 
-    /*
-     * Geometry is measured off the mockup and converted to NanoVG units with the
-     * menu's effective scale (~1.65x at 1600x900): the cards are wide but short,
-     * the type is roughly two thirds of what the hub uses, and the dock is a thin
-     * pill with bare glyphs instead of icon tiles.
-     */
-    private static final float CLOCK_SIZE = 58F;
-    private static final float CLOCK_TO_BUTTONS = 12F;
-    private static final float BUTTON_WIDTH = 104F;
-    private static final float BUTTON_HEIGHT = 20F;
-    private static final float BUTTON_GAP = 9F;
-    private static final float SECTION_GAP = 8F;
-    private static final float CONTINUE_WIDTH = 210F;
-    private static final float CONTINUE_HEIGHT = 34F;
-    private static final float MUSIC_WIDTH = 220F;
-    private static final float MUSIC_HEIGHT = 88F;
+    /* --- AdaptMainMenuScreen constants, verbatim --- */
+    private static final float CARD_WIDTH = 214.0F;
+    private static final float ROW_HEIGHT = 26.0F;
+    private static final float CARD_PAD = 6.0F;
+    private static final float QUIT_DIVIDER_GAP = 9.0F;
+    private static final float CARD_RADIUS = 10.0F;
+    private static final float WORDMARK_GAP = 12.0F;
+    private static final float TAG_HEIGHT = 13.0F;
+    private static final float TAG_PAD_X = 6.0F;
+    private static final float TAG_GAP = 6.0F;
+    private static final float TAG_RADIUS = 4.0F;
+    private static final float GREETING_X = 14.0F;
+    private static final float GREETING_Y = 13.0F;
+    private static final float GREETING_GAP = 3.0F;
+    private static final float ACCOUNT_PILL_HEIGHT = 30.0F;
+    private static final float ACCOUNT_HEAD_SIZE = 20.0F;
+    private static final float ACCOUNT_PILL_RADIUS = 9.0F;
 
-    private static final float CONTINUE_PAD = 7F;
-    private static final float CONTINUE_ART = 19F;
+    /* --- Adapt Fonts point sizes for the pieces this menu draws --- */
+    private static final float DISPLAY_SIZE = 34.0F;    // Fonts.DISPLAY
+    private static final float SEMIBOLD_SIZE = 9.0F;    // Fonts.SEMIBOLD
+    private static final float REGULAR_SIZE = 9.0F;     // Fonts.REGULAR
+    private static final float MEDIUM_SIZE = 9.0F;      // Fonts.MEDIUM
+    private static final float SMALL_SIZE = 7.5F;       // Fonts.SMALL
+    private static final float GREETING_SIZE = 15.0F;   // Fonts.GREETING
+    private static final float GREETING_SUB_SIZE = 9.0F;
+    private static final float ICON_SIZE = 10.0F;       // Fonts.ICONS
 
-    private static final float MUSIC_PAD = 9F;
-    private static final float MUSIC_ART = 28F;
-    private static final float MUSIC_BAR_Y = 52F;
-    private static final float MUSIC_BAR_HEIGHT = 2.5F;
-    private static final float MUSIC_CONTROL_Y = 66F;
-    private static final float MUSIC_CONTROL_SIZE = 12F;
-    private static final float MUSIC_CONTROL_SPREAD = 20F;
+    /* Adapt Icons.java codepoints (Material Symbols in the same font Mix ships). */
+    private static final String ICON_PERSON = "\ue7fd";   // Icons.PERSON
+    private static final String ICON_PUBLIC = "\ue80b";   // Icons.PUBLIC
+    private static final String ICON_GROUP = "\ue7ef";    // Accounts row
+    private static final String ICON_SETTINGS = "\ue8b8"; // Icons.SETTINGS
+    private static final String ICON_POWER = "\ue8ac";    // Icons.POWER
+    private static final String ICON_MORE = "\ue8d4";     // Icons.SWAP_HORIZ
+    /* Same Material Symbols set, the glyph Mix already ships for the wardrobe row. */
+    private static final String ICON_CHECKROOM = "\uf19e"; // checkroom (wardrobe)
 
-    private static final float DOCK_SIZE = 13F;
-    private static final float DOCK_GAP = 9F;
-    private static final float DOCK_PADDING = 9F;
-    private static final float DOCK_HEIGHT = 22F;
-    /* settings · edit HUD · wardrobe · quit */
-    private static final String[] DOCK_ICONS = {Icon.SETTINGS, Icon.PENCIL, Icon.USER, Icon.X};
+    /* Colours straight out of AdaptMainMenuScreen / Glass. */
+    private static final Color ROW_ICON = new Color(255, 255, 255, 153);        // 0x99FFFFFF
+    private static final Color ROW_LABEL = new Color(255, 255, 255, 217);       // 0xD9FFFFFF
+    private static final Color ROW_HINT = new Color(255, 255, 255, 90);         // 0x5AFFFFFF
+    private static final Color QUIT_HOVER = new Color(240, 82, 106);            // 0xFFF0526A
+    private static final Color ROW_DIVIDER = new Color(255, 255, 255, 26);      // 0x1AFFFFFF
+    private static final Color ROW_HIGHLIGHT = new Color(255, 255, 255, 31);    // 0x1FFFFFFF
+    private static final Color TAG_START = new Color(180, 167, 198, 102);       // 0x66B4A7C6
+    private static final Color TAG_END = new Color(143, 130, 166, 89);          // 0x598F82A6
+    private static final Color TAG_TEXT = new Color(242, 255, 255, 255);        // 0xF2FFFFFF
+    private static final Color WORDMARK_BLOB = new Color(0, 0, 0, 85);          // 0x55000000
+    private static final Color GREETING_BLOB = new Color(0, 0, 0, 64);          // 0x40000000
+    private static final Color GREETING_SUB = new Color(255, 255, 255, 140);    // 0x8CFFFFFF
+    private static final Color FOOTER = new Color(255, 255, 255, 116);          // 0x74FFFFFF
+    private static final Color PILL_NAME = new Color(255, 255, 255, 230);       // 0xE6FFFFFF
+    private static final Color PILL_DOT_ONLINE = new Color(34, 197, 139);       // 0xFF22C58B
+    private static final Color PILL_DOT_OFFLINE = new Color(255, 255, 255, 128);
+    private static final Color PILL_ICON_REST = new Color(255, 255, 255, 65);   // 0x41FFFFFF
 
-    private static final Color CLOCK_COLOR = new Color(232, 234, 240);
-    private static Color cardFill() {
-        return ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainer(), 232);
-    }
-    private static final Color AMBER = new Color(238, 196, 108);
-    private static final Color AMBER_DEEP = new Color(168, 118, 42);
-    private static final Color GLASS_EDGE = new Color(255, 255, 255, 26);
-    private static final Color TRACK_FILL = new Color(255, 255, 255, 230);
-    private static final Color CLOSE_HOVER = new Color(214, 78, 88, 200);
+    private final List<MenuItem> items = new ArrayList<MenuItem>();
+    private final List<Spring> itemHoverSprings = new ArrayList<Spring>();
 
-    private final SimpleAnimation continueHover = new SimpleAnimation();
-    private final SimpleAnimation continuePlayHover = new SimpleAnimation();
-    private final SimpleAnimation musicPreviousHover = new SimpleAnimation();
-    private final SimpleAnimation musicPlayHover = new SimpleAnimation();
-    private final SimpleAnimation musicNextHover = new SimpleAnimation();
-    private final SimpleAnimation[] dockHover = {
-            new SimpleAnimation(), new SimpleAnimation(), new SimpleAnimation(), new SimpleAnimation()
-    };
+    /* AdaptMainMenuScreen springs, same values. */
+    private final Spring enterSpring = new Spring(0.0F, 140.0F, 24.0F);
+    private final Spring highlightYSpring = new Spring(0.0F, 6400.0F, 160.0F);
+    private final Spring highlightAlphaSpring = Spring.snappy(0.0F);
+    private final Spring accountPillHoverSpring = new Spring(0.0F, 500.0F, 45.0F);
 
-    private List<SaveFormatComparator> saves;
-    private LastServerStore.Data lastServer;
-    private long savesReadAt;
+    private int lastHoveredIndex = -1;
+    /** Card slide used by the last frame, so clicks hit what is on screen. */
+    private float cardOffsetY;
+    private float accountPillX;
+    private float accountPillY;
+    private float accountPillWidth;
 
     public MainScene(GuiMixMainMenu parent) {
         super(parent);
+        buildItems();
+        resetSprings();
+    }
+
+    /**
+     * Rows of the card. Adapt's own five stay in their order; Wardrobe is the
+     * one entry point the old card/dock used to own that comes back as a row,
+     * with the same 26 px height, icon column, label and right-hand hint.
+     */
+    private void buildItems() {
+        items.clear();
+
+        items.add(new MenuItem(ICON_PERSON, "Singleplayer", "Worlds", new Runnable() {
+            @Override
+            public void run() {
+                mc.displayGuiScreen(new GuiSelectWorld(getParent()));
+            }
+        }));
+        items.add(new MenuItem(ICON_PUBLIC, "Multiplayer", "Servers", new Runnable() {
+            @Override
+            public void run() {
+                mc.displayGuiScreen(new GuiMultiplayer(getParent()));
+            }
+        }));
+        items.add(new MenuItem(ICON_GROUP, "Accounts", "Switch", new Runnable() {
+            @Override
+            public void run() {
+                setCurrentScene(getSceneByClass(AccountScene.class));
+            }
+        }));
+        items.add(new MenuItem(ICON_SETTINGS, "Options", "", new Runnable() {
+            @Override
+            public void run() {
+                mc.displayGuiScreen(new GuiOptions(getParent(), mc.gameSettings));
+            }
+        }));
+        items.add(new MenuItem(ICON_CHECKROOM, "Wardrobe", "Skins", new Runnable() {
+            @Override
+            public void run() {
+                setCurrentScene(getSceneByClass(WardrobeScene.class));
+            }
+        }));
+        items.add(new MenuItem(ICON_POWER, "Quit", "", new Runnable() {
+            @Override
+            public void run() {
+                mc.shutdown();
+            }
+        }));
+
+        itemHoverSprings.clear();
+        for (int i = 0; i < items.size(); i++) {
+            itemHoverSprings.add(Spring.snappy(0.0F));
+        }
+    }
+
+    @Override
+    public void initScene() {
+        resetSprings();
     }
 
     @Override
     public void initGui() {
-        readEntries();
+        buildItems();
+        resetSprings();
+    }
+
+    private void resetSprings() {
+        enterSpring.snap(0.0F);
+        enterSpring.target(1.0F);
+        highlightAlphaSpring.snap(0.0F);
+        highlightAlphaSpring.target(0.0F);
+        lastHoveredIndex = -1;
     }
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        if (System.currentTimeMillis() - savesReadAt > 30000L) {
-            readEntries();
-        }
         NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
-        nvg.setupAndDraw(() -> {
-            ScaledResolution sr = new ScaledResolution(mc);
-            drawNanoVG(nvg, mouseX, mouseY, sr);
+        nvg.setupAndDraw(new Runnable() {
+            @Override
+            public void run() {
+                drawMenu(nvg, mouseX, mouseY);
+            }
         });
     }
 
-    private void drawNanoVG(NanoVGManager nvg, int mouseX, int mouseY, ScaledResolution sr) {
-        Layout layout = layout(sr);
-        float centerX = sr.getScaledWidth() / 2F;
+    private void drawMenu(NanoVGManager nvg, int mouseX, int mouseY) {
+        ScaledResolution sr = new ScaledResolution(mc);
+        float width = sr.getScaledWidth();
+        float height = sr.getScaledHeight();
+        float enter = Math.max(0.0F, Math.min(1.0F, enterSpring.update()));
 
-        nvg.drawCenteredText(new SimpleDateFormat("HH:mm").format(new Date()), centerX,
-                layout.clockTop, CLOCK_COLOR, CLOCK_SIZE, Fonts.VIET_MEDIUM);
+        drawWordmark(nvg, width, enter, sr);
 
-        float leftX = centerX - BUTTON_WIDTH - BUTTON_GAP / 2F;
-        float rightX = centerX + BUTTON_GAP / 2F;
-        drawModeButton(nvg, mouseX, mouseY, leftX, layout.buttonsY, Icon.USER, TranslateText.SINGLEPLAYER.getText());
-        drawModeButton(nvg, mouseX, mouseY, rightX, layout.buttonsY, Icon.USERS, TranslateText.MULTIPLAYER.getText());
+        float stagger2 = staggerAlpha(enter, 2);
+        float cardX = width / 2.0F - CARD_WIDTH / 2.0F;
+        float cardY = contentTopY(sr) + wordmarkBlockHeight();
+        float cardOffset = (1.0F - stagger2) * 8.0F;
+        cardOffsetY = cardOffset;
+        float cardHeight = cardHeight();
 
-        if (layout.showContinue) {
-            drawContinueCard(nvg, mouseX, mouseY, centerX, layout.continueY);
+        if (stagger2 > 0.01F) {
+            nvg.save();
+            nvg.setAlpha(stagger2);
+            AcrylicGlass.draw(nvg, cardX, cardY + cardOffset, CARD_WIDTH, cardHeight,
+                    CARD_RADIUS, 0.0F, 0.0F);
+            nvg.restore();
         }
-        if (layout.showMusic) {
-            drawMusicCard(nvg, mouseX, mouseY, centerX, layout.musicY, layout.music);
+
+        int hovered = -1;
+        for (int i = 0; i < items.size(); i++) {
+            /* Rows are drawn at rowY + cardOffset, so the hover test has to use
+               the same shifted box while the card is still sliding in. */
+            if (MouseUtils.isInside(mouseX, mouseY, cardX + CARD_PAD, rowY(cardY, i) + cardOffset,
+                    CARD_WIDTH - CARD_PAD * 2.0F, ROW_HEIGHT)) {
+                hovered = i;
+            }
         }
-        drawDock(nvg, mouseX, mouseY, sr);
-    }
 
-    private void drawModeButton(NanoVGManager nvg, int mouseX, int mouseY, float x, float y,
-                                String icon, String label) {
-        boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, BUTTON_WIDTH, BUTTON_HEIGHT);
-        float radius = BUTTON_HEIGHT / 2F;
-        nvg.drawRoundedRect(x, y, BUTTON_WIDTH, BUTTON_HEIGHT, radius,
-                hovered ? ModMenuTheme.surfaceContainerHigh() : cardFill());
-        nvg.drawOutlineRoundedRect(x, y, BUTTON_WIDTH, BUTTON_HEIGHT, radius, 1F, GLASS_EDGE);
+        if (hovered >= 0) {
+            if (lastHoveredIndex < 0) {
+                highlightYSpring.snap(rowY(cardY, hovered));
+            }
+            highlightYSpring.target(rowY(cardY, hovered));
+            lastHoveredIndex = hovered;
+        }
 
-        float labelWidth = nvg.getTextWidth(label, 8F, Fonts.VIET_MEDIUM);
-        float contentWidth = 9F + 5F + labelWidth;
-        float startX = x + (BUTTON_WIDTH - contentWidth) / 2F;
-        nvg.drawCenteredText(icon, startX + 4.5F, y + (BUTTON_HEIGHT - 9F) / 2F,
-                hovered ? Color.WHITE : ModMenuTheme.onSurfaceVariant(), 9F, Fonts.ICON);
-        nvg.drawText(label, startX + 9F + 5F, y + (BUTTON_HEIGHT - 8F) / 2F,
-                hovered ? Color.WHITE : ModMenuTheme.onSurface(), 8F, Fonts.VIET_MEDIUM);
-    }
-
-    private void drawContinueCard(NanoVGManager nvg, int mouseX, int mouseY, float centerX, float y) {
-        float x = centerX - CONTINUE_WIDTH / 2F;
-        String name = lastServer != null ? lastServer.name : newestSave().getDisplayName();
-        long played = lastServer != null ? lastServer.lastPlayed : newestSave().getLastTimePlayed();
-        boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, CONTINUE_WIDTH, CONTINUE_HEIGHT);
-        continueHover.setAnimation(hovered ? 1F : 0F, 14);
-
-        nvg.drawRoundedRect(x, y, CONTINUE_WIDTH, CONTINUE_HEIGHT, 10F,
-                hovered ? ModMenuTheme.surfaceContainerHigh() : cardFill());
-        nvg.drawOutlineRoundedRect(x, y, CONTINUE_WIDTH, CONTINUE_HEIGHT, 10F, 1F, GLASS_EDGE);
-
-        /* The mockup's monogram is a faint tile with amber letters, not a filled
-           amber block: it stays quiet next to the clock. */
-        float artY = y + (CONTINUE_HEIGHT - CONTINUE_ART) / 2F;
-        nvg.drawRoundedRect(x + CONTINUE_PAD, artY, CONTINUE_ART, CONTINUE_ART, 6F,
-                new Color(255, 255, 255, 16));
-        nvg.drawOutlineRoundedRect(x + CONTINUE_PAD, artY, CONTINUE_ART, CONTINUE_ART, 6F, 1F,
-                new Color(255, 255, 255, 22));
-        String initial = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
-        nvg.drawCenteredText(initial, x + CONTINUE_PAD + CONTINUE_ART / 2F, artY + (CONTINUE_ART - 9F) / 2F,
-                AMBER, 9F, Fonts.VIET_DEMIBOLD);
-
-        float textX = x + CONTINUE_PAD + CONTINUE_ART + 8F;
-        String meta = TranslateText.MENU_CONTINUE.getText() + "  ·  " + relativeLabel(played);
-        nvg.drawText(meta, textX, y + 6F, ModMenuTheme.onSurfaceVariant(), 6F, Fonts.VIET_REGULAR);
-        String shown = nvg.getLimitText(name, 8.5F, Fonts.VIET_MEDIUM, CONTINUE_WIDTH - 70F);
-        nvg.drawText(shown, textX, y + 15F, ModMenuTheme.onSurface(), 8.5F, Fonts.VIET_MEDIUM);
-
-        /* ring play button: outlined disc, no filled tile (mockup) */
-        float playSize = 20F;
-        float playX = x + CONTINUE_WIDTH - CONTINUE_PAD - playSize;
-        float playY = y + (CONTINUE_HEIGHT - playSize) / 2F;
-        boolean playHover = MouseUtils.isInside(mouseX, mouseY, playX, playY, playSize, playSize);
-        continuePlayHover.setAnimation(playHover ? 1F : 0F, 14);
-        nvg.drawRoundedRect(playX, playY, playSize, playSize, playSize / 2F,
-                playHover ? ModMenuTheme.surfaceContainerHighest() : new Color(255, 255, 255, 10));
-        nvg.drawOutlineRoundedRect(playX, playY, playSize, playSize, playSize / 2F, 1F,
-                playHover ? Color.WHITE : GLASS_EDGE);
-        nvg.drawCenteredText(Icon.PLAY, playX + playSize / 2F, playY + (playSize - 8F) / 2F,
-                playHover ? Color.WHITE : ModMenuTheme.onSurface(), 8F, Fonts.ICON);
-    }
-
-    private void drawMusicCard(NanoVGManager nvg, int mouseX, int mouseY, float centerX, float y, MusicView music) {
-        float x = centerX - MUSIC_WIDTH / 2F;
-        nvg.drawRoundedRect(x, y, MUSIC_WIDTH, MUSIC_HEIGHT, 12F, cardFill());
-        nvg.drawOutlineRoundedRect(x, y, MUSIC_WIDTH, MUSIC_HEIGHT, 12F, 1F, GLASS_EDGE);
-
-        float artX = x + MUSIC_PAD;
-        float artY = y + MUSIC_PAD;
-        if (music.cover != null && music.cover.isFile()) {
-            nvg.drawRoundedImage(music.cover, artX, artY, MUSIC_ART, MUSIC_ART, 9F);
+        float highlightAlpha = clamp(highlightAlphaSpring.target(hovered >= 0 ? 1.0F : 0.0F).update());
+        float highlightY = highlightYSpring.update() + cardOffset;
+        if (highlightAlpha > 0.01F) {
+            nvg.drawRoundedRect(cardX + CARD_PAD, highlightY, CARD_WIDTH - CARD_PAD * 2.0F, ROW_HEIGHT,
+                    6.0F, scaleAlpha(ROW_HIGHLIGHT, stagger2 * highlightAlpha));
         } else {
-            nvg.drawRoundedImage(new ResourceLocation("mixclient/music.png"), artX, artY, MUSIC_ART, MUSIC_ART, 9F);
+            lastHoveredIndex = -1;
         }
 
-        float textX = artX + MUSIC_ART + 9F;
-        float textRight = x + MUSIC_WIDTH - MUSIC_PAD;
-        nvg.drawText(nvg.getLimitText(music.title, 8.5F, Fonts.VIET_MEDIUM, textRight - textX),
-                textX, y + 11F, ModMenuTheme.onSurface(), 8.5F, Fonts.VIET_MEDIUM);
-        nvg.drawText(nvg.getLimitText(music.artist, 7F, Fonts.VIET_REGULAR, textRight - textX),
-                textX, y + 21F, ModMenuTheme.onSurfaceVariant(), 7F, Fonts.VIET_REGULAR);
+        for (int i = 0; i < items.size(); i++) {
+            MenuItem item = items.get(i);
+            float rowAlpha = stagger2 * staggerAlpha(enter, 3 + i);
+            if (rowAlpha <= 0.01F) {
+                continue;
+            }
+            float rowY = rowY(cardY, i) + cardOffset;
+            float hover = clamp(itemHoverSprings.get(i).target(i == hovered ? 1.0F : 0.0F).update());
+            boolean quit = i == items.size() - 1;
 
-        float barX = x + MUSIC_PAD;
-        float barY = y + MUSIC_BAR_Y;
-        float barWidth = MUSIC_WIDTH - MUSIC_PAD * 2F;
-        nvg.drawRoundedRect(barX, barY, barWidth, MUSIC_BAR_HEIGHT, MUSIC_BAR_HEIGHT / 2F,
-                new Color(255, 255, 255, 46));
-        float fraction = music.duration > 0D ? Math.max(0F, Math.min(1F, (float) (music.position / music.duration))) : 0F;
-        if (fraction > 0F) {
-            float filled = Math.max(4F, barWidth * fraction);
-            nvg.drawRoundedRect(barX, barY, filled, MUSIC_BAR_HEIGHT, MUSIC_BAR_HEIGHT / 2F, TRACK_FILL);
-            nvg.drawRoundedRect(barX + filled - 4F, barY - 1.5F, 4F, MUSIC_BAR_HEIGHT + 3F,
-                    (MUSIC_BAR_HEIGHT + 3F) / 2F, TRACK_FILL);
+            if (quit) {
+                nvg.drawRect(cardX + CARD_PAD + 8.0F, rowY - QUIT_DIVIDER_GAP / 2.0F,
+                        CARD_WIDTH - CARD_PAD * 2.0F - 8.0F * 2.0F, 0.5F,
+                        scaleAlpha(ROW_DIVIDER, rowAlpha));
+            }
+
+            float rowCenter = rowY + ROW_HEIGHT / 2.0F;
+            Color iconColor = quit
+                    ? blend(ROW_ICON, QUIT_HOVER, hover)
+                    : blend(ROW_ICON, accent(), hover);
+            Color labelColor = blend(ROW_LABEL, Color.WHITE, hover);
+
+            nvg.save();
+            nvg.setAlpha(rowAlpha);
+            nvg.drawCenteredTextMid(item.icon, cardX + CARD_PAD + 14.0F, rowCenter,
+                    iconColor, ICON_SIZE, Fonts.MATERIAL);
+            nvg.drawText(item.label, cardX + CARD_PAD + 28.0F + hover * 1.5F,
+                    rowCenter - REGULAR_SIZE / 2.0F, labelColor, REGULAR_SIZE, Fonts.REGULAR);
+            if (!item.hint.isEmpty()) {
+                /* A world or server name can be long, so it is limited to the
+                   space left of the label instead of running under it. */
+                float hintMax = CARD_WIDTH - CARD_PAD * 2.0F - 42.0F
+                        - nvg.getTextWidth(item.label, REGULAR_SIZE, Fonts.REGULAR);
+                String hint = nvg.getLimitText(item.hint, SMALL_SIZE, Fonts.REGULAR, hintMax);
+                nvg.drawText(hint,
+                        cardX + CARD_WIDTH - CARD_PAD - 10.0F
+                                - nvg.getTextWidth(hint, SMALL_SIZE, Fonts.REGULAR),
+                        rowCenter - SMALL_SIZE / 2.0F, ROW_HINT, SMALL_SIZE, Fonts.REGULAR);
+            }
+            nvg.restore();
         }
-        nvg.drawText(formatClock(music.position), barX, barY + 5F,
-                ModMenuTheme.onSurfaceVariant(), 6F, Fonts.VIET_REGULAR);
-        String end = formatClock(music.duration);
-        nvg.drawText(end, barX + barWidth - nvg.getTextWidth(end, 6F, Fonts.VIET_REGULAR), barY + 5F,
-                ModMenuTheme.onSurfaceVariant(), 6F, Fonts.VIET_REGULAR);
 
-        float controlY = y + MUSIC_CONTROL_Y;
-        float center = x + MUSIC_WIDTH / 2F;
-        drawMusicButton(nvg, mouseX, mouseY, center - MUSIC_CONTROL_SPREAD - MUSIC_CONTROL_SIZE / 2F,
-                controlY, Icon.BACK, musicPreviousHover);
-        drawMusicButton(nvg, mouseX, mouseY, center - MUSIC_CONTROL_SIZE / 2F,
-                controlY, music.playing ? Icon.PAUSE : Icon.PLAY, musicPlayHover);
-        drawMusicButton(nvg, mouseX, mouseY, center + MUSIC_CONTROL_SPREAD - MUSIC_CONTROL_SIZE / 2F,
-                controlY, Icon.FORWARD, musicNextHover);
+        drawAccountPill(nvg, mouseX, mouseY, width, stagger2);
+        drawGreeting(nvg, enter);
+        drawFooter(nvg, width, height, enter);
     }
 
-    /**
-     * Bare glyphs, no filled tiles: the mockup's transport row is three icons on
-     * the card surface that only brighten on hover.
-     */
-    private void drawMusicButton(NanoVGManager nvg, int mouseX, int mouseY, float x, float y,
-                                 String icon, SimpleAnimation hover) {
-        boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, MUSIC_CONTROL_SIZE, MUSIC_CONTROL_SIZE);
-        hover.setAnimation(hovered ? 1F : 0F, 14);
-        nvg.drawRoundedRect(x, y, MUSIC_CONTROL_SIZE, MUSIC_CONTROL_SIZE, MUSIC_CONTROL_SIZE / 2F,
-                hovered ? new Color(255, 255, 255, 18) : new Color(0, 0, 0, 0));
-        nvg.drawCenteredText(icon, x + MUSIC_CONTROL_SIZE / 2F, y + (MUSIC_CONTROL_SIZE - 9F) / 2F,
-                hovered ? Color.WHITE : ModMenuTheme.onSurfaceVariant(), 9F, Fonts.ICON);
-    }
+    private void drawWordmark(NanoVGManager nvg, float width, float enter, ScaledResolution sr) {
+        float alpha = staggerAlpha(enter, 0);
+        String name = "Mix Client";
+        String tag = "v" + Mix.getInstance().getVersion();
+        float nameWidth = nvg.getTextWidth(name, DISPLAY_SIZE, Fonts.DEMIBOLD);
+        float tagWidth = nvg.getTextWidth(tag, SEMIBOLD_SIZE, Fonts.DEMIBOLD) + TAG_PAD_X * 2.0F;
+        float groupWidth = nameWidth + TAG_GAP + tagWidth;
+        float startX = width / 2.0F - groupWidth / 2.0F;
+        float centerY = contentTopY(sr) + DISPLAY_SIZE / 2.0F + (1.0F - alpha) * 6.0F;
+        float wordCenterX = startX + nameWidth / 2.0F;
 
-    private void drawDock(NanoVGManager nvg, int mouseX, int mouseY, ScaledResolution sr) {
-        String[] icons = DOCK_ICONS;
-        float width = dockWidth(icons.length);
-        float x = sr.getScaledWidth() / 2F - width / 2F;
-        float y = dockTop(sr);
-        nvg.drawRoundedRect(x, y, width, DOCK_HEIGHT, DOCK_HEIGHT / 2F, cardFill());
-        nvg.drawOutlineRoundedRect(x, y, width, DOCK_HEIGHT, DOCK_HEIGHT / 2F, 1F, GLASS_EDGE);
+        drawBlob(nvg, wordCenterX - nameWidth * 0.85F, centerY - DISPLAY_SIZE * 0.85F,
+                nameWidth * 1.7F, DISPLAY_SIZE * 1.7F, scaleAlpha(WORDMARK_BLOB, alpha));
 
-        float iconY = y + (DOCK_HEIGHT - DOCK_SIZE) / 2F;
-        float iconX = x + DOCK_PADDING;
-        for (int i = 0; i < icons.length; i++) {
-            boolean hovered = MouseUtils.isInside(mouseX, mouseY, iconX, iconY, DOCK_SIZE, DOCK_SIZE);
-            dockHover[i].setAnimation(hovered ? 1F : 0F, 14);
-            /* bare glyphs, as in the mockup: no per-icon tiles */
-            Color color = i == icons.length - 1 && hovered ? CLOSE_HOVER
-                    : hovered ? Color.WHITE : ModMenuTheme.onSurfaceVariant();
-            nvg.drawCenteredText(icons[i], iconX + DOCK_SIZE / 2F, iconY + (DOCK_SIZE - 11F) / 2F,
-                    color, 11F, Fonts.ICON);
-            iconX += DOCK_SIZE + DOCK_GAP;
+        nvg.save();
+        nvg.setAlpha(alpha);
+        nvg.drawText(name, startX, centerY - DISPLAY_SIZE / 2.0F, Color.WHITE,
+                DISPLAY_SIZE, Fonts.DEMIBOLD);
+        nvg.restore();
+
+        float tagAlpha = staggerAlpha(enter, 1);
+        float tagX = wordCenterX + nameWidth / 2.0F + TAG_GAP;
+        float tagY = centerY - DISPLAY_SIZE * 0.36F - TAG_HEIGHT / 2.0F + (1.0F - tagAlpha) * 3.0F;
+        if (tagAlpha <= 0.01F) {
+            return;
         }
+
+        nvg.save();
+        nvg.setAlpha(tagAlpha);
+        AcrylicGlass.draw(nvg, tagX, tagY, tagWidth, TAG_HEIGHT, TAG_RADIUS, 0.0F, 0.0F);
+        drawHorizontalGradientRoundedRect(nvg, tagX, tagY, tagWidth, TAG_HEIGHT, TAG_RADIUS,
+                TAG_START, TAG_END);
+        nvg.drawCenteredText(tag, tagX + tagWidth / 2.0F, tagY + TAG_HEIGHT / 2.0F - SEMIBOLD_SIZE / 2.0F,
+                TAG_TEXT, SEMIBOLD_SIZE, Fonts.DEMIBOLD);
+        nvg.restore();
     }
 
-    private static float dockWidth(int count) {
-        return count * DOCK_SIZE + (count - 1) * DOCK_GAP + DOCK_PADDING * 2F;
+    private void drawAccountPill(NanoVGManager nvg, int mouseX, int mouseY, float width, float alpha) {
+        if (alpha <= 0.01F) {
+            return;
+        }
+
+        AccountManager accountManager = Mix.getInstance().getAccountManager();
+        Account account = accountManager.getCurrentAccount();
+        String name = account != null ? account.getName() : mc.getSession().getUsername();
+        String subtitle = subtitle(account);
+
+        float infoWidth = Math.max(nvg.getTextWidth(name, MEDIUM_SIZE, Fonts.MEDIUM),
+                nvg.getTextWidth(subtitle, SMALL_SIZE, Fonts.REGULAR) + 8.0F);
+        float pillWidth = 33.0F + infoWidth + 12.0F + 12.0F;
+        float pillX = width - pillWidth - 12.0F;
+        accountPillX = pillX;
+        accountPillY = 12.0F;
+        accountPillWidth = pillWidth;
+
+        float hover = clamp(accountPillHoverSpring.target(
+                MouseUtils.isInside(mouseX, mouseY, pillX, 12.0F, pillWidth, ACCOUNT_PILL_HEIGHT)
+                        ? 1.0F : 0.0F).update());
+
+        nvg.save();
+        nvg.setAlpha(alpha);
+        AcrylicGlass.draw(nvg, pillX, 12.0F, pillWidth, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_RADIUS,
+                0.0F, 0.0F);
+        if (hover > 0.01F) {
+            nvg.drawRoundedRect(pillX, 12.0F, pillWidth, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_RADIUS,
+                    scaleAlpha(ROW_HIGHLIGHT, hover));
+        }
+
+        float headX = pillX + 5.0F;
+        drawBlob(nvg, headX - 8.0F, 11.0F, 36.0F, 32.0F, new Color(0, 0, 0, 89));
+        java.io.File avatar = AvatarManager.getInstance().getAvatarFile(account);
+        float headRadius = Math.max(1.5F, ACCOUNT_HEAD_SIZE * 0.1F);
+        if (avatar != null && avatar.isFile()) {
+            nvg.drawRoundedImage(avatar, headX, 17.0F, ACCOUNT_HEAD_SIZE, ACCOUNT_HEAD_SIZE, headRadius);
+        } else {
+            nvg.drawPlayerHead(new ResourceLocation("textures/entity/steve.png"), headX, 17.0F,
+                    ACCOUNT_HEAD_SIZE, ACCOUNT_HEAD_SIZE, headRadius);
+        }
+
+        float textX = headX + ACCOUNT_HEAD_SIZE + 8.0F;
+        nvg.drawText(name, textX, 22.0F - MEDIUM_SIZE / 2.0F,
+                blend(PILL_NAME, Color.WHITE, hover), MEDIUM_SIZE, Fonts.MEDIUM);
+        nvg.drawCircle(textX + 2.0F, 33.0F, 1.8F, account != null ? PILL_DOT_ONLINE : PILL_DOT_OFFLINE);
+        nvg.drawText(subtitle, textX + 7.0F, 33.0F - SMALL_SIZE / 2.0F, FOOTER, SMALL_SIZE, Fonts.REGULAR);
+
+        nvg.save();
+        nvg.setAlpha(alpha);
+        nvg.save();
+        NanoVG.nvgTranslate(nvg.getContext(), (1.0F - hover) * -2.5F, 0.0F);
+        nvg.drawCenteredTextMid(ICON_MORE, pillX + pillWidth - 13.0F, 27.0F,
+                blend(PILL_ICON_REST, accent(), hover), ICON_SIZE * 0.9F, Fonts.MATERIAL);
+        nvg.restore();
+        nvg.restore();
+        nvg.restore();
     }
 
-    private static float dockTop(ScaledResolution sr) {
-        return sr.getScaledHeight() - DOCK_HEIGHT - 14F;
+    private void drawGreeting(NanoVGManager nvg, float enter) {
+        float greeting = staggerAlpha(enter, 2);
+        if (greeting <= 0.01F) {
+            return;
+        }
+
+        String name = mc.getSession().getUsername();
+        LocalDateTime now = LocalDateTime.now();
+        String title = timeOfDayGreeting(now.getHour()) + ", " + name;
+        String subtitle = daySubtitle(now.getDayOfWeek());
+        float x = GREETING_X - (1.0F - greeting) * 6.0F;
+        float titleCenter = GREETING_Y + GREETING_SIZE / 2.0F;
+        float subCenter = GREETING_Y + GREETING_SIZE + GREETING_GAP + GREETING_SUB_SIZE / 2.0F;
+        float blobWidth = Math.max(nvg.getTextWidth(title, GREETING_SIZE, Fonts.DEMIBOLD),
+                nvg.getTextWidth(subtitle, GREETING_SUB_SIZE, Fonts.REGULAR)) + 48.0F;
+        float blobHeight = subCenter + GREETING_SUB_SIZE / 2.0F - GREETING_Y + 36.0F;
+
+        drawBlob(nvg, x - 24.0F, -5.0F, blobWidth, blobHeight,
+                scaleAlpha(GREETING_BLOB, greeting));
+
+        nvg.save();
+        nvg.setAlpha(greeting);
+        nvg.drawText(title, x, titleCenter - GREETING_SIZE / 2.0F, Color.WHITE,
+                GREETING_SIZE, Fonts.DEMIBOLD);
+        nvg.drawText(subtitle, x + 1.0F, subCenter - GREETING_SUB_SIZE / 2.0F, GREETING_SUB,
+                GREETING_SUB_SIZE, Fonts.REGULAR);
+        nvg.restore();
+    }
+
+    private void drawFooter(NanoVGManager nvg, float width, float height, float enter) {
+        float entry = staggerAlpha(enter, 2);
+        if (entry <= 0.01F) {
+            return;
+        }
+
+        String left = "\u00a9 2026 Mix Client. All rights reserved.";
+        String right = "Minecraft " + mc.getVersion();
+        nvg.save();
+        nvg.setAlpha(entry);
+        nvg.drawText(left, 12.0F, height - 11.0F - SMALL_SIZE / 2.0F, FOOTER,
+                SMALL_SIZE, Fonts.REGULAR);
+        nvg.drawText(right, width - 12.0F - nvg.getTextWidth(right, SMALL_SIZE, Fonts.REGULAR),
+                height - 11.0F - SMALL_SIZE / 2.0F, FOOTER, SMALL_SIZE, Fonts.REGULAR);
+        nvg.restore();
+    }
+
+    private static float staggerAlpha(float alpha, int index) {
+        return Math.max(0.0F, Math.min(1.0F, alpha * 1.6F - index * 0.08F));
+    }
+
+    private static float wordmarkBlockHeight() {
+        return DISPLAY_SIZE + WORDMARK_GAP;
+    }
+
+    private float cardHeight() {
+        return 12.0F + items.size() * ROW_HEIGHT + 9.0F;
+    }
+
+    private float contentTopY(ScaledResolution sr) {
+        return sr.getScaledHeight() / 2.0F - (wordmarkBlockHeight() + cardHeight()) / 2.0F;
+    }
+
+    private float rowY(float cardY, int index) {
+        float y = cardY + CARD_PAD + index * ROW_HEIGHT;
+        if (index >= items.size() - 1) {
+            y += QUIT_DIVIDER_GAP;
+        }
+        return y;
+    }
+
+    private static String subtitle(Account account) {
+        if (account == null) {
+            return "Launcher session";
+        }
+        AccountType type = account.getType();
+        if (type == AccountType.MICROSOFT) {
+            return "Microsoft account";
+        }
+        if (type == AccountType.TOKEN) {
+            return "Token account";
+        }
+        if (type == AccountType.LAUNCHER) {
+            return "Launcher account";
+        }
+        return "Offline account";
+    }
+
+    private static String timeOfDayGreeting(int hour) {
+        if (hour >= 5 && hour < 12) {
+            return "Good morning";
+        }
+        if (hour >= 12 && hour < 17) {
+            return "Good afternoon";
+        }
+        return hour >= 17 ? "Good evening" : "Up late";
+    }
+
+    private static String daySubtitle(DayOfWeek day) {
+        if (day == DayOfWeek.FRIDAY) {
+            return "Welcome back. Happy Friday";
+        }
+        if (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY) {
+            return "Welcome back. Enjoy your weekend";
+        }
+        return "Welcome back";
     }
 
     @Override
@@ -303,244 +509,125 @@ public class MainScene extends MainMenuScene {
         if (mouseButton != 0) {
             return;
         }
+
+        if (MouseUtils.isInside(mouseX, mouseY, accountPillX, accountPillY, accountPillWidth,
+                ACCOUNT_PILL_HEIGHT)) {
+            setCurrentScene(getSceneByClass(AccountScene.class));
+            return;
+        }
+
         ScaledResolution sr = new ScaledResolution(mc);
-        Layout layout = layout(sr);
-        float centerX = sr.getScaledWidth() / 2F;
-
-        float leftX = centerX - BUTTON_WIDTH - BUTTON_GAP / 2F;
-        float rightX = centerX + BUTTON_GAP / 2F;
-        if (MouseUtils.isInside(mouseX, mouseY, leftX, layout.buttonsY, BUTTON_WIDTH, BUTTON_HEIGHT)) {
-            mc.displayGuiScreen(new GuiSelectWorld(getParent()));
-            return;
-        }
-        if (MouseUtils.isInside(mouseX, mouseY, rightX, layout.buttonsY, BUTTON_WIDTH, BUTTON_HEIGHT)) {
-            mc.displayGuiScreen(new GuiMultiplayer(getParent()));
-            return;
-        }
-
-        if (layout.showContinue) {
-            float x = centerX - CONTINUE_WIDTH / 2F;
-            if (MouseUtils.isInside(mouseX, mouseY, x, layout.continueY, CONTINUE_WIDTH, CONTINUE_HEIGHT)) {
-                if (lastServer != null) {
-                    mc.displayGuiScreen(new GuiFixConnecting(getParent(), mc,
-                            new ServerData(lastServer.name, lastServer.ip, false)));
-                } else {
-                    mc.displayGuiScreen(new GuiSelectWorld(getParent()));
-                }
+        float cardX = sr.getScaledWidth() / 2.0F - CARD_WIDTH / 2.0F;
+        float cardY = contentTopY(sr) + wordmarkBlockHeight();
+        for (int i = 0; i < items.size(); i++) {
+            /* Same box the frame drew: rowY plus the entrance slide. */
+            if (MouseUtils.isInside(mouseX, mouseY, cardX + CARD_PAD,
+                    rowY(cardY, i) + cardOffsetY, CARD_WIDTH - CARD_PAD * 2.0F, ROW_HEIGHT)) {
+                items.get(i).action.run();
                 return;
             }
-        }
-
-        if (layout.showMusic) {
-            float x = centerX - MUSIC_WIDTH / 2F;
-            float center = x + MUSIC_WIDTH / 2F;
-            float controlY = layout.musicY + MUSIC_CONTROL_Y;
-            if (MouseUtils.isInside(mouseX, mouseY, center - MUSIC_CONTROL_SPREAD - MUSIC_CONTROL_SIZE / 2F,
-                    controlY, MUSIC_CONTROL_SIZE, MUSIC_CONTROL_SIZE)) {
-                controlMusic(layout.music, -1);
-                return;
-            }
-            if (MouseUtils.isInside(mouseX, mouseY, center - MUSIC_CONTROL_SIZE / 2F, controlY,
-                    MUSIC_CONTROL_SIZE, MUSIC_CONTROL_SIZE)) {
-                controlMusic(layout.music, 0);
-                return;
-            }
-            if (MouseUtils.isInside(mouseX, mouseY, center + MUSIC_CONTROL_SPREAD - MUSIC_CONTROL_SIZE / 2F,
-                    controlY, MUSIC_CONTROL_SIZE, MUSIC_CONTROL_SIZE)) {
-                controlMusic(layout.music, 1);
-                return;
-            }
-            float barX = x + MUSIC_PAD;
-            float barY = layout.musicY + MUSIC_BAR_Y;
-            float barWidth = MUSIC_WIDTH - MUSIC_PAD * 2F;
-            if (!layout.music.system && MouseUtils.isInside(mouseX, mouseY, barX, barY - 5F, barWidth, 14F)
-                    && layout.music.duration > 0D) {
-                Mix.getInstance().getMusicManager()
-                        .seek((mouseX - barX) / barWidth * layout.music.duration);
-                return;
-            }
-        }
-
-        String[] icons = DOCK_ICONS;
-        float width = dockWidth(icons.length);
-        float x = sr.getScaledWidth() / 2F - width / 2F;
-        float y = dockTop(sr);
-        float iconY = y + (DOCK_HEIGHT - DOCK_SIZE) / 2F;
-        float iconX = x + DOCK_PADDING;
-        for (int i = 0; i < icons.length; i++) {
-            if (MouseUtils.isInside(mouseX, mouseY, iconX, iconY, DOCK_SIZE, DOCK_SIZE)) {
-                if (i == 0) {
-                    mc.displayGuiScreen(new GuiOptions(getParent(), mc.gameSettings));
-                } else if (i == 1) {
-                    mc.displayGuiScreen(new GuiEditHUD(getParent()));
-                } else if (i == 2) {
-                    setCurrentScene(getSceneByClass(WardrobeScene.class));
-                } else {
-                    mc.shutdown();
-                }
-                return;
-            }
-            iconX += DOCK_SIZE + DOCK_GAP;
         }
     }
 
-    private Layout layout(ScaledResolution sr) {
-        MusicView music = currentMusicView();
-        boolean showContinue = hasContinue();
-        boolean showMusic = music != null;
+    /* --- small drawing helpers (NanoVG equivalents of Adapt Render2D calls) --- */
 
-        float content = CLOCK_SIZE + CLOCK_TO_BUTTONS + BUTTON_HEIGHT + SECTION_GAP;
-        if (showContinue) {
-            content += CONTINUE_HEIGHT + SECTION_GAP;
-        }
-        if (showMusic) {
-            content += MUSIC_HEIGHT;
-        }
-
-        float dockTop = dockTop(sr);
-        float available = dockTop - 16F;
-        if (content > available && showMusic) {
-            /* a cramped screen keeps clock + buttons + continue and drops music */
-            showMusic = false;
-            content = CLOCK_SIZE + CLOCK_TO_BUTTONS + BUTTON_HEIGHT + SECTION_GAP;
-            if (showContinue) {
-                content += CONTINUE_HEIGHT + SECTION_GAP;
-            }
-        }
-
-        float top = (sr.getScaledHeight() - content) / 2F;
-        top = Math.max(16F, Math.min(top, dockTop - content));
-
-        Layout out = new Layout();
-        out.showContinue = showContinue;
-        out.showMusic = showMusic;
-        out.music = music;
-        out.clockTop = top;
-        out.buttonsY = top + CLOCK_SIZE + CLOCK_TO_BUTTONS;
-        out.continueY = out.buttonsY + BUTTON_HEIGHT + SECTION_GAP;
-        out.musicY = out.continueY + (showContinue ? CONTINUE_HEIGHT + SECTION_GAP : 0F);
-        return out;
-    }
-
-    private MusicView currentMusicView() {
-        Mix instance = Mix.getInstance();
-        SystemMediaBridge bridge = instance.getSystemMediaBridge();
-        SystemMediaBridge.Snapshot snapshot = bridge == null ? null : bridge.getSnapshot();
-        if (snapshot != null && snapshot.present) {
-            MusicView view = new MusicView();
-            view.system = true;
-            view.title = snapshot.title;
-            view.artist = snapshot.artist.isEmpty() ? snapshot.appLabel() : snapshot.artist;
-            view.cover = bridge.getCoverFile();
-            view.position = snapshot.position();
-            view.duration = snapshot.duration;
-            view.playing = snapshot.playing;
-            return view;
-        }
-
-        MusicManager manager = instance.getMusicManager();
-        if (manager != null && manager.isLoaded()) {
-            Music track = manager.getCurrentMusic();
-            if (track != null) {
-                MusicView view = new MusicView();
-                view.title = track.getName();
-                view.artist = "Mix Client";
-                view.cover = track.getIcon();
-                view.position = manager.getCurrentTime();
-                view.duration = manager.getEndTime();
-                view.playing = manager.isPlaying();
-                return view;
-            }
-        }
-        return null;
-    }
-
-    private void controlMusic(MusicView music, int action) {
-        Mix instance = Mix.getInstance();
-        if (music.system) {
-            SystemMediaBridge bridge = instance.getSystemMediaBridge();
-            if (bridge == null) {
-                return;
-            }
-            if (action < 0) {
-                bridge.previous();
-            } else if (action > 0) {
-                bridge.next();
-            } else {
-                bridge.togglePlayPause();
-            }
-            return;
-        }
-        MusicManager manager = instance.getMusicManager();
-        if (manager == null) {
-            return;
-        }
-        if (action < 0) {
-            manager.back();
-        } else if (action > 0) {
-            manager.next();
-        } else {
-            manager.switchPlayBack();
-        }
-    }
-
-    private boolean hasContinue() {
-        return lastServer != null || newestSave() != null;
-    }
-
-    private void readEntries() {
-        savesReadAt = System.currentTimeMillis();
-        lastServer = LastServerStore.load();
+    /** Render2D.fillHorizontalRoundedGradient: a left-to-right linear paint. */
+    private static void drawHorizontalGradientRoundedRect(NanoVGManager nvg, float x, float y,
+                                                          float width, float height, float radius,
+                                                          Color from, Color to) {
+        long context = nvg.getContext();
+        NVGPaint paint = NVGPaint.calloc();
+        NVGColor start = NVGColor.calloc();
+        NVGColor end = NVGColor.calloc();
         try {
-            List<SaveFormatComparator> list = mc.getSaveLoader().getSaveList();
-            Collections.sort(list, new Comparator<SaveFormatComparator>() {
-                @Override
-                public int compare(SaveFormatComparator a, SaveFormatComparator b) {
-                    return Long.compare(b.getLastTimePlayed(), a.getLastTimePlayed());
-                }
-            });
-            saves = list;
-        } catch (Throwable ignored) {
-            saves = null;
+            rgba(start, from);
+            rgba(end, to);
+            NanoVG.nvgBeginPath(context);
+            NanoVG.nvgRoundedRect(context, x, y, width, height, radius);
+            NanoVG.nvgFillPaint(context,
+                    NanoVG.nvgLinearGradient(context, x, y, x + width, y, start, end, paint));
+            NanoVG.nvgFill(context);
+        } finally {
+            paint.free();
+            start.free();
+            end.free();
         }
     }
 
-    private SaveFormatComparator newestSave() {
-        return saves == null || saves.isEmpty() ? null : saves.get(0);
-    }
-
-    private static String relativeLabel(long lastPlayed) {
-        long days = (System.currentTimeMillis() - lastPlayed) / 86400000L;
-        if (days <= 0L) {
-            return TranslateText.MENU_TODAY.getText();
+    /**
+     * Render2D.drawBlob: a radial soft blob. Adapt blits a 128x128 blob texture;
+     * NanoVG has no such texture here, so this is the same soft halo as a two
+     * stop radial gradient.
+     */
+    private static void drawBlob(NanoVGManager nvg, float x, float y, float width, float height,
+                                 Color color) {
+        if (color == null || color.getAlpha() == 0 || width <= 0.0F || height <= 0.0F) {
+            return;
         }
-        return days + " " + TranslateText.MENU_DAYS_AGO.getText();
+
+        long context = nvg.getContext();
+        float centerX = x + width / 2.0F;
+        float centerY = y + height / 2.0F;
+        float outer = Math.max(width, height) / 2.0F;
+        float inner = Math.max(1.0F, Math.min(width, height) * 0.5F * 0.35F);
+        NVGPaint paint = NVGPaint.calloc();
+        NVGColor centre = NVGColor.calloc();
+        NVGColor edge = NVGColor.calloc();
+        try {
+            rgba(centre, color);
+            rgba(edge, new Color(color.getRed(), color.getGreen(), color.getBlue(), 0));
+            NanoVG.nvgBeginPath(context);
+            NanoVG.nvgRoundedRect(context, centerX - outer, centerY - outer,
+                    outer * 2.0F, outer * 2.0F, outer);
+            NanoVG.nvgFillPaint(context,
+                    NanoVG.nvgRadialGradient(context, centerX, centerY, inner, outer,
+                            centre, edge, paint));
+            NanoVG.nvgFill(context);
+        } finally {
+            paint.free();
+            centre.free();
+            edge.free();
+        }
     }
 
-    private static String formatClock(double seconds) {
-        long total = Math.max(0L, (long) seconds);
-        long minutes = total / 60L;
-        long rest = total % 60L;
-        return minutes + ":" + (rest < 10L ? "0" : "") + rest;
+    private static void rgba(NVGColor target, Color color) {
+        NanoVG.nvgRGBA((byte) color.getRed(), (byte) color.getGreen(),
+                (byte) color.getBlue(), (byte) color.getAlpha(), target);
     }
 
-    private static final class MusicView {
-        private boolean system;
-        private String title;
-        private String artist;
-        private File cover;
-        private double position;
-        private double duration;
-        private boolean playing;
+    private static Color accent() {
+        return mix.client.mixui.gui.modmenu.ModMenuTheme.primary();
     }
 
-    private static final class Layout {
-        private boolean showContinue;
-        private boolean showMusic;
-        private MusicView music;
-        private float clockTop;
-        private float buttonsY;
-        private float continueY;
-        private float musicY;
+    private static Color scaleAlpha(Color color, float factor) {
+        return new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                Math.max(0, Math.min(255, Math.round(color.getAlpha() * clamp(factor)))));
+    }
+
+    private static Color blend(Color from, Color to, float amount) {
+        float t = clamp(amount);
+        return new Color(
+                Math.round(from.getRed() + (to.getRed() - from.getRed()) * t),
+                Math.round(from.getGreen() + (to.getGreen() - from.getGreen()) * t),
+                Math.round(from.getBlue() + (to.getBlue() - from.getBlue()) * t),
+                Math.round(from.getAlpha() + (to.getAlpha() - from.getAlpha()) * t));
+    }
+
+    private static float clamp(float value) {
+        return Math.max(0.0F, Math.min(1.0F, value));
+    }
+
+    private static final class MenuItem {
+        private final String icon;
+        private final String label;
+        private final String hint;
+        private final Runnable action;
+
+        private MenuItem(String icon, String label, String hint, Runnable action) {
+            this.icon = icon;
+            this.label = label;
+            this.hint = hint;
+            this.action = action;
+        }
     }
 }

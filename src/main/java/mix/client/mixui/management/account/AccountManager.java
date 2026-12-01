@@ -29,6 +29,9 @@ public class AccountManager {
 	private ArrayList<Account> accounts = new ArrayList<Account>();
 	private MicrosoftAuthentication authenticator = new MicrosoftAuthentication();
 	private String currentAccount;
+	/* Accounts panel toggle (Adapt's "Sign in on launch"); true keeps the old
+	   behaviour of restoring the last saved account when the client starts. */
+	private boolean autoLogin = true;
 	
 	public AccountManager() {
 		
@@ -58,7 +61,7 @@ public class AccountManager {
 		
 		adoptLauncherSession();
 		
-		if(getAccountByName(currentAccount) != null) {
+		if(autoLogin && getAccountByName(currentAccount) != null) {
 			
 			if(getAccountByName(currentAccount).getType().equals(AccountType.MICROSOFT)) {
 				Multithreading.runAsync(()-> {
@@ -143,6 +146,7 @@ public class AccountManager {
 			JsonArray jsonArray = new JsonArray();
 			
 			jsonObject.addProperty("Current Account", currentAccount);
+			jsonObject.addProperty("Auto Login", autoLogin);
 			
 			for(Account acc : accounts) {
 				
@@ -182,6 +186,7 @@ public class AccountManager {
 				JsonArray jsonArray = JsonUtils.getArrayProperty(jsonObject, "Accounts");
 				
 				currentAccount = JsonUtils.getStringProperty(jsonObject, "Current Account", "null");
+				autoLogin = JsonUtils.getBooleanProperty(jsonObject, "Auto Login", true);
 				
 				if(jsonArray != null) {
 					
@@ -215,7 +220,7 @@ public class AccountManager {
 	}
 	
 	public void setCurrentAccount(Account account) {
-		this.currentAccount = account.getName();
+		this.currentAccount = account == null ? null : account.getName();
 	}
 	
 	public Account getAccountByName(String name) {
@@ -231,6 +236,26 @@ public class AccountManager {
 	
 	public ArrayList<Account> getAccounts() {
 		return accounts;
+	}
+
+	/** Moves a saved account to {@code index}, keeping the panel's drag order. */
+	public void moveAccount(Account account, int index) {
+
+		if(account == null || !accounts.contains(account)) {
+			return;
+		}
+
+		accounts.remove(account);
+		accounts.add(Math.max(0, Math.min(index, accounts.size())), account);
+	}
+
+	public boolean isAutoLogin() {
+		return autoLogin;
+	}
+
+	public void setAutoLogin(boolean autoLogin) {
+		this.autoLogin = autoLogin;
+		save();
 	}
 
 	public MicrosoftAuthentication getAuthenticator() {

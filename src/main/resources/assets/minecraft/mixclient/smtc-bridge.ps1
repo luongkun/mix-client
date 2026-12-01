@@ -133,12 +133,30 @@ while ($true) {
 
             Write-Cover $media
 
-            $json = '{{"present":true,"app":"{0}","title":"{1}","artist":"{2}","album":"{3}","status":"{4}","position":{5},"duration":{6},"play":{7},"pause":{8},"next":{9},"prev":{10}}}' -f `
+            # SMTC reports the playhead as it was at LastUpdatedTime, and players
+            # push a new timeline only every few seconds (Spotify: measured ~5 s),
+            # so the raw value freezes in between while the audio keeps going.  The
+            # bridge ships it untouched plus that timestamp, and
+            # SystemMediaBridge.Snapshot.position() is the single place that turns
+            # it into "now" - compensating here as well would count twice.
+            $position = 0.0
+            $endSeconds = 0.0
+            $updatedMs = 0
+            try {
+                $position = $timeline.Position.TotalSeconds
+                $endSeconds = $timeline.EndTime.TotalSeconds
+                $updatedMs = [long]$timeline.LastUpdatedTime.ToUnixTimeMilliseconds()
+            } catch {
+                # keep whatever was read; the tick still reports the song
+            }
+
+            $json = '{{"present":true,"app":"{0}","title":"{1}","artist":"{2}","album":"{3}","status":"{4}","position":{5},"duration":{6},"play":{7},"pause":{8},"next":{9},"prev":{10},"updated":{11}}}' -f `
                 (Esc $session.SourceAppUserModelId), (Esc $media.Title), (Esc $media.Artist), (Esc $media.AlbumTitle), (Esc $status.ToLower()), `
-                ('{0}' -f [Math]::Round($timeline.Position.TotalSeconds, 2)), `
-                ('{0}' -f [Math]::Round($timeline.EndTime.TotalSeconds, 2)), `
+                ('{0}' -f [Math]::Round($position, 2)), `
+                ('{0}' -f [Math]::Round($endSeconds, 2)), `
                 ([bool]$info.Controls.IsPlayEnabled).ToString().ToLower(), ([bool]$info.Controls.IsPauseEnabled).ToString().ToLower(), `
-                ([bool]$info.Controls.IsNextEnabled).ToString().ToLower(), ([bool]$info.Controls.IsPreviousEnabled).ToString().ToLower()
+                ([bool]$info.Controls.IsNextEnabled).ToString().ToLower(), ([bool]$info.Controls.IsPreviousEnabled).ToString().ToLower(), `
+                $updatedMs
             [Console]::Out.WriteLine($json)
         }
     } catch {

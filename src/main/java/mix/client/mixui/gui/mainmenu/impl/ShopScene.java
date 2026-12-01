@@ -8,10 +8,12 @@ import org.lwjgl.input.Keyboard;
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
 import mix.client.mixui.gui.mainmenu.MainMenuScene;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.management.nanovg.font.Icon;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.client.gui.ScaledResolution;
 
 public class ShopScene extends MainMenuScene {
@@ -48,18 +50,18 @@ public class ShopScene extends MainMenuScene {
 		
 		int offsetY = 0;
 		
-		nvg.drawRoundedRect(acX, acY, acWidth, acHeight, 8, this.getBackgroundColor());
+		GlassSurface.draw(nvg, acX, acY, acWidth, acHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawCenteredText(TranslateText.PRICING_PLANS.getText(), acX + (acWidth / 2), acY + 12, Color.WHITE, 14, Fonts.MEDIUM);
 		nvg.drawCenteredText(TranslateText.PRICING_PLANS_DESCRIPTION.getText(), acX + (acWidth / 2), acY + 30, Color.WHITE, 9, Fonts.REGULAR);
-		nvg.drawRoundedRect(acX + 20, acY + 50, 82, 128, 6, this.getBackgroundColor());
-		nvg.drawRoundedRect(acX + acWidth - (82) - 20, acY + 50, 82, 128, 6, this.getBackgroundColor());
+		GlassSurface.drawNested(nvg, acX + 20, acY + 50, 82, 128, 12, 0F, 0F);
+		GlassSurface.drawNested(nvg, acX + acWidth - 102, acY + 50, 82, 128, 12, 0F, 0F);
 		
 		nvg.drawCenteredText(TranslateText.PREMIUM.getText(), acX + 20 + (82 / 2), acY + 58, Color.WHITE, 12, Fonts.MEDIUM);
 		nvg.drawCenteredText("15$ / " + TranslateText.LIFETIME.getText(), acX + 20 + (82 / 2), acY + 71, Color.WHITE, 8, Fonts.REGULAR);
 		nvg.drawRect(acX + 20, acY + 80, 82, 1, Color.WHITE);
 		
-		nvg.drawRoundedRect(acX + 25, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
-		nvg.drawRoundedRect(acX + 25, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
+		GlassSurface.drawNested(nvg, acX + 25, acY + 153, 72, 20, 8, 0F, 0F);
+		GlassSurface.drawNested(nvg, acX + 25, acY + 153, 72, 20, 8, 0F, 0F);
 		nvg.drawCenteredText(premiumInfo.getText(), acX + 25 + (72 / 2), acY + 159, Color.WHITE, 10, Fonts.MEDIUM);
 		
 		for(TranslateText t : premiumFeatures) {
@@ -74,8 +76,8 @@ public class ShopScene extends MainMenuScene {
 		nvg.drawCenteredText("??$ / " + TranslateText.MONTH.getText(), acX + acWidth - (82) - 20 + (82 / 2), acY + 71, Color.WHITE, 8, Fonts.REGULAR);
 		nvg.drawRect(acX + acWidth - (82) - 20, acY + 80, 82, 1, Color.WHITE);
 		
-		nvg.drawRoundedRect(acX + acWidth - (82) - 20 + 5, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
-		nvg.drawRoundedRect(acX + acWidth - (82) - 20 + 5, acY + 158 - 5, 72, 20, 6, this.getBackgroundColor());
+		GlassSurface.drawNested(nvg, acX + acWidth - 97, acY + 153, 72, 20, 8, 0F, 0F);
+		GlassSurface.drawNested(nvg, acX + acWidth - 97, acY + 153, 72, 20, 8, 0F, 0F);
 		nvg.drawCenteredText(TranslateText.SOON.getText(), acX + acWidth - (82) - 15 + (72 / 2), acY + 159, Color.WHITE, 10, Fonts.MEDIUM);
 	}
 	

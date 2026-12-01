@@ -10,6 +10,7 @@ import org.lwjgl.input.Keyboard;
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.GuiEditHUD;
 import mix.client.mixui.gui.MixLogo;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.gui.modmenu.category.Category;
 import mix.client.mixui.gui.modmenu.category.impl.CosmeticsCategory;
 import mix.client.mixui.gui.modmenu.category.impl.HomeCategory;
@@ -42,6 +43,7 @@ import mix.client.mixui.utils.buffer.ScreenAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
 import mix.client.mixui.utils.render.BlurUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 import mix.client.mixui.debug.UiCapture;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.ScaledResolution;
@@ -306,7 +308,7 @@ public class GuiModMenu extends GuiScreen {
 		screenAnimation.wrap(() -> {
 			nvg.translate(screenX, screenY);
 			nvg.scale(0, 0, designScale / guiScale);
-			nvg.drawShadow(0, 0, width, height, 18);
+			nvg.drawRoundedRect(4, 6, width, height, 18, new Color(0, 0, 0, 40));
 		}, screenX, screenY, screenWidth, screenHeight, 2 - introAnimation.getValueFloat(), Math.min(introAnimation.getValueFloat(), 1), false);
 
 		screenAnimation.wrap(() -> {
@@ -368,17 +370,9 @@ public class GuiModMenu extends GuiScreen {
 		// 的那一段会把磨砂整块盖回去，读起来就是一块白板。
 		float headerFade = headerHeight + HEADER_FROST_DEPTH + HEADER_FADE_TAIL;
 
+		GlassSurface.draw(nvg, x, y, width, height, DesignTokens.RADIUS_PANEL, 0F, 0F);
 		drawHeaderRamp(nvg, x, y, width, headerFade, 18, 18, ModMenuTheme.surface());
-
-		nvg.drawRoundedRectVarying(x, y + headerFade - 1F, width, height - headerFade + 1F, 0, 0, 18, 18, ModMenuTheme.surface());
-
-		// Spotify-style hairline around the whole chrome: a flat near-black sheet
-		// with a 1px edge instead of a floating slab with a drop shadow.
-		nvg.drawOutlineRoundedRect(x, y, width, height, 18, 1F, ModMenuTheme.outline());
-
 		drawHeaderRamp(nvg, x, y, railWidth, headerFade, 18, 18, ModMenuTheme.surfaceContainerLow());
-
-		nvg.drawRoundedRectVarying(x, y + headerFade - 1F, railWidth, height - headerFade + 1F, 0, 0, 18, 0, ModMenuTheme.surfaceContainerLow());
 		// 内容区顶边不再画任何横向分隔线：分类页顶部那座悬浮小岛本身就交代了边界，
 		// 再加一条横贯整幅的线就会和小岛拼成一整个大容器（这正是之前被吐槽的观感）。
 
@@ -463,7 +457,8 @@ public class GuiModMenu extends GuiScreen {
 			nvg.setAlpha(badgeAlpha);
 			HeaderGlow.draw(nvg, badgeX, badgeY, versionWidth, badgeH, badgeH / 2F, badgeIntensity, ModMenuTheme.primary());
 
-			nvg.drawRoundedRect(badgeX, badgeY, versionWidth, badgeH, badgeH / 2F, ModMenuTheme.surfaceContainer());
+			GlassSurface.drawNested(nvg, badgeX, badgeY, versionWidth, badgeH, badgeH / 2F,
+					badgeHoverAnimation.getValue(), 0F);
 			nvg.drawCenteredTextMid(version, contentX + contentWidth - 24 - (versionWidth / 2F) + badgeDx, badgeY + (badgeH / 2F), ModMenuTheme.onSurfaceVariant(), 9, Fonts.MEDIUM);
 			nvg.restore();
 		}
@@ -487,7 +482,8 @@ public class GuiModMenu extends GuiScreen {
 			c.getCategoryAnimation().setAnimation(selected ? 1.0F : 0.0F, 16);
 
 			if(hovered && !selected) {
-				nvg.drawRoundedRect(x + (railWidth - 58) / 2F, itemY - 2, 58, 34, 17, ModMenuTheme.applyAlpha(ModMenuTheme.onSurfaceVariant(), 18));
+				GlassSurface.drawNested(nvg, x + (railWidth - 58) / 2F, itemY - 2, 58, 34, 17,
+						1F, 0F);
 			}
 
 			if(c.getCategoryAnimation().getValue() > 0.01F) {
@@ -510,8 +506,8 @@ public class GuiModMenu extends GuiScreen {
 		// HUD editor shortcut
 		float editY = y + height - 92;
 		boolean editHovered = MouseUtils.isInside(mouseX, mouseY, x + (railWidth - 40) / 2F, editY, 40, 40);
-		nvg.drawRoundedRect(x + (railWidth - 40) / 2F, editY, 40, 40, 20,
-				editHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+		GlassSurface.drawNested(nvg, x + (railWidth - 40) / 2F, editY, 40, 40, 20,
+				editHovered ? 1F : 0F, 0F);
 		nvg.drawCenteredTextMid(Icon.LAYOUT, x + (railWidth / 2F), editY + 20, ModMenuTheme.onSurface(), 18, Fonts.ICON);
 		nvg.drawCenteredText("HUD", x + (railWidth / 2F), editY + 41, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.MEDIUM);
 
@@ -756,10 +752,7 @@ public class GuiModMenu extends GuiScreen {
 
 		nvg.setAlpha(animation);
 
-		// 阴影只做很轻的一层：原来 26 圈纯黑描边会在面板四周糊出一大块死黑
-		nvg.drawShadow(panelX, panelY, panelWidth, panelHeight, 16, 11);
-		nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 16, ModMenuTheme.surfaceContainerHigh());
-		nvg.drawOutlineRoundedRect(panelX, panelY, panelWidth, panelHeight, 16, 1F, ModMenuTheme.outlineVariant());
+		GlassSurface.draw(nvg, panelX, panelY, panelWidth, panelHeight, 16, 0F, 0F);
 
 		// 标题
 		nvg.drawText(TranslateText.CHANGELOG.getText(), panelX + 20F, panelY + 18F, ModMenuTheme.onSurface(), 17F, Fonts.DEMIBOLD);
@@ -770,7 +763,8 @@ public class GuiModMenu extends GuiScreen {
 		float closeX = panelX + panelWidth - 20F - closeSize;
 		float closeY = panelY + 16F;
 
-		nvg.drawRoundedRect(closeX, closeY, closeSize, closeSize, closeSize / 2F, ModMenuTheme.surfaceContainerHighest());
+		GlassSurface.drawNested(nvg, closeX, closeY, closeSize, closeSize, closeSize / 2F,
+				0F, 0F);
 		nvg.drawCenteredTextMid(Icon.X, closeX + (closeSize / 2F), closeY + (closeSize / 2F), ModMenuTheme.onSurface(), 12F, Fonts.ICON);
 
 		nvg.drawRect(panelX + 16F, panelY + 58F, panelWidth - 32F, 1, ModMenuTheme.outlineVariant());

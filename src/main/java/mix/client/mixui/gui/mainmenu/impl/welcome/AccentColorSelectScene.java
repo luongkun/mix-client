@@ -5,6 +5,7 @@ import java.awt.Color;
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
 import mix.client.mixui.gui.mainmenu.MainMenuScene;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.nanovg.NanoVGManager;
@@ -18,6 +19,7 @@ import mix.client.mixui.utils.buffer.ScreenAlpha;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
 import mix.client.mixui.utils.render.BlurUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.util.ResourceLocation;
 
@@ -76,7 +78,7 @@ public class AccentColorSelectScene extends MainMenuScene {
 		int offsetY = 0;
 		int index = 1;
 		
-		nvg.drawRoundedRect(x, y, width, height, 8, this.getBackgroundColor());
+		GlassSurface.draw(nvg, x, y, width, height, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawCenteredText("Choose a accent color", x + (width / 2), y + 10, Color.WHITE, 16, Fonts.MEDIUM);
 		nvg.drawRect(x, y + 27, width, 1, Color.WHITE);
 		
@@ -112,7 +114,7 @@ public class AccentColorSelectScene extends MainMenuScene {
 		
 		nvg.restore();
 		
-		nvg.drawRoundedRect(x + width - 108, y + height - 26, 96, 20, 6, this.getBackgroundColor());
+		GlassSurface.drawNested(nvg, x + width - 108, y + height - 26, 96, 20, 8, 0F, 0F);
 		nvg.drawCenteredText("Next", x + width - 108 + (96 / 2), y + height - 20, Color.WHITE, 10, Fonts.REGULAR);
 	}
 	

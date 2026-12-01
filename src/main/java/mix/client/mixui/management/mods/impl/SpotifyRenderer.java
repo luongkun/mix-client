@@ -33,21 +33,36 @@ public final class SpotifyRenderer {
     public static final float WIDTH = 240.0F;
     /** Card without the clock row (SMTC has not reported a duration yet). */
     public static final float HEIGHT_COMPACT = 56.0F;
-    /** Full card: title, artist and the clock/progress row. */
-    public static final float HEIGHT_FULL = 73.0F;
+    /**
+     * Full card: title, artist and the clock/progress row.
+     *
+     * <p>75 rather than 73 so the 42 px cover (top inset 10) ends at 52 and the
+     * clock row starts at height - 17 = 58: a 6 px gap in design units, 3.6 px
+     * at 0.6 scale, instead of the 2 px (1.2 px) the taller cover used to leave.</p>
+     */
+    public static final float HEIGHT_FULL = 75.0F;
 
-    private static final float ART = 40.0F;
-    private static final float INSET = 8.0F;
-    private static final float RADIUS = 8.0F;
+    private static final float ART = 42.0F;
+    private static final float INSET = 10.0F;
+    private static final float RADIUS = 12.0F;
+    /** Cover corner: a squircle on the card, a circle on the pill (fraction of
+     *  the cover's own size, so the radius stays right at any scale). */
+    private static final float ART_RADIUS_CARD = 0.23F;
     private static final int PANEL_FILL = 0xD1080808;
     private static final int PANEL_FILL_OPAQUE = 0xE8080808;
     private static final float FONT_TITLE = 15.0F;
     private static final float FONT_ARTIST = 12.0F;
     private static final float FONT_TIME = 11.0F;
-    public static final float ISLAND_W = 168.0F;
+    /** Pill: 214 x 34 ~ 6.3:1, matching the reference island layout. */
+    public static final float ISLAND_W = 214.0F;
     public static final float ISLAND_H = 34.0F;
-    private static final float ISLAND_ART = 22.0F;
-    private static final float ISLAND_FONT = 12.0F;
+    private static final float ISLAND_ART = 28.0F;
+    /** Pill inset for the cover: (34 - 28) / 2, so top, bottom and left are equal. */
+    private static final float ISLAND_PAD = 3.0F;
+    /** The text column and the equalizer keep a little more room from the edge. */
+    private static final float ISLAND_TEXT_PAD = 7.0F;
+    private static final float ISLAND_FONT = 14.0F;
+    private static final float ISLAND_ARTIST_FONT = 10.5F;
     private static final long ISLAND_HOLD_MS = 4000L;
     private static final float EQ_W = 13.0F;
     private static final float EQ_GAP = 6.0F;
@@ -264,7 +279,8 @@ public final class SpotifyRenderer {
         remember(x, y, width, height);
 
         float radius = island ? lerp(ISLAND_H * 0.5F * scale, RADIUS * scale, open) : RADIUS * scale;
-        float pad = lerp(6.0F, INSET, open) * scale;
+        float pad = lerp(ISLAND_PAD, INSET, open) * scale;
+        float textPad = lerp(ISLAND_TEXT_PAD, INSET, open) * scale;
         float artSize = lerp(ISLAND_ART, ART, open) * scale;
 
         // Keep the shadow tight: a 12 px halo at 40% black read as a blurry
@@ -286,16 +302,38 @@ public final class SpotifyRenderer {
                 radius, 1.0F, 0x10FFFFFF);
 
         float artX = x + pad;
-        float artY = y + lerp((height - artSize) / 2.0F, INSET * scale, open);
-        drawArt(context, artX, artY, artSize, accent, Math.min(artSize / 2.0F, 6.0F * scale),
+        // Centred when the box cannot afford the full inset (the 56 px compact
+        // card, and the pill where the centred value equals its left margin);
+        // otherwise the card's 10 px top inset.
+        float centredArtY = (height - artSize) / 2.0F;
+        float artY = y + (height - artSize < 2.0F * INSET * scale
+                ? centredArtY
+                : lerp(centredArtY, INSET * scale, open));
+        // A circle on the pill, a squircle on the card: the radius is a share of
+        // the cover itself, not a fixed pixel count, so it survives scaling.
+        float artRadius = island
+                ? lerp(artSize * 0.5F, artSize * ART_RADIUS_CARD, open)
+                : artSize * ART_RADIUS_CARD;
+        drawArt(context, artX, artY, artSize, accent, artRadius,
                 placeholder ? 0 : media.artHandle());
 
         float textX = artX + artSize + lerp(7.0F, INSET, open) * scale;
-        float textRight = x + width - pad;
+        float textRight = x + width - textPad;
         float titleSize = lerp(ISLAND_FONT, FONT_TITLE, open) * scale;
+        float artistSize = lerp(ISLAND_ARTIST_FONT, FONT_ARTIST, open) * scale;
         float titleHeight = textHeight(context, titleSize);
-        float titleY = y + lerp((height - titleHeight) / 2.0F, 12.0F * scale, open);
-        float detail = Math.max(0.0F, Math.min(1.0F, (open - 0.35F) / 0.65F));
+        float artistHeight = textHeight(context, artistSize);
+
+        // The pill stacks both rows (title over artist) and keeps them there at
+        // every size; the card keeps its own rows. Both are blended by the island
+        // open amount so growing out of the pill does not jump.
+        float stackedGap = 1.0F * scale;
+        float stackedHeight = titleHeight + stackedGap + artistHeight;
+        float stackedTitleY = y + (height - stackedHeight) / 2.0F;
+        float titleY = lerp(stackedTitleY, y + 12.0F * scale, open);
+        float artistY = lerp(stackedTitleY + titleHeight + stackedGap, y + 31.0F * scale, open);
+        // The pill always shows the artist; the card fades it in while expanding.
+        float detail = island ? 1.0F : Math.max(0.0F, Math.min(1.0F, (open - 0.35F) / 0.65F));
 
         float room = textRight - textX;
         float withBars = room - (EQ_W + EQ_GAP) * scale;
@@ -310,9 +348,9 @@ public final class SpotifyRenderer {
 
         String artistText = placeholder ? placeholderSubtitle : media.artist();
         if (detail > 0.01F) {
-            String artist = fit(context, FONT_ARTIST * scale, artistText, textRight - textX);
+            String artist = fit(context, artistSize, artistText, titleMax);
             if (!artist.isEmpty()) {
-                text(context, FONT_ARTIST * scale, artist, textX, y + 31.0F * scale,
+                text(context, artistSize, artist, textX, artistY,
                         withAlpha(0xFF999999, Math.round(255.0F * detail)));
             }
         }

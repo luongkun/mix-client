@@ -1,5 +1,7 @@
 package mix.client.mixui.gui.mainmenu.impl.welcome;
 
+import org.lwjgl.input.Keyboard;
+
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
 import mix.client.mixui.gui.mainmenu.impl.AccountScene;
@@ -66,7 +68,15 @@ public class FirstLoginScene extends AccountScene {
 	}*/
 	
 	@Override
+	protected boolean showBackButton() {
+		return false;
+	}
+
+	@Override
 	public void keyTyped(char typedChar, int keyCode) {
-		textBox.keyTyped(typedChar, keyCode);
+		if (keyCode == Keyboard.KEY_ESCAPE) {
+			return;
+		}
+		super.keyTyped(typedChar, keyCode);
 	}
 }

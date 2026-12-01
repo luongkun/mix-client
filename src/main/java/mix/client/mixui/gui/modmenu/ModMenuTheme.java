@@ -3,6 +3,7 @@ package mix.client.mixui.gui.modmenu;
 import java.awt.Color;
 
 import mix.client.mixui.Mix;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.Theme;
 
@@ -21,11 +22,11 @@ import mix.client.mixui.management.color.Theme;
  */
 public class ModMenuTheme {
 
-	private static final Color DARK_SURFACE = new Color(18, 18, 18);
-	private static final Color DARK_CONTAINER = new Color(24, 24, 24);
-	private static final Color DARK_CONTAINER_LOW = new Color(20, 20, 20);
-	private static final Color DARK_CONTAINER_HIGH = new Color(31, 31, 31);
-	private static final Color DARK_CONTAINER_HIGHEST = new Color(42, 42, 42);
+	private static final Color DARK_SURFACE = new Color(15, 17, 26);
+	private static final Color DARK_CONTAINER = new Color(24, 26, 38);
+	private static final Color DARK_CONTAINER_LOW = new Color(18, 20, 30);
+	private static final Color DARK_CONTAINER_HIGH = new Color(32, 35, 50);
+	private static final Color DARK_CONTAINER_HIGHEST = new Color(42, 46, 64);
 
 	private static final Color LIGHT_SURFACE = new Color(250, 250, 250);
 	private static final Color LIGHT_CONTAINER = new Color(242, 242, 242);
@@ -44,42 +45,51 @@ public class ModMenuTheme {
 	/** Cards, panels and pills that sit on top of the panel. */
 	public static Color surfaceContainer() {
 		if (isLiquidGlass()) {
-			return new Color(DARK_CONTAINER.getRed(), DARK_CONTAINER.getGreen(), DARK_CONTAINER.getBlue(), 218);
+			return new Color(DARK_CONTAINER.getRed(), DARK_CONTAINER.getGreen(), DARK_CONTAINER.getBlue(), 150);
 		}
 		return isDark() ? DARK_CONTAINER : LIGHT_CONTAINER;
 	}
 
 	/** Recessed areas: card bodies, icon tiles at rest, the nav rail. */
 	public static Color surfaceContainerLow() {
+		if (isLiquidGlass()) {
+			return new Color(DARK_CONTAINER_LOW.getRed(), DARK_CONTAINER_LOW.getGreen(), DARK_CONTAINER_LOW.getBlue(), 120);
+		}
 		return isDark() ? DARK_CONTAINER_LOW : LIGHT_CONTAINER_LOW;
 	}
 
 	/** Hovered rows, chips and the back/reset buttons. */
 	public static Color surfaceContainerHigh() {
+		if (isLiquidGlass()) {
+			return new Color(DARK_CONTAINER_HIGH.getRed(), DARK_CONTAINER_HIGH.getGreen(), DARK_CONTAINER_HIGH.getBlue(), 170);
+		}
 		return isDark() ? DARK_CONTAINER_HIGH : LIGHT_CONTAINER_HIGH;
 	}
 
 	/** The strongest step: toggle tracks, close buttons, small chips. */
 	public static Color surfaceContainerHighest() {
+		if (isLiquidGlass()) {
+			return new Color(DARK_CONTAINER_HIGHEST.getRed(), DARK_CONTAINER_HIGHEST.getGreen(), DARK_CONTAINER_HIGHEST.getBlue(), 190);
+		}
 		return isDark() ? DARK_CONTAINER_HIGHEST : LIGHT_CONTAINER_HIGHEST;
 	}
 
 	public static Color onSurface() {
-		return isDark() ? Color.WHITE : new Color(18, 18, 18);
+		return isDark() ? DesignTokens.TEXT : new Color(18, 18, 18);
 	}
 
 	public static Color onSurfaceVariant() {
-		return isDark() ? new Color(179, 179, 179) : new Color(90, 90, 90);
+		return isDark() ? DesignTokens.TEXT_VARIANT : new Color(90, 90, 90);
 	}
 
 	/** 1px card border -- Spotify's #292929 against #121212. */
 	public static Color outline() {
-		return isDark() ? new Color(255, 255, 255, 26) : new Color(0, 0, 0, 26);
+		return isDark() ? DesignTokens.RIM_TOP : new Color(0, 0, 0, 26);
 	}
 
 	/** Even fainter divider lines inside a panel. */
 	public static Color outlineVariant() {
-		return isDark() ? new Color(255, 255, 255, 16) : new Color(0, 0, 0, 16);
+		return isDark() ? DesignTokens.RIM_BOTTOM : new Color(0, 0, 0, 16);
 	}
 
 	public static Color primary() {

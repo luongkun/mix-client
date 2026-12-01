@@ -1,6 +1,5 @@
 package mix.client.mixui.management.mods.impl;
 
-import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Arrays;
 
@@ -96,7 +95,8 @@ public class ArrayListMod extends HUDMod {
 			float nameWidth = this.getTextWidth(m.getName(), 8.5F, Fonts.REGULAR);
 			
 			if(backgroundSetting.isToggled()) {
-				this.drawRect((isRight ? (maxWidth - nameWidth) : 0), y, nameWidth + 5, 12, new Color(0, 0, 0, 100));
+				float offset = isRight ? (maxWidth - nameWidth) : 0F;
+				this.drawGlassNested(offset, y, nameWidth + 5F, 12F, 4F, 0F, 0F);
 			}
 			
 			this.drawText(m.getName(), 3 + (isRight ? (maxWidth - nameWidth) : 0), 

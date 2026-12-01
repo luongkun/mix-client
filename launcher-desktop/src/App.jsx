@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import TopBar from './ui/TopBar.tsx';
 import Sidebar from './ui/Sidebar.tsx';
 import HomeView from './views/HomeView.tsx';
@@ -50,6 +50,7 @@ export default function App() {
   const [mods, setMods] = useState({ dir: '', mods: [] });
   const [status, setStatus] = useState({ tone: 'idle', text: 'Ready when you are' });
   const [launching, setLaunching] = useState(false);
+  const launchPending = useRef(false);
   const [progress, setProgress] = useState(null);
   const [modBusy, setModBusy] = useState(false);
   const [skin, setSkin] = useState(null);
@@ -68,6 +69,9 @@ export default function App() {
       setAccount(payload.account);
       setInfo({ ...payload, pendingLauncher: payload.pendingLauncher ?? null });
       setMods(payload.mods ?? { dir: '', mods: [] });
+    }).catch((error) => {
+      setState({ ...FALLBACK_STATE });
+      setStatus({ tone: 'error', text: `Could not load launcher state: ${String(error?.message ?? error)}` });
     });
 
     const offs = [
@@ -196,21 +200,29 @@ export default function App() {
   };
 
   const launch = async () => {
-    if (!api) {
+    if (!api || launchPending.current || launching) {
       return;
     }
+    launchPending.current = true;
     setLaunching(true);
     setStatus({ tone: 'busy', text: 'Preparing Minecraft…' });
-    const result = await api.launch({
-      profile: state.activeProfile,
-      ramMb: state.ramMb,
-      loader: state.loader ?? 'forge'
-    });
-    if (!result?.ok) {
+    try {
+      const result = await api.launch({
+        profile: state.activeProfile,
+        ramMb: state.ramMb,
+        loader: state.loader ?? 'forge'
+      });
+      if (!result?.ok) {
+        setLaunching(false);
+        setStatus({ tone: 'error', text: result?.message ?? 'Could not start the game' });
+      } else {
+        setStatus({ tone: 'ok', text: 'Minecraft is starting' });
+      }
+    } catch (error) {
       setLaunching(false);
-      setStatus({ tone: 'error', text: result?.message ?? 'Could not start the game' });
-    } else {
-      setStatus({ tone: 'ok', text: 'Minecraft is starting' });
+      setStatus({ tone: 'error', text: String(error?.message ?? error) });
+    } finally {
+      launchPending.current = false;
     }
   };
 

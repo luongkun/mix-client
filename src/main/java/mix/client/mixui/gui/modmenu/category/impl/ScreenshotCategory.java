@@ -7,6 +7,7 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.Category;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.nanovg.NanoVGManager;
@@ -17,6 +18,7 @@ import mix.client.mixui.management.screenshot.ScreenshotManager;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.animation.simple.SimpleAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 
 public class ScreenshotCategory extends Category {
 
@@ -84,8 +86,8 @@ public class ScreenshotCategory extends Category {
 			// Delete
 			float trashX = viewerX + viewerWidth - 44F;
 			float trashY = viewerY + 10F;
-			nvg.drawRoundedRect(trashX, trashY, 34F, 34F, 17F,
-					ModMenuTheme.applyAlpha(ModMenuTheme.surface(), (int) (140 + trashAnimation.getValue() * 80)));
+			GlassSurface.drawNested(nvg, trashX, trashY, 34F, 34F, 17F,
+					trashAnimation.getValue(), 0F);
 			nvg.drawCenteredText(Icon.TRASH, trashX + 17F, trashY + 9F,
 					ModMenuTheme.applyAlpha(ModMenuTheme.error(), (int) (150 + trashAnimation.getValue() * 105)), 14, Fonts.ICON);
 
@@ -94,7 +96,7 @@ public class ScreenshotCategory extends Category {
 
 		}else {
 
-			nvg.drawRoundedRect(viewerX, viewerY, viewerWidth, viewerHeight, 14, ModMenuTheme.surfaceContainerLow());
+			GlassSurface.draw(nvg, viewerX, viewerY, viewerWidth, viewerHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
 			nvg.drawCenteredText(Icon.CAMERA, viewerX + viewerWidth / 2F, viewerY + viewerHeight / 2F - 34F,
 					ModMenuTheme.onSurfaceVariant(), 52, Fonts.ICON);
 			nvg.drawCenteredText(TranslateText.SCREENSHOT.getText(), viewerX + viewerWidth / 2F, viewerY + viewerHeight / 2F + 30F,
@@ -102,7 +104,7 @@ public class ScreenshotCategory extends Category {
 		}
 
 		// Thumbnail strip
-		nvg.drawRoundedRect(barX, barY, barWidth, BAR_HEIGHT, 12, ModMenuTheme.surfaceContainer());
+		GlassSurface.draw(nvg, barX, barY, barWidth, BAR_HEIGHT, 12, 0F, 0F);
 
 		float thumbViewportX = barX + 8F;
 		float thumbViewportY = barY + 7F;
@@ -156,8 +158,7 @@ public class ScreenshotCategory extends Category {
 			return;
 		}
 
-		nvg.drawRoundedRect(x, y, 34F, 34F, 17F,
-				ModMenuTheme.applyAlpha(ModMenuTheme.surface(), (int) (value * 210)));
+		GlassSurface.drawNested(nvg, x, y, 34F, 34F, 17F, value, 0F);
 		nvg.drawCenteredText(icon, x + 17F, y + 9F,
 				ModMenuTheme.applyAlpha(ModMenuTheme.onSurface(), (int) (value * 255)), 15, Fonts.ICON);
 	}

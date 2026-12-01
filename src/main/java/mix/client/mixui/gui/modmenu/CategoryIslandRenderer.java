@@ -6,6 +6,7 @@ import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NanoVG;
 
 import mix.client.mixui.management.nanovg.NanoVGManager;
+import mix.client.mixui.utils.render.GlassSurface;
 
 /**
  * 分类标签（chip 行）外面那座「悬浮小岛」。
@@ -307,12 +308,8 @@ public class CategoryIslandRenderer {
 		//    primary 0.12，在一整幅同色的内容区上摊成了一条横贯左右的灰带。
 		//    这里把 spread 收在胶囊高度以内、并给一个向下的偏移（光源在上），
 		//    光雾就只围着胶囊自己，读起来是「浮起来」而不是「横线」。
-		Color tint = shadowTint();
+				GlassSurface.draw(nvg, x, y, w, h, radius, 0F, 0F);
 	
-		drawSoftShadow(nvg, x, y + CONTACT_OFFSET_Y, w, h, radius,
-				CONTACT_LAYERS, CONTACT_SPREAD, CONTACT_PEAK_ALPHA, tint);
-		drawSoftShadow(nvg, x, y + DIFFUSE_OFFSET_Y, w, h, radius,
-				DIFFUSE_LAYERS, DIFFUSE_SPREAD, DIFFUSE_PEAK_ALPHA, tint);
 	
 		// 2) 岛面：比面板亮一档的实色跑道形。
 		//
@@ -320,11 +317,8 @@ public class CategoryIslandRenderer {
 		//    遮挡关系，标签和卡片会糊在一起——用户说的「胶囊的背景还是没有」
 		//    指的就是这个。颜色刻意离开 surface 一档（surfaceContainerHigh），
 		//    这样边界读作「一枚亮一点的胶囊」，而不是「同色矩形差几个灰度的边」。
-		nvg.drawRoundedRect(x, y, w, h, radius, ModMenuTheme.surfaceContainerHigh());
 	
 		// 3) 静态轮廓：1px，第一帧就完整存在，不参与入场动画。
-		nvg.drawOutlineRoundedRect(x, y, w, h, radius, 1F,
-				ModMenuTheme.applyAlpha(ModMenuTheme.outlineVariant(), 190));
 	
 		// 4) 入场描绘：沿同一条轮廓补一圈高光，收口后常亮。
 		buildGeometry(x, y, w, h);

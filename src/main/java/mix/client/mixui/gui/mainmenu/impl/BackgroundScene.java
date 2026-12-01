@@ -9,6 +9,7 @@ import org.lwjgl.input.Keyboard;
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
 import mix.client.mixui.gui.mainmenu.MainMenuScene;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.palette.ColorPalette;
 import mix.client.mixui.management.file.FileManager;
 import mix.client.mixui.management.language.TranslateText;
@@ -24,6 +25,7 @@ import mix.client.mixui.utils.Multithreading;
 import mix.client.mixui.utils.file.FileUtils;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.client.gui.ScaledResolution;
 
 public class BackgroundScene extends MainMenuScene {
@@ -62,7 +64,7 @@ public class BackgroundScene extends MainMenuScene {
 		scroll.onScroll();
 		scroll.onAnimation();
 		
-		nvg.drawRoundedRect(acX, acY, acWidth, acHeight, 8, this.getBackgroundColor());
+		GlassSurface.draw(nvg, acX, acY, acWidth, acHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawRect(acX, acY + 24, acWidth, 0.8F, Color.WHITE);
 		nvg.drawCenteredText(TranslateText.SELECT_BACKGROUND.getText(), acX + (acWidth / 2), acY + 8, Color.WHITE, 14, Fonts.REGULAR);
 		
@@ -77,7 +79,7 @@ public class BackgroundScene extends MainMenuScene {
 				DefaultBackground defBackground = (DefaultBackground) bg;
 				
 				if(bg.getId() == 999) {
-					nvg.drawRoundedRect(acX + 11 + offsetX, acY + 35 + offsetY, 102.5F, 57.5F, 6, Color.BLACK);
+					GlassSurface.drawNested(nvg, acX + 11 + offsetX, acY + 35 + offsetY, 102.5F, 57.5F, 10F, 0F, 0F);
 					nvg.drawCenteredText(Icon.PLUS, acX + 10 + offsetX + (102.5F / 2), acY + 42.5F + offsetY, Color.WHITE, 26, Fonts.ICON);
 				}else {
 					nvg.drawRoundedImage(defBackground.getImage(), acX + 11 + offsetX, acY + 35 + offsetY, 102.5F, 57.5F, 6);
@@ -94,7 +96,7 @@ public class BackgroundScene extends MainMenuScene {
 				nvg.drawText(Icon.TRASH, acX + offsetX + 100, acY + 38 + offsetY, palette.getMaterialRed((int) (cusBackground.getTrashAnimation().getValue() * 255)), 10, Fonts.ICON);
 			}
 			
-			nvg.drawRoundedRectVarying(acX + offsetX + 11, acY + offsetY + 76.5F, 102.5F, 16, 0, 0, 6, 6, this.getBackgroundColor());
+			GlassSurface.drawNested(nvg, acX + offsetX + 11, acY + offsetY + 76.5F, 102.5F, 16, 6F, 0F, 0F);
 			nvg.drawCenteredText(bg.getName(), acX + offsetX + 11 + (102.5F / 2), acY + offsetY + 80, Color.WHITE, 10, Fonts.REGULAR);
 			
 			offsetX+=115;

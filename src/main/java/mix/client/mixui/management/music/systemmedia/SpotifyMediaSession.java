@@ -17,12 +17,33 @@ public final class SpotifyMediaSession {
 
     private static final int FALLBACK_ACCENT = 0xFFF97D01;
 
+    /**
+     * How long a lower reading is ignored while playing.  Spotify pushes a new
+     * timeline every few seconds; the position derived from a fresh push can sit
+     * 0.3-0.5 s behind what the previous push had already reached, which made the
+     * playhead step back and the lyric drop to the previous line.  Within this
+     * window the highest value wins; after it, a lower value is a real seek and
+     * is accepted.
+     */
+    private static final long PLAYHEAD_WINDOW_MS = 1200L;
+
+    /**
+     * A drop larger than this is a seek (or the same track restarted) rather than
+     * the few hundred milliseconds of jitter the window is there to hide, so it
+     * is accepted immediately even inside the window.
+     */
+    private static final double PLAYHEAD_SEEK_JUMP = 3.0D;
+
     private String title = "";
     private String artist = "";
+    private String album = "";
     private double duration;
     private double position;
     private boolean playing;
     private boolean present;
+    private String playheadTrack = "";
+    private double playhead;
+    private long playheadAt;
     private int artHandle;
     private int accent = FALLBACK_ACCENT;
     private String artKey = "";
@@ -44,11 +65,13 @@ public final class SpotifyMediaSession {
 
         title = snapshot.title;
         artist = snapshot.artist == null ? "" : snapshot.artist;
+        album = snapshot.album == null ? "" : snapshot.album;
         duration = Math.max(0.0D, snapshot.duration);
         double sampledPosition = Math.max(0.0D, snapshot.position());
         position = duration > 0.0D ? Math.min(duration, sampledPosition) : sampledPosition;
         playing = snapshot.playing;
         present = true;
+        position = advancePlayhead(position, title + "\u0000" + artist + "\u0000" + duration);
 
         File cover = bridge.getCoverFile();
         String key = title + "\u0000" + artist + "\u0000" + coverKey(cover);
@@ -56,6 +79,23 @@ public final class SpotifyMediaSession {
             artKey = key;
             refreshArt(cover);
         }
+    }
+
+    private double advancePlayhead(double sampled, String trackKey) {
+        long now = System.currentTimeMillis();
+        if (!trackKey.equals(playheadTrack)) {
+            playheadTrack = trackKey;
+            playhead = sampled;
+            playheadAt = now;
+            return sampled;
+        }
+        if (playing && sampled < playhead && now - playheadAt < PLAYHEAD_WINDOW_MS
+                && playhead - sampled < PLAYHEAD_SEEK_JUMP) {
+            return playhead;
+        }
+        playhead = sampled;
+        playheadAt = now;
+        return sampled;
     }
 
     private static String coverKey(File cover) {
@@ -151,10 +191,14 @@ public final class SpotifyMediaSession {
     private void clear() {
         title = "";
         artist = "";
+        album = "";
         duration = 0.0D;
         position = 0.0D;
         playing = false;
         present = false;
+        playheadTrack = "";
+        playhead = 0.0D;
+        playheadAt = 0L;
         artHandle = 0;
         accent = FALLBACK_ACCENT;
         artKey = "";
@@ -170,6 +214,10 @@ public final class SpotifyMediaSession {
 
     public String artist() {
         return artist;
+    }
+
+    public String album() {
+        return album;
     }
 
     public double durationSeconds() {

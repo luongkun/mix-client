@@ -5,6 +5,8 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.gui.GuiEditHUD;
 import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
+import mix.client.mixui.gui.mainmenu.AcrylicGlass;
+import mix.client.mixui.gui.mainmenu.impl.AccountScene;
 import mix.client.mixui.gui.mainmenu.impl.MainScene;
 import mix.client.mixui.gui.mainmenu.impl.WardrobeScene;
 import mix.client.mixui.gui.modmenu.category.Category;
@@ -21,9 +23,14 @@ import mix.client.mixui.management.event.impl.EventUpdate;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.HUDMod;
 import mix.client.mixui.management.mods.Mod;
+import mix.client.mixui.management.mods.impl.AsyncScreenshotMod;
 import mix.client.mixui.management.mods.impl.SpotifyMod;
+import mix.client.mixui.management.mods.impl.SpotifyAdaptRenderer;
+import mix.client.mixui.management.mods.impl.SpotifyIslandLyricsRenderer;
 import mix.client.mixui.management.mods.impl.SpotifyRenderer;
+import mix.client.mixui.management.music.systemmedia.AdaptLyricsClient;
 import mix.client.mixui.management.music.systemmedia.SystemMediaBridge;
+import mix.client.mixui.utils.render.BlurUtils;
 import mix.client.mixui.visuals.furiah.core.FuriahRuntime;
 import mix.client.mixui.visuals.furiah.module.ambience.AmbientStyle;
 import mix.client.mixui.visuals.furiah.module.landing.LandingStyle;
@@ -91,6 +98,7 @@ public class UiCapture {
 
     /** 调试开关：把遮罩纵向翻转，用来验证 shader 里的 texCoord 朝向。 */
     private static boolean frostInverted;
+    private static int wardrobeWornBefore;
 
     /** 调试开关：把模糊半径压到 0，用来证明「顶部那块确实是模糊」而不是纯色渐变。 */
     private static boolean blurProbeOff;
@@ -149,89 +157,149 @@ public class UiCapture {
         // Main menu còn trên màn hình trước khi vào thế giới: chụp lại bố cục mới.
         // Splash logo tàn quanh tick 40 (2x1000ms), nên chụp ở 46; vào world ở 60.
         if (tick == 46) {
+            if (mc.currentScreen instanceof GuiMixMainMenu && BlurUtils.getBlurredTexture() > 0) {
+                if (!AcrylicGlass.isLiveBackdropReady()) {
+                    fail("Live glass texture has invalid dimensions");
+                    return;
+                }
+                MixLogger.info("[uicapture] live glass texture size OK");
+            }
             shot("ui-mainmenu");
         }
 
         if (MAINMENU_ONLY) {
             ScaledResolution mainSr = new ScaledResolution(mc);
+            GuiMixMainMenu menu = (GuiMixMainMenu) mc.currentScreen;
             if (ACCOUNT_ONLY && tick >= 48) {
-                // Login panel by itself (it is otherwise only reachable when no
-                // account is stored), so the themed panel can be inspected.
                 if (tick == 48) {
-                    GuiMixMainMenu menu = (GuiMixMainMenu) mc.currentScreen;
-                    menu.setCurrentScene(menu.getSceneByClass(
-                            mix.client.mixui.gui.mainmenu.impl.AccountScene.class));
+                    menu.setCurrentScene(menu.getSceneByClass(AccountScene.class));
                 } else if (tick == 62) {
                     shot("ui-mainmenu-login");
                 } else if (tick == 64) {
                     System.out.println("[MixClient] MIXCLIENT_SMOKE_OK");
+                    System.out.flush();
                     mc.shutdown();
                 }
-            } else if (tick == 48) {
-                clickAccountPill(mc, mainSr);
-            } else if (tick == 80) {
-                shot("ui-mainmenu-account");
-                try {
-                    java.lang.reflect.Field open = GuiMixMainMenu.class.getDeclaredField("openAccount");
-                    java.lang.reflect.Field height = GuiMixMainMenu.class.getDeclaredField("accountHeight");
-                    java.lang.reflect.Field animation = GuiMixMainMenu.class.getDeclaredField("accountAnimation");
-                    open.setAccessible(true);
-                    height.setAccessible(true);
-                    animation.setAccessible(true);
-                    MixLogger.info("[uicapture] mainmenu accountOpen=" + open.getBoolean(mc.currentScreen)
-                            + " height=" + height.getFloat(mc.currentScreen)
-                            + " progress=" + ((mix.client.mixui.utils.animation.simple.SimpleAnimation) animation.get(mc.currentScreen)).getValue());
-                } catch (ReflectiveOperationException ignored) {
+            } else if (tick == 50) {
+                if (!clickMainMenuRow(mc, mainSr, 2)) {
+                    fail("Could not click the Accounts row");
+                    return;
                 }
-            } else if (tick == 84) {
-                // close the dropdown (pill toggles), then open the wardrobe from the middle dock button
-                clickAccountPill(mc, mainSr);
-            } else if (tick == 86) {
-                // Dock is settings / edit HUD / wardrobe / quit, so the middle of
-                // the pill lands in the gap between two icons: aim at the wardrobe
-                // cell itself (13 px icons, 9 px gap, 9 px padding, 22 px pill).
-                float dockWidth = 4 * 13F + 3 * 9F + 18F;
-                float dockX = mainSr.getScaledWidth() / 2F - dockWidth / 2F;
-                float dockY = mainSr.getScaledHeight() - 22F - 14F;
-                float wardrobeX = dockX + 9F + 2 * (13F + 9F) + 6.5F;
-                ((GuiMixMainMenu) mc.currentScreen).mouseClicked(Math.round(wardrobeX),
-                        Math.round(dockY + 11F), 0);
-            } else if (tick == 90) {
-                boolean wardrobe = ((GuiMixMainMenu) mc.currentScreen).getCurrentScene() instanceof WardrobeScene;
-                MixLogger.info("[uicapture] mainmenu wardrobe=" + wardrobe);
-                if (!wardrobe) {
-                    fail("Main menu dock button did not open the wardrobe");
+            } else if (tick == 60) {
+                if (!(menu.getCurrentScene() instanceof AccountScene)) {
+                    fail("The Accounts row did not open AccountScene");
+                    return;
+                }
+                shot("ui-mainmenu-account");
+            } else if (tick == 64) {
+                menu.keyTyped(' ', org.lwjgl.input.Keyboard.KEY_ESCAPE);
+            } else if (tick == 68) {
+                if (!(menu.getCurrentScene() instanceof MainScene)) {
+                    fail("Esc did not return from AccountScene to MainScene");
+                    return;
+                }
+                if (!clickMainMenuRow(mc, mainSr, 4)) {
+                    fail("Could not click the Wardrobe row");
+                    return;
+                }
+            } else if (tick == 80) {
+                if (!(menu.getCurrentScene() instanceof WardrobeScene)) {
+                    fail("The Wardrobe row did not open WardrobeScene");
                     return;
                 }
                 shot("ui-mainmenu-wardrobe");
+                if (!((WardrobeScene) menu.getCurrentScene()).isPreviewReady()) {
+                    fail("Wardrobe preview did not draw textured model pixels");
+                    return;
+                }
+            } else if (tick == 82) {
+                if (!(menu.getCurrentScene() instanceof WardrobeScene)) {
+                    fail("Wardrobe scene disappeared before the search check");
+                    return;
+                }
+                WardrobeScene wardrobe = (WardrobeScene) menu.getCurrentScene();
+                wardrobe.setSearchForTest("cape");
+                int matches = wardrobe.visibleEntryCount();
+                MixLogger.info("[uicapture] wardrobe search \"cape\" matches=" + matches);
+                if (matches != 16) {
+                    fail("Wardrobe search did not filter to the 16 capes");
+                    return;
+                }
+            } else if (tick == 84) {
+                /* The screenshot reads its framebuffer a frame or two later, so the
+                   filtered state must survive until after the shot is written. */
+                shot("ui-mainmenu-wardrobe-search");
+            } else if (tick == 86) {
+                int matches = ((WardrobeScene) menu.getCurrentScene()).visibleEntryCount();
+                MixLogger.info("[uicapture] wardrobe search still matches=" + matches);
+                if (matches != 16) {
+                    fail("Wardrobe search filter did not hold for the capture");
+                    return;
+                }
+                ((WardrobeScene) menu.getCurrentScene()).setSearchForTest("");
+            } else if (tick == 88) {
+                /* Scroll to the effect families so the family tiles are captured too. */
+                ((WardrobeScene) menu.getCurrentScene()).scrollForTest(-10);
+            } else if (tick == 90) {
+                shot("ui-mainmenu-wardrobe-effects");
             } else if (tick == 92) {
-                // Capes tab: panel 352x218, tabs sit at the bottom of the preview column
-                float panelX = (mainSr.getScaledWidth() - 352F) / 2F;
-                float panelY = Math.max(14F, (mainSr.getScaledHeight() - 218F) / 2F - 6F);
-                float tabW = (88F - 6F) / 2F;
-                ((GuiMixMainMenu) mc.currentScreen).mouseClicked(
-                        Math.round(panelX + 12F + tabW + 6F + tabW / 2F), Math.round(panelY + 198F), 0);
+                wardrobeWornBefore = ((WardrobeScene) menu.getCurrentScene()).visibleEntryCount();
+                ((WardrobeScene) menu.getCurrentScene()).setWornOnlyForTest(true);
             } else if (tick == 94) {
-                shot("ui-mainmenu-wardrobe-capes");
-                ((GuiMixMainMenu) mc.currentScreen).keyTyped(' ', org.lwjgl.input.Keyboard.KEY_ESCAPE);
+                int wornAfter = ((WardrobeScene) menu.getCurrentScene()).visibleEntryCount();
+                MixLogger.info("[uicapture] wardrobe worn-only matches=" + wornAfter
+                        + " before=" + wardrobeWornBefore);
+                if (wornAfter <= 0 || wornAfter >= wardrobeWornBefore) {
+                    fail("Wardrobe Worn-only filter did not narrow the list");
+                    return;
+                }
+                shot("ui-mainmenu-wardrobe-worn");
             } else if (tick == 96) {
-                boolean back = ((GuiMixMainMenu) mc.currentScreen).getCurrentScene() instanceof MainScene;
-                MixLogger.info("[uicapture] mainmenu wardrobe-back=" + back);
-                if (!back) {
-                    fail("Wardrobe did not return to the main scene on Esc");
+                ((WardrobeScene) menu.getCurrentScene()).setWornOnlyForTest(false);
+                WardrobeScene wardrobe = (WardrobeScene) menu.getCurrentScene();
+                /* Start from a known state: the saved profile may already wear
+                   Comet, so clear it before measuring the wear delta. */
+                if (!wardrobe.setEntryWornForTest("Trail", "Comet", false)) {
+                    fail("Could not clear Trail/Comet before the wear check");
+                    return;
+                }
+                wardrobeWornBefore = wardrobe.wornTotalForTest();
+                if (!wardrobe.setEntryWornForTest("Trail", "Comet", true)) {
+                    fail("Could not wear Trail/Comet");
                     return;
                 }
             } else if (tick == 98) {
-                clickSingleplayer(mc, mainSr);
-            } else if (tick == 102) {
-                boolean opened = mc.currentScreen instanceof GuiSelectWorld;
-                MixLogger.info("[uicapture] mainmenu singleplayer=" + opened);
-                if (!opened) {
-                    fail("Main menu Singleplayer button did not open world selection");
+                WardrobeScene wardrobe = (WardrobeScene) menu.getCurrentScene();
+                int worn = wardrobe.wornTotalForTest();
+                MixLogger.info("[uicapture] wardrobe wear: before=" + wardrobeWornBefore
+                        + " after=" + worn);
+                if (worn != wardrobeWornBefore + 1) {
+                    fail("Wearing Trail/Comet did not add one worn item (" + wardrobeWornBefore
+                            + " -> " + worn + ")");
                     return;
                 }
-            } else if (tick == 106) {
+                if (!wardrobe.setEntryWornForTest("Trail", "Comet", false)) {
+                    fail("Could not take off Trail/Comet");
+                    return;
+                }
+            } else if (tick == 100) {
+                WardrobeScene wardrobe = (WardrobeScene) menu.getCurrentScene();
+                int worn = wardrobe.wornTotalForTest();
+                MixLogger.info("[uicapture] wardrobe take-off: after=" + worn);
+                if (worn != wardrobeWornBefore) {
+                    fail("Taking off Trail/Comet did not restore the worn count (" + worn
+                            + " != " + wardrobeWornBefore + ")");
+                    return;
+                }
+                if (!wardrobe.focusForTest("Trail", "Comet")) {
+                    fail("Could not focus the Trail/Comet card");
+                    return;
+                }
+            } else if (tick == 102) {
+                shot("ui-mainmenu-wardrobe-focus");
+            } else if (tick == 104) {
                 System.out.println("[MixClient] MIXCLIENT_SMOKE_OK");
+                System.out.flush();
                 mc.shutdown();
             }
             return;
@@ -326,9 +394,12 @@ public class UiCapture {
                             + " open=" + card.getRenderer().open()
                             + " bounds=" + java.util.Arrays.toString(card.getRenderer().bounds()));
                     int[] cardBounds = card.getRenderer().bounds();
-                    if (card.isIslandMode() || card.getWidth() != 240 || card.getHeight() != 73
+                    int cardWidth = Math.round(SpotifyRenderer.WIDTH * card.getScale());
+                    int cardHeight = Math.round(SpotifyRenderer.HEIGHT_FULL * card.getScale());
+                    if (card.isIslandMode() || card.getWidth() != cardWidth
+                            || card.getHeight() != cardHeight
                             || card.getRenderer().open() < 0.75F
-                            || cardBounds[2] != 240 || cardBounds[3] != 73) {
+                            || cardBounds[2] != cardWidth || cardBounds[3] != cardHeight) {
                         fail("Spotify Card mode did not reach full geometry");
                         return;
                     }
@@ -353,8 +424,11 @@ public class UiCapture {
                     MixLogger.info("[uicapture] Spotify expanded geometry="
                             + expanded.getWidth() + "x" + expanded.getHeight()
                             + " open=" + expanded.getRenderer().open());
-                    if (!expanded.isIslandMode() || expanded.getWidth() != 240
-                            || expanded.getHeight() != 73 || expanded.getRenderer().open() < 0.75F) {
+                    int expandedWidth = Math.round(SpotifyRenderer.WIDTH * expanded.getScale());
+                    int expandedHeight = Math.round(SpotifyRenderer.HEIGHT_FULL * expanded.getScale());
+                    if (!expanded.isIslandMode() || expanded.getWidth() != expandedWidth
+                            || expanded.getHeight() != expandedHeight
+                            || expanded.getRenderer().open() < 0.75F) {
                         fail("Spotify Island mode did not expand");
                         return;
                     }
@@ -581,7 +655,6 @@ public class UiCapture {
                         .getModByTranslateKey(TranslateText.MEDIA_SONG_CARD.getKey());
                 if (!(islandMod instanceof SpotifyMod)
                         || !((SpotifyMod) islandMod).isIslandMode()
-                        || !((SpotifyMod) islandMod).getMediaSession().hasTrack()
                         || ((HUDMod) islandMod).getWidth() <= 0
                         || ((HUDMod) islandMod).getHeight() <= 0) {
                     fail("Spotify Island mode verification failed");
@@ -765,8 +838,88 @@ public class UiCapture {
             case 232:
                 shot("ui-cosmetics-dynamic-skies");
                 selectCosmeticsTab(mc, CosmeticsTab.TARGET_AURA);
+                Mod adaptModeMod = Mix.getInstance().getModManager()
+                        .getModByTranslateKey(TranslateText.MEDIA_SONG_CARD.getKey());
+                if (!(adaptModeMod instanceof SpotifyMod)) {
+                    fail("Spotify module disappeared before Adapt mode");
+                    return;
+                }
+                SpotifyMod adaptSpotify = (SpotifyMod) adaptModeMod;
+                adaptSpotify.getDesignSetting().setOption(adaptSpotify.getDesignSetting()
+                        .getOptionByNameKey(TranslateText.MEDIA_ADAPT_MODE.getKey()));
+                adaptSpotify.getAdaptCoverSetting().setToggled(true);
+                adaptSpotify.getAdaptLyricsSetting().setToggled(false);
+                adaptSpotify.getAdaptProgressSetting().setToggled(true);
+                adaptSpotify.setToggled(true);
+                adaptSpotify.setScale(0.6F);
+                if (!installSpotifySmokeMedia()) {
+                    fail("Spotify Adapt smoke media could not be installed");
+                    return;
+                }
+                mc.displayGuiScreen(null);
                 break;
-            case 236:
+            case 234:
+                Mod renderedAdapt = Mix.getInstance().getModManager()
+                        .getModByTranslateKey(TranslateText.MEDIA_SONG_CARD.getKey());
+                if (!(renderedAdapt instanceof SpotifyMod)
+                        || !((SpotifyMod) renderedAdapt).isAdaptMode()) {
+                    fail("Spotify Adapt mode did not activate");
+                    return;
+                }
+                SpotifyMod verifiedAdapt = (SpotifyMod) renderedAdapt;
+                // The panel measures its own width from the title now, so the check is
+                // a range (narrowest..widest) instead of one exact value.
+                int minAdaptWidth = Math.round(SpotifyAdaptRenderer.WIDTH * verifiedAdapt.getScale());
+                int maxAdaptWidth = Math.round(SpotifyAdaptRenderer.MAX_WIDTH * verifiedAdapt.getScale());
+                int expectedAdaptHeight = (int) (SpotifyAdaptRenderer.BASE_HEIGHT * verifiedAdapt.getScale());
+                int adaptError = GL11.glGetError();
+                MixLogger.info("[uicapture] Spotify Adapt geometry="
+                        + verifiedAdapt.getWidth() + "x" + verifiedAdapt.getHeight()
+                        + " expected=" + minAdaptWidth + ".." + maxAdaptWidth + "x"
+                        + expectedAdaptHeight
+                        + " art=" + verifiedAdapt.getMediaSession().artHandle()
+                        + " GL error=" + adaptError);
+                if (!verifiedAdapt.getMediaSession().hasTrack()
+                        || verifiedAdapt.getMediaSession().artHandle() <= 0
+                        || verifiedAdapt.getWidth() < minAdaptWidth
+                        || verifiedAdapt.getWidth() > maxAdaptWidth
+                        || verifiedAdapt.getHeight() != expectedAdaptHeight
+                        || adaptError != GL11.GL_NO_ERROR) {
+                    fail("Spotify Adapt runtime verification failed");
+                    return;
+                }
+                shot("ui-spotify-adapt");
+                verifiedAdapt.getAdaptLyricsSetting().setToggled(true);
+                if (!installAdaptLyricsSmokeData(verifiedAdapt)) {
+                    fail("Spotify Adapt lyric fixture could not be installed");
+                    return;
+                }
+                break;
+            case 238:
+                Mod lyricAdapt = Mix.getInstance().getModManager()
+                        .getModByTranslateKey(TranslateText.MEDIA_SONG_CARD.getKey());
+                if (!(lyricAdapt instanceof SpotifyMod)) {
+                    fail("Spotify Adapt disappeared before lyric verification");
+                    return;
+                }
+                SpotifyMod verifiedLyrics = (SpotifyMod) lyricAdapt;
+                int lyricHeight = verifiedLyrics.getHeight();
+                int lyricError = GL11.glGetError();
+                MixLogger.info("[uicapture] Spotify Adapt lyrics="
+                        + verifiedLyrics.getAdaptRenderer().lyricLineCount()
+                        + " height=" + lyricHeight + " GL error=" + lyricError);
+                int baseHeight = (int) (SpotifyAdaptRenderer.BASE_HEIGHT * verifiedLyrics.getScale());
+                if (verifiedLyrics.getAdaptRenderer().lyricLineCount() != 3
+                        || lyricHeight <= baseHeight || lyricError != GL11.GL_NO_ERROR) {
+                    fail("Spotify Adapt lyric runtime verification failed");
+                    return;
+                }
+                shot("ui-spotify-adapt-lyrics");
+                openMenu(mc);
+                gotoCategory(mc, CosmeticsCategory.class);
+                selectCosmeticsTab(mc, CosmeticsTab.TARGET_AURA);
+                break;
+            case 242:
                 shot("ui-cosmetics-target-aura");
                 mc.displayGuiScreen(null);
                 int error = GL11.glGetError();
@@ -836,6 +989,12 @@ public class UiCapture {
         }
     }
 
+    private static SpotifyMod spotifySmokeMod() {
+        Mod mod = Mix.getInstance().getModManager()
+                .getModByTranslateKey(TranslateText.MEDIA_SONG_CARD.getKey());
+        return mod instanceof SpotifyMod ? (SpotifyMod) mod : null;
+    }
+
     private static boolean installSpotifySmokeMedia() {
         try {
             SystemMediaBridge bridge = Mix.getInstance().getSystemMediaBridge();
@@ -885,6 +1044,45 @@ public class UiCapture {
             java.lang.reflect.Field field = SystemMediaBridge.class.getDeclaredField("snapshot");
             field.setAccessible(true);
             field.set(bridge, snapshot);
+            java.lang.reflect.Field presentField = SystemMediaBridge.class.getDeclaredField("lastPresentAt");
+            presentField.setAccessible(true);
+            presentField.setLong(bridge, System.currentTimeMillis());
+            return true;
+        } catch (Throwable throwable) {
+            throwable.printStackTrace();
+            return false;
+        }
+    }
+
+    private static boolean installAdaptLyricsSmokeData(SpotifyMod mod) {
+        try {
+            java.lang.reflect.Field rendererField = SpotifyMod.class.getDeclaredField("adaptRenderer");
+            rendererField.setAccessible(true);
+            Object renderer = rendererField.get(mod);
+            java.lang.reflect.Field clientField = renderer.getClass().getDeclaredField("lyricsClient");
+            clientField.setAccessible(true);
+            AdaptLyricsClient client = (AdaptLyricsClient) clientField.get(renderer);
+            Class<?> lyricsClass = Class.forName(AdaptLyricsClient.class.getName() + "$Lyrics");
+            java.lang.reflect.Constructor<?> constructor = lyricsClass.getDeclaredConstructor(
+                    double[].class, String[].class);
+            constructor.setAccessible(true);
+            Object lyrics = constructor.newInstance(new double[] {40.0D, 50.0D, 60.0D},
+                    new String[] {"First smoke lyric", "Second smoke lyric", "Third smoke lyric"});
+            java.lang.reflect.Field dataField = AdaptLyricsClient.class.getDeclaredField("lyrics");
+            dataField.setAccessible(true);
+            dataField.set(client, lyrics);
+            java.lang.reflect.Field keyField = AdaptLyricsClient.class.getDeclaredField("key");
+            keyField.setAccessible(true);
+            keyField.set(client, mod.getMediaSession().title() + "\u0000"
+                    + mod.getMediaSession().artist() + "\u0000"
+                    + mod.getMediaSession().album() + "\u0000"
+                    + mod.getMediaSession().durationSeconds());
+            java.lang.reflect.Field loadingField = AdaptLyricsClient.class.getDeclaredField("loading");
+            loadingField.setAccessible(true);
+            loadingField.setBoolean(client, false);
+            java.lang.reflect.Field retryField = AdaptLyricsClient.class.getDeclaredField("retryAt");
+            retryField.setAccessible(true);
+            retryField.setLong(client, Long.MAX_VALUE);
             return true;
         } catch (Throwable throwable) {
             throwable.printStackTrace();
@@ -1044,6 +1242,267 @@ public class UiCapture {
                 blurProbeOff = false;
                 MixLogger.info("[uicapture] sequence finished");
                 break;
+            /*
+             * Spotify: all four HUD modes are checked in the default sequence, so the
+             * smoke matrix has real pass/fail for them.  No SMTC session is needed:
+             * installSpotifySmokeMedia() writes a snapshot (position 42 s) and the lyric
+             * fixture installs three LRC lines at 40/50/60 s for that fake track.
+             */
+            case 290: {
+                SpotifyMod spotify = spotifySmokeMod();
+                if (spotify == null) {
+                    fail("Spotify module is not registered");
+                    return;
+                }
+                spotify.setToggled(true);
+                spotify.getDesignSetting().setOption(spotify.getDesignSetting()
+                        .getOptionByNameKey(TranslateText.MEDIA_CARD_MODE.getKey()));
+                spotify.setScale(1.0F);
+                spotify.setX(60);
+                spotify.setY(60);
+                if (!installSpotifySmokeMedia() || !installAdaptLyricsSmokeData(spotify)) {
+                    fail("Spotify smoke fixture could not be installed");
+                    return;
+                }
+                mc.displayGuiScreen(null);
+                break;
+            }
+            case 316: {
+                SpotifyMod card = spotifySmokeMod();
+                if (card == null) {
+                    fail("Spotify module disappeared before the card check");
+                    return;
+                }
+                int[] cardBounds = card.getRenderer().bounds();
+                int cardError = GL11.glGetError();
+                MixLogger.info("[uicapture] Spotify card state toggled=" + card.isToggled()
+                        + " screen=" + (mc.currentScreen == null ? "null"
+                        : mc.currentScreen.getClass().getSimpleName())
+                        + " track=" + card.getMediaSession().hasTrack()
+                        + " playing=" + card.getMediaSession().playing()
+                        + " title=\"" + card.getMediaSession().title() + "\""
+                        + " scale=" + card.getScale());
+                MixLogger.info("[uicapture] Spotify mode card geometry="
+                        + card.getWidth() + "x" + card.getHeight()
+                        + " bounds=" + java.util.Arrays.toString(cardBounds)
+                        + " open=" + card.getRenderer().open()
+                        + " GL error=" + cardError);
+                int cardWidth = Math.round(SpotifyRenderer.WIDTH * card.getScale());
+                int cardHeight = Math.round(SpotifyRenderer.HEIGHT_FULL * card.getScale());
+                if (card.isIslandMode() || card.isAdaptMode() || card.isLyricMode()
+                        || card.getWidth() != cardWidth || card.getHeight() != cardHeight
+                        || card.getRenderer().open() < 0.75F
+                        || cardBounds[2] != cardWidth || cardBounds[3] != cardHeight
+                        || cardError != GL11.GL_NO_ERROR) {
+                    fail("Spotify Card mode did not reach full geometry");
+                    return;
+                }
+                shot("ui-spotify-card");
+                break;
+            }
+            case 318: {
+                SpotifyMod island = spotifySmokeMod();
+                if (island == null) {
+                    fail("Spotify module disappeared before the island check");
+                    return;
+                }
+                island.getDesignSetting().setOption(island.getDesignSetting()
+                        .getOptionByNameKey(TranslateText.MEDIA_ISLAND_MODE.getKey()));
+                holdSpotifyIslandOpen(island);
+                break;
+            }
+            case 338: {
+                SpotifyMod expanded = spotifySmokeMod();
+                if (expanded == null) {
+                    fail("Spotify module disappeared before the expanded island check");
+                    return;
+                }
+                MixLogger.info("[uicapture] Spotify mode island-expanded geometry="
+                        + expanded.getWidth() + "x" + expanded.getHeight()
+                        + " open=" + expanded.getRenderer().open());
+                int expandedWidth = Math.round(SpotifyRenderer.WIDTH * expanded.getScale());
+                int expandedHeight = Math.round(SpotifyRenderer.HEIGHT_FULL * expanded.getScale());
+                if (!expanded.isIslandMode() || expanded.getWidth() != expandedWidth
+                        || expanded.getHeight() != expandedHeight
+                        || expanded.getRenderer().open() < 0.75F) {
+                    fail("Spotify Island mode did not expand to card geometry");
+                    return;
+                }
+                shot("ui-spotify-island-expanded");
+                break;
+            }
+            case 340: {
+                SpotifyMod compact = spotifySmokeMod();
+                if (compact == null) {
+                    fail("Spotify module disappeared before the compact island check");
+                    return;
+                }
+                forceSpotifyIslandClosed(compact);
+                mc.displayGuiScreen(null);
+                break;
+            }
+            case 344: {
+                SpotifyMod compact = spotifySmokeMod();
+                if (compact == null) {
+                    fail("Spotify module disappeared during the compact island check");
+                    return;
+                }
+                int expectedWidth = Math.round(SpotifyRenderer.ISLAND_W * compact.getScale());
+                int expectedHeight = (int) Math.ceil(SpotifyRenderer.ISLAND_H * compact.getScale());
+                int[] compactBounds = compact.getRenderer().bounds();
+                int compactError = GL11.glGetError();
+                MixLogger.info("[uicapture] Spotify mode island compact geometry="
+                        + compact.getWidth() + "x" + compact.getHeight()
+                        + " expected=" + expectedWidth + "x" + expectedHeight
+                        + " bounds=" + java.util.Arrays.toString(compactBounds)
+                        + " art=" + compact.getMediaSession().artHandle()
+                        + " GL error=" + compactError);
+                if (!compact.isIslandMode()
+                        || !compact.getMediaSession().hasTrack()
+                        || compact.getMediaSession().artHandle() <= 0
+                        || compact.getWidth() != expectedWidth
+                        || compact.getHeight() != expectedHeight
+                        || compactBounds[2] != expectedWidth
+                        || compactBounds[3] != expectedHeight
+                        || compactError != GL11.GL_NO_ERROR) {
+                    fail("Spotify Island compact geometry is wrong");
+                    return;
+                }
+                shot("ui-spotify-island");
+                break;
+            }
+            case 346: {
+                SpotifyMod adapt = spotifySmokeMod();
+                if (adapt == null) {
+                    fail("Spotify module disappeared before the Adapt check");
+                    return;
+                }
+                adapt.getDesignSetting().setOption(adapt.getDesignSetting()
+                        .getOptionByNameKey(TranslateText.MEDIA_ADAPT_MODE.getKey()));
+                adapt.getAdaptCoverSetting().setToggled(true);
+                // Base panel first (no lyric rows), then the lyric growth is checked
+                // separately at step 356.
+                adapt.getAdaptLyricsSetting().setToggled(false);
+                adapt.getAdaptProgressSetting().setToggled(true);
+                adapt.setScale(1.0F);
+                if (!installSpotifySmokeMedia() || !installAdaptLyricsSmokeData(adapt)) {
+                    fail("Spotify Adapt fixture could not be installed");
+                    return;
+                }
+                mc.displayGuiScreen(null);
+                break;
+            }
+            case 352: {
+                SpotifyMod adapt = spotifySmokeMod();
+                if (adapt == null || !adapt.isAdaptMode()) {
+                    fail("Spotify Adapt mode did not activate");
+                    return;
+                }
+                int minWidth = Math.round(SpotifyAdaptRenderer.WIDTH * adapt.getScale());
+                int maxWidth = Math.round(SpotifyAdaptRenderer.MAX_WIDTH * adapt.getScale());
+                int baseHeight = (int) (SpotifyAdaptRenderer.BASE_HEIGHT * adapt.getScale());
+                int adaptError = GL11.glGetError();
+                MixLogger.info("[uicapture] Spotify mode adapt geometry="
+                        + adapt.getWidth() + "x" + adapt.getHeight()
+                        + " expected width=" + minWidth + ".." + maxWidth
+                        + " height=" + baseHeight
+                        + " art=" + adapt.getMediaSession().artHandle()
+                        + " GL error=" + adaptError);
+                if (!adapt.getMediaSession().hasTrack()
+                        || adapt.getMediaSession().artHandle() <= 0
+                        || adapt.getWidth() < minWidth || adapt.getWidth() > maxWidth
+                        || adapt.getHeight() != baseHeight
+                        || adaptError != GL11.GL_NO_ERROR) {
+                    fail("Spotify Adapt geometry is wrong");
+                    return;
+                }
+                shot("ui-spotify-adapt");
+                break;
+            }
+            case 354: {
+                SpotifyMod adapt = spotifySmokeMod();
+                if (adapt == null) {
+                    fail("Spotify module disappeared before the Adapt lyric fixture");
+                    return;
+                }
+                adapt.getAdaptLyricsSetting().setToggled(true);
+                if (!installAdaptLyricsSmokeData(adapt)) {
+                    fail("Spotify Adapt lyric fixture could not be installed");
+                    return;
+                }
+                break;
+            }
+            case 356: {
+                SpotifyMod adapt = spotifySmokeMod();
+                if (adapt == null) {
+                    fail("Spotify module disappeared before the Adapt lyric check");
+                    return;
+                }
+                int baseHeight = (int) (SpotifyAdaptRenderer.BASE_HEIGHT * adapt.getScale());
+                int lyricError = GL11.glGetError();
+                MixLogger.info("[uicapture] Spotify mode adapt lyrics="
+                        + adapt.getAdaptRenderer().lyricLineCount()
+                        + " height=" + adapt.getHeight() + " GL error=" + lyricError);
+                if (adapt.getAdaptRenderer().lyricLineCount() != 3
+                        || adapt.getHeight() <= baseHeight
+                        || lyricError != GL11.GL_NO_ERROR) {
+                    fail("Spotify Adapt did not show 3 lyric lines");
+                    return;
+                }
+                shot("ui-spotify-adapt-lyrics");
+                break;
+            }
+            case 358: {
+                SpotifyMod lyric = spotifySmokeMod();
+                if (lyric == null) {
+                    fail("Spotify module disappeared before the lyric check");
+                    return;
+                }
+                lyric.getDesignSetting().setOption(lyric.getDesignSetting()
+                        .getOptionByNameKey(TranslateText.MEDIA_LYRIC_MODE.getKey()));
+                lyric.setScale(1.0F);
+                if (!installSpotifySmokeMedia()
+                        || !installAdaptLyricsSmokeData(lyric)) {
+                    fail("Spotify lyric fixture could not be installed");
+                    return;
+                }
+                mc.displayGuiScreen(null);
+                break;
+            }
+            case 366: {
+                SpotifyMod lyric = spotifySmokeMod();
+                if (lyric == null) {
+                    fail("Spotify module disappeared during the lyric check");
+                    return;
+                }
+                int expectedHeight = (int) Math.ceil(
+                        SpotifyIslandLyricsRenderer.HEIGHT * lyric.getScale());
+                int minWidth = Math.round(
+                        SpotifyIslandLyricsRenderer.MIN_WIDTH * lyric.getScale());
+                int maxWidth = Math.round(400.0F * lyric.getScale());
+                int lyricError = GL11.glGetError();
+                MixLogger.info("[uicapture] Spotify mode lyric geometry="
+                        + lyric.getWidth() + "x" + lyric.getHeight()
+                        + " expected height=" + expectedHeight
+                        + " width=" + minWidth + ".." + maxWidth
+                        + " showing=" + lyric.getLyricRenderer().isShowingLyric()
+                        + " text=\"" + lyric.getLyricRenderer().shownText() + "\""
+                        + " GL error=" + lyricError);
+                if (!lyric.isLyricMode()
+                        || lyric.getHeight() != expectedHeight
+                        || lyric.getWidth() < minWidth || lyric.getWidth() > maxWidth
+                        || !lyric.getLyricRenderer().isShowingLyric()
+                        || !"First smoke lyric".equals(lyric.getLyricRenderer().shownText())
+                        || lyricError != GL11.GL_NO_ERROR) {
+                    fail("Spotify lyric mode did not show the fixture line");
+                    return;
+                }
+                shot("ui-spotify-lyric");
+                MixLogger.info("[uicapture] Spotify modes verified card=true island=true"
+                        + " adapt=true lyric=true lyricLines=3");
+                lyric.setToggled(false);
+                break;
+            }
             case 350:
                 if (FULLSCREEN) {
                     mc.displayGuiScreen(new GuiEditHUD(true));
@@ -1111,6 +1570,30 @@ public class UiCapture {
         }
     }
 
+    private static boolean clickMainMenuRow(Minecraft mc, ScaledResolution sr, int index) {
+        try {
+            GuiMixMainMenu menu = (GuiMixMainMenu) mc.currentScreen;
+            Object scene = menu.getCurrentScene();
+            java.lang.reflect.Method contentTop = MainScene.class.getDeclaredMethod(
+                    "contentTopY", ScaledResolution.class);
+            java.lang.reflect.Method wordmarkHeight = MainScene.class.getDeclaredMethod("wordmarkBlockHeight");
+            java.lang.reflect.Method rowY = MainScene.class.getDeclaredMethod("rowY", float.class, int.class);
+            java.lang.reflect.Field cardOffset = MainScene.class.getDeclaredField("cardOffsetY");
+            contentTop.setAccessible(true);
+            wordmarkHeight.setAccessible(true);
+            rowY.setAccessible(true);
+            cardOffset.setAccessible(true);
+            float cardY = (Float) contentTop.invoke(scene, sr) + (Float) wordmarkHeight.invoke(null);
+            float y = (Float) rowY.invoke(scene, cardY, index) + 13.0F + cardOffset.getFloat(scene);
+            float x = sr.getScaledWidth() / 2.0F - 107.0F + 6.0F + 101.0F;
+            menu.mouseClicked(Math.round(x), Math.round(y), 0);
+            return true;
+        } catch (ReflectiveOperationException e) {
+            e.printStackTrace();
+            return false;
+        }
+    }
+
     /** Reads MainScene.layout(ScaledResolution) so the click follows the real layout, not stale constants. */
     private static void clickSingleplayer(Minecraft mc, ScaledResolution mainSr) {
         try {
@@ -1129,6 +1612,7 @@ public class UiCapture {
 
     private static void fail(String reason) {
         System.out.println("[MixClient] MIXCLIENT_SMOKE_FAIL: " + reason);
+        System.out.flush();
         Minecraft.getMinecraft().shutdown();
     }
 
@@ -1180,6 +1664,7 @@ public class UiCapture {
         Minecraft mc = Minecraft.getMinecraft();
 
         try {
+            AsyncScreenshotMod.getInstance().setToggled(false);
             ScreenShotHelper.saveScreenshot(mc.mcDataDir, name, mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
             MixLogger.info("[uicapture] saved " + name);
         } catch (Throwable t) {

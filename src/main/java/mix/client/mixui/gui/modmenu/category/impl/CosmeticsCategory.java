@@ -18,6 +18,7 @@ import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.Category;
 import mix.client.mixui.gui.modmenu.category.CosmeticsTab;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.cape.CapeCategory;
 import mix.client.mixui.management.cape.CapeManager;
 import mix.client.mixui.management.cape.impl.Cape;
@@ -44,6 +45,7 @@ import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.SearchUtils;
 import mix.client.mixui.utils.animation.simple.SimpleAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 import mix.client.mixui.visuals.furiah.core.FuriahRuntime;
 import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
 import mix.client.mixui.visuals.furiah.module.Module;
@@ -300,8 +302,8 @@ public class CosmeticsCategory extends Category {
                 nvg.drawText(tab.getIcon(), x + 10F, y + 8F, Color.WHITE, 10.5F, Fonts.ICON);
                 nvg.drawText(tab.getName(), x + 27F, y + 8F, Color.WHITE, 10.5F, Fonts.MEDIUM);
             } else {
-                nvg.drawRoundedRect(x, y, width, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
-                        hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+                GlassSurface.drawNested(nvg, x, y, width, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
+                        hovered ? 1F : 0F, 0F);
                 nvg.drawText(tab.getIcon(), x + 10F, y + 8F, ModMenuTheme.onSurfaceVariant(),
                         10.5F, Fonts.ICON);
                 nvg.drawText(tab.getName(), x + 27F, y + 8F, ModMenuTheme.onSurfaceVariant(),
@@ -314,12 +316,10 @@ public class CosmeticsCategory extends Category {
         if (maxScroll > 0F) {
             float leftX = startX;
             float rightX = startX + rowWidth - CHIP_HEIGHT;
-            nvg.drawRoundedRect(leftX, y, CHIP_HEIGHT, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
-                    ModMenuTheme.surfaceContainerHigh());
+            GlassSurface.drawNested(nvg, leftX, y, CHIP_HEIGHT, CHIP_HEIGHT, CHIP_HEIGHT / 2F, 0F, 0F);
             nvg.drawCenteredText(Icon.ARROW_LEFT, leftX + CHIP_HEIGHT / 2F, y + 8F,
                     ModMenuTheme.onSurfaceVariant(), 10F, Fonts.ICON);
-            nvg.drawRoundedRect(rightX, y, CHIP_HEIGHT, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
-                    ModMenuTheme.surfaceContainerHigh());
+            GlassSurface.drawNested(nvg, rightX, y, CHIP_HEIGHT, CHIP_HEIGHT, CHIP_HEIGHT / 2F, 0F, 0F);
             nvg.drawCenteredText(Icon.ARROW_RIGHT, rightX + CHIP_HEIGHT / 2F, y + 8F,
                     ModMenuTheme.onSurfaceVariant(), 10F, Fonts.ICON);
         }
@@ -332,9 +332,8 @@ public class CosmeticsCategory extends Category {
             float width = nvg.getTextWidth(category.getName(), 9.5F, Fonts.MEDIUM) + 24F;
             boolean selected = category == currentCapeCategory;
             boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, width, CAPE_FILTER_HEIGHT);
-            nvg.drawRoundedRect(x, y, width, CAPE_FILTER_HEIGHT, CAPE_FILTER_HEIGHT / 2F,
-                    selected ? ModMenuTheme.applyAlpha(accent.getColor1(), 55)
-                            : (hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow()));
+            GlassSurface.drawNested(nvg, x, y, width, CAPE_FILTER_HEIGHT, CAPE_FILTER_HEIGHT / 2F,
+                    hovered ? 1F : 0F, selected ? 0.55F : 0F);
             nvg.drawCenteredText(category.getName(), x + width / 2F, y + 7F,
                     selected ? ModMenuTheme.onPrimaryContainer() : ModMenuTheme.onSurfaceVariant(),
                     9.5F, Fonts.MEDIUM);
@@ -379,8 +378,8 @@ public class CosmeticsCategory extends Category {
                     && !CategoryIslandRenderer.overIsland(mouseX, mouseY, chipStartX, chipY,
                     chipRowWidth, CHIP_HEIGHT);
             cape.getAnimation().setAnimation(selected ? 1F : 0F, 16);
-            nvg.drawRoundedRect(cardX, cardY, cardWidth, cardHeight, 14,
-                    hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+            GlassSurface.draw(nvg, cardX, cardY, cardWidth, cardHeight, DesignTokens.RADIUS_CARD,
+                    hovered ? 1F : 0F, selected ? 0.65F : 0F);
             float selectedValue = cape.getAnimation().getValue();
             if (selectedValue > 0.01F) {
                 nvg.drawGradientOutlineRoundedRect(cardX, cardY, cardWidth, cardHeight, 14, 2F,
@@ -425,8 +424,8 @@ public class CosmeticsCategory extends Category {
         float x = getX() + MARGIN;
         float width = getWidth() - MARGIN * 2F;
         boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, width, MODULE_HEADER_HEIGHT);
-        nvg.drawRoundedRect(x, y, width, MODULE_HEADER_HEIGHT, 16,
-                hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+        GlassSurface.draw(nvg, x, y, width, MODULE_HEADER_HEIGHT, 16,
+                hovered ? 1F : 0F, animation > 0.5F ? 0.55F : 0F);
         if (animation > 0.01F) {
             nvg.drawGradientOutlineRoundedRect(x, y, width, MODULE_HEADER_HEIGHT, 16, 2F,
                     ColorUtils.applyAlpha(accent.getColor1(), (int) (animation * 255)),
@@ -475,8 +474,8 @@ public class CosmeticsCategory extends Category {
             boolean hovered = MouseUtils.isInside(mouseX, mouseY, cardX,
                     cardY, cardWidth, EFFECT_CARD_HEIGHT);
             boolean selected = effect.selected.getAsBoolean();
-            nvg.drawRoundedRect(cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT, 14,
-                    hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+            GlassSurface.draw(nvg, cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT, DesignTokens.RADIUS_CARD,
+                    hovered ? 1F : 0F, selected ? 0.65F : 0F);
             if (selected) {
                 nvg.drawGradientOutlineRoundedRect(cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT,
                         14, 2F, accent.getColor1(), accent.getColor2());
@@ -484,8 +483,7 @@ public class CosmeticsCategory extends Category {
             float previewX = cardX + 8F;
             float previewY = cardY + 8F;
             float previewWidth = cardWidth - 16F;
-            nvg.drawRoundedRect(previewX, previewY, previewWidth, EFFECT_PREVIEW_HEIGHT, 10F,
-                    ModMenuTheme.surfaceContainerHighest());
+            GlassSurface.drawNested(nvg, previewX, previewY, previewWidth, EFFECT_PREVIEW_HEIGHT, 10F, 0F, 0F);
             CosmeticsPreviewRenderer.draw(nvg, effect.preview, effect.color.get(), previewX,
                     previewY, previewWidth, EFFECT_PREVIEW_HEIGHT, time + i * 0.37D, selected);
             if (selected) {
@@ -523,16 +521,14 @@ public class CosmeticsCategory extends Category {
         float panelY = getY() + (getHeight() - panelHeight) / 2F;
         nvg.drawRoundedRect(getX(), getY(), getWidth(), getHeight(), 0,
                 new Color(0, 0, 0, 115));
-        nvg.drawRoundedRect(panelX, panelY, panelWidth, panelHeight, 18,
-                ModMenuTheme.surfaceContainerLow());
+        GlassSurface.draw(nvg, panelX, panelY, panelWidth, panelHeight, DesignTokens.RADIUS_PANEL, 0F, 0F);
         nvg.drawGradientOutlineRoundedRect(panelX, panelY, panelWidth, panelHeight, 18, 1.5F,
                 ModMenuTheme.primaryContainer(), ModMenuTheme.primaryContainer());
         nvg.drawText(settingsMod.getName(), panelX + 20F, panelY + 20F,
                 ModMenuTheme.onSurface(), 15F, Fonts.DEMIBOLD);
         nvg.drawText(TranslateText.SETTINGS.getText(), panelX + 20F, panelY + 42F,
                 ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
-        nvg.drawRoundedRect(panelX + panelWidth - 38F, panelY + 16F, 22F, 22F, 8F,
-                ModMenuTheme.surfaceContainerHigh());
+        GlassSurface.drawNested(nvg, panelX + panelWidth - 38F, panelY + 16F, 22F, 22F, 8F, 0F, 0F);
         nvg.drawCenteredText(Icon.X, panelX + panelWidth - 27F, panelY + 21F,
                 ModMenuTheme.onSurfaceVariant(), 10F, Fonts.ICON);
         if (settings.isEmpty()) {

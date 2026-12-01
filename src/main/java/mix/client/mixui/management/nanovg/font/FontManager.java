@@ -17,21 +17,29 @@ public class FontManager {
 	}
 
 	/*
-	 * MiSans khong co glyph tieng Viet (Latin Extended Additional: o, a, o huy...)
-	 * nen moi chu tieng Viet do he thong/media card gui len se thanh o vuong.
-	 * Ba subset Inter (OFL, xem META-INF/licenses/Inter-OFL.txt) di kem chi de
-	 * lam fallback: NanoVG tu lay glyph thieu tu font fallback khi ve.
+	 * Hai tang fallback sau moi font chinh (Poppins, Latin only):
+	 *  - InterViet cho tieng Viet (Latin Extended Additional: o, a, o huy...);
+	 *  - MiSans cho Trung/Nhat, vi Poppins khong co glyph CJK nen ban cn/ja se
+	 *    thanh o vuong neu thieu tang nay.
+	 * NanoVG tu lay glyph thieu tu fallback theo dung thu tu da dang ky.
 	 */
 	private void wireFallbacks(long nvg) {
 		try {
-			NanoVG.nvgAddFallbackFontId(nvg, Fonts.REGULAR.getHandle(), Fonts.VIET_REGULAR.getHandle());
-			NanoVG.nvgAddFallbackFontId(nvg, Fonts.MEDIUM.getHandle(), Fonts.VIET_MEDIUM.getHandle());
-			NanoVG.nvgAddFallbackFontId(nvg, Fonts.DEMIBOLD.getHandle(), Fonts.VIET_DEMIBOLD.getHandle());
-			NanoVG.nvgAddFallbackFontId(nvg, Fonts.SPOTIFY.getHandle(), Fonts.VIET_REGULAR.getHandle());
+			wire(nvg, Fonts.REGULAR, Fonts.VIET_REGULAR, Fonts.CJK_REGULAR);
+			wire(nvg, Fonts.MEDIUM, Fonts.VIET_MEDIUM, Fonts.CJK_MEDIUM);
+			wire(nvg, Fonts.DEMIBOLD, Fonts.VIET_DEMIBOLD, Fonts.CJK_DEMIBOLD);
+			wire(nvg, Fonts.LIGHT, Fonts.VIET_REGULAR, Fonts.CJK_REGULAR);
+			wire(nvg, Fonts.BOLD, Fonts.VIET_DEMIBOLD, Fonts.CJK_DEMIBOLD);
+			wire(nvg, Fonts.SPOTIFY, Fonts.VIET_REGULAR, Fonts.CJK_REGULAR);
 		} catch (Throwable t) {
-			MixLogger.error("Failed to wire Vietnamese font fallback",
+			MixLogger.error("Failed to wire font fallbacks",
 					t instanceof Exception ? (Exception) t : new RuntimeException(t));
 		}
+	}
+
+	private void wire(long nvg, Font primary, Font vietnamese, Font cjk) {
+		NanoVG.nvgAddFallbackFontId(nvg, primary.getHandle(), vietnamese.getHandle());
+		NanoVG.nvgAddFallbackFontId(nvg, primary.getHandle(), cjk.getHandle());
 	}
 	
 	private void loadFont(long nvg, Font font) {

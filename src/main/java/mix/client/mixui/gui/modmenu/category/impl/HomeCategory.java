@@ -9,6 +9,7 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.Category;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.account.Account;
 import mix.client.mixui.management.account.AccountManager;
 import mix.client.mixui.management.account.AvatarManager;
@@ -26,6 +27,7 @@ import mix.client.mixui.management.nanovg.font.MaterialIcons;
 import mix.client.mixui.management.profile.MenuPrefs;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ResourceLocation;
 
@@ -64,7 +66,7 @@ public class HomeCategory extends Category {
 		// Welcome hero
 		File headFile = AvatarManager.getInstance().getAvatarFile(accountManager.getCurrentAccount());
 
-		nvg.drawRoundedRect(contentX, contentY, heroWidth, heroHeight, 14, ModMenuTheme.surfaceContainer());
+		GlassSurface.draw(nvg, contentX, contentY, heroWidth, heroHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
 		nvg.drawGradientRoundedRect(contentX, contentY, 6, heroHeight, 3, currentColor.getColor1(), currentColor.getColor2());
 
 		float avatarSize = clamp(heroHeight * 0.40F, 52F, 76F);
@@ -87,7 +89,7 @@ public class HomeCategory extends Category {
 
 		String version = "MixClient " + instance.getVersion();
 		float versionWidth = nvg.getTextWidth(version, 9.5F, Fonts.MEDIUM) + 22F;
-		nvg.drawRoundedRect(textX, textY + 46F, versionWidth, 22, 11, ModMenuTheme.surfaceContainerHigh());
+		GlassSurface.drawNested(nvg, textX, textY + 46F, versionWidth, 22, 11, 0F, 0F);
 		nvg.drawCenteredText(version, textX + (versionWidth / 2F), textY + 52F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.MEDIUM);
 
 		// Changelog
@@ -95,7 +97,8 @@ public class HomeCategory extends Category {
 
 		boolean changelogHovered = MouseUtils.isInside(mouseX, mouseY, sideX, contentY, sideWidth, heroHeight);
 
-		nvg.drawRoundedRect(sideX, contentY, sideWidth, heroHeight, 14, ModMenuTheme.surfaceContainer());
+		GlassSurface.draw(nvg, sideX, contentY, sideWidth, heroHeight, DesignTokens.RADIUS_CARD,
+				changelogHovered ? 1F : 0F, 0F);
 
 		if(changelogHovered) {
 			nvg.drawOutlineRoundedRect(sideX, contentY, sideWidth, heroHeight, 14, 1F,
@@ -140,7 +143,7 @@ public class HomeCategory extends Category {
 		int favoriteCount = MenuPrefs.getInstance().getFavoriteCount();
 		int totalMods = getTotalMods();
 
-		nvg.drawRoundedRect(contentX, layout.top, contentWidth, layout.height, 14, ModMenuTheme.surfaceContainer());
+		GlassSurface.draw(nvg, contentX, layout.top, contentWidth, layout.height, DesignTokens.RADIUS_CARD, 0F, 0F);
 
 		float headerY = layout.top + 14F;
 		boolean headerHovered = MouseUtils.isInside(mouseX, mouseY, contentX, layout.top, contentWidth, 34F);
@@ -150,8 +153,8 @@ public class HomeCategory extends Category {
 
 		nvg.drawText(TranslateText.FAVORITE.getText(), contentX + 18F, headerY, ModMenuTheme.onSurface(), 13, Fonts.DEMIBOLD);
 
-		nvg.drawRoundedRect(arrowX, arrowY, arrowSize, arrowSize, arrowSize / 2F,
-				headerHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainerLow(), 160));
+		GlassSurface.drawNested(nvg, arrowX, arrowY, arrowSize, arrowSize, arrowSize / 2F,
+				headerHovered ? 1F : 0F, 0F);
 		nvg.drawCenteredText(Icon.ARROW_RIGHT, arrowX + (arrowSize / 2F), arrowY + 5.5F,
 				headerHovered ? ModMenuTheme.primary() : ModMenuTheme.onSurfaceVariant(), 12, Fonts.ICON);
 
@@ -184,8 +187,8 @@ public class HomeCategory extends Category {
 
 				m.getAnimation().setAnimation(m.isToggled() ? 1.0F : 0.0F, 11);
 
-				nvg.drawRoundedRect(rowX, rowY, layout.rowWidth, FAVORITE_ROW_HEIGHT, 8,
-						hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+				GlassSurface.drawNested(nvg, rowX, rowY, layout.rowWidth, FAVORITE_ROW_HEIGHT, 10F,
+						hovered ? 1F : 0F, 0F);
 
 				if(hovered) {
 					nvg.drawOutlineRoundedRect(rowX, rowY, layout.rowWidth, FAVORITE_ROW_HEIGHT, 8, 1F,

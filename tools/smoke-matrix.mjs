@@ -8,8 +8,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'build/dist');
 const jar = path.join(dist, 'MixClient-Launcher.jar');
 if (!fs.existsSync(jar)) throw new Error('Run npm run release:prepare before smoke tests.');
-if (process.argv.length > 2) throw new Error('smoke-matrix accepts no arguments.');
-const output = path.join(root, 'build/smoke', new Date().toISOString().replace(/[:.]/g, '-'));
+const options = process.argv.slice(2);
+const mainmenuOnly = options.length === 1 && options[0] === '--mainmenu';
+if (options.length > 0 && !mainmenuOnly) throw new Error('Usage: smoke-matrix.mjs [--mainmenu]');
+const output = path.join(root, 'build/smoke', new Date().toISOString().replace(/[:.]/g, '-')
+  + (mainmenuOnly ? '-mainmenu' : ''));
 const data = path.join(process.env.APPDATA || process.env.HOME || root, '.mixclient');
 fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(path.join(output, 'build.json'), JSON.stringify({
@@ -34,7 +37,8 @@ for (const [mode, flag, logName] of modes) {
   let consoleLog = '';
   let timedOut = false;
   let spawnError = null;
-  const child = spawn('java', ['-Dfile.encoding=UTF-8', `-Dmixclient.dist=${dist}`, '-jar', jar, flag],
+  const child = spawn('java', ['-Dfile.encoding=UTF-8', `-Dmixclient.dist=${dist}`,
+    ...(mainmenuOnly ? ['-Dmixclient.uicapture.mainmenu=true'] : []), '-jar', jar, flag],
     { cwd: root, windowsHide: true, detached: process.platform !== 'win32' });
   child.stdout.on('data', chunk => { consoleLog += chunk.toString(); });
   child.stderr.on('data', chunk => { consoleLog += chunk.toString(); });
@@ -82,21 +86,43 @@ for (const [mode, flag, logName] of modes) {
     }
   }
   const mixinFailures = gameLog.split(/\r?\n/).filter(line => line.includes('Mixin apply failed'));
+  const runtimeErrors = gameLog.split(/\r?\n/).filter(line =>
+    line.includes('NullPointerException') || line.includes('[wardrobe] model draw failed'));
   const diagnostics = {
     lwjglSealingWarnings: gameLog.includes('security seal') || gameLog.includes('trying to seal'),
     legacyForgeJarScanWarnings: gameLog.includes('probably a corrupt zip'),
-    shutdownDisplayError: gameLog.includes('java.lang.IllegalStateException: Display not created')
+    shutdownDisplayError: gameLog.includes('java.lang.IllegalStateException: Display not created'),
+    runtimeErrors
   };
-  const expectedShots = ['ui-mainmenu', 'ui-home', 'ui-module', 'ui-setting', 'ui-music', 'ui-hud'];
+  const expectedShots = mainmenuOnly
+    ? ['ui-mainmenu', 'ui-mainmenu-account', 'ui-mainmenu-wardrobe',
+      'ui-mainmenu-wardrobe-search', 'ui-mainmenu-wardrobe-effects',
+      'ui-mainmenu-wardrobe-worn', 'ui-mainmenu-wardrobe-focus']
+    : ['ui-mainmenu', 'ui-home', 'ui-module', 'ui-setting', 'ui-music', 'ui-hud'];
   const missingScreenshots = expectedShots.filter(name => !screenshots.includes(name) && !screenshots.includes(name + '.png'));
+  const previewVerified = !mainmenuOnly || /\[wardrobe\] preview pixels:.*ready=true/.test(gameLog);
+  const shotHash = name => {
+    const shot = screenshots.find(file => file === name || file === name + '.png');
+    return shot ? crypto.createHash('sha256').update(fs.readFileSync(path.join(folder, shot))).digest('hex') : null;
+  };
+  const accountHash = mainmenuOnly ? shotHash('ui-mainmenu-account') : null;
+  const wardrobeHash = mainmenuOnly ? shotHash('ui-mainmenu-wardrobe') : null;
+  const distinctMainmenuScenes = !mainmenuOnly || Boolean(accountHash && wardrobeHash && accountHash !== wardrobeHash);
+  /* The default sequence checks all four Spotify HUD modes (card/island/adapt/lyric).
+     The marker is only printed after every geometry and lyric assertion passed. */
+  const spotifyModesVerified = mainmenuOnly
+    || /\[uicapture\] Spotify modes verified card=true island=true adapt=true lyric=true lyricLines=3/.test(gameLog);
   const passed = code === 0 && !timedOut && !spawnError
     && gameLog.includes('[MixClient] MIXCLIENT_SMOKE_OK')
     && !gameLog.includes('MIXCLIENT_SMOKE_FAIL')
-    && gameLog.includes('[uicapture] world ready')
+    && (mainmenuOnly || gameLog.includes('[uicapture] world ready'))
     && !gameLog.includes('world wait timeout')
-    && mixinFailures.length === 0 && missingScreenshots.length === 0 && crashReports.length === 0;
-  results.push({ mode, passed, exitCode: code, timedOut, spawnError,
-    durationMs: Date.now() - started, screenshots, missingScreenshots, mixinFailures, diagnostics, crashReports,
+    && mixinFailures.length === 0 && runtimeErrors.length === 0
+    && missingScreenshots.length === 0 && crashReports.length === 0
+    && previewVerified && distinctMainmenuScenes && spotifyModesVerified;
+  results.push({ mode, mainmenuOnly, passed, previewVerified, distinctMainmenuScenes, spotifyModesVerified,
+    exitCode: code, timedOut, spawnError,
+    durationMs: Date.now() - started, screenshots, missingScreenshots, mixinFailures, runtimeErrors, diagnostics, crashReports,
     dangoUnavailable: gameLog.includes('available=false') });
   fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify(results, null, 2) + '\n');
   console.log(`Smoke ${mode}: ${passed ? 'PASS' : 'FAIL'} (${screenshots.length} screenshots)`);

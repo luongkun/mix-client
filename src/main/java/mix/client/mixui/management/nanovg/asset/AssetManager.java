@@ -27,9 +27,8 @@ public class AssetManager {
 	private HashMap<Integer, Integer> glTextureCache = new HashMap<Integer, Integer>();
 	private HashMap<String, NVGAsset> svgCache = new HashMap<String, NVGAsset>();
 	
-	// File name -> the cache key that file name currently owns. Avatar textures are rewritten
-	// in place (a freshly downloaded face replaces the placeholder of the same name), so a pure
-	// file name key would keep serving the first bytes it ever saw until the game restarts.
+	// Absolute file path -> the cache key that file currently owns. Avatar textures are rewritten
+	// in place, and different cache directories may contain files with the same basename.
 	private HashMap<String, String> fileCacheKeys = new HashMap<String, String>();
 	
 	public boolean loadImage(long nvg, int texture, float width, float height) {
@@ -64,14 +63,14 @@ public class AssetManager {
 	}
 	
 	private String getFileCacheKey(File file) {
-		return "file:" + file.getName() + ":" + file.length() + ":" + file.lastModified();
+		return "file:" + file.getAbsolutePath() + ":" + file.length() + ":" + file.lastModified();
 	}
 	
 	public boolean loadImage(long nvg, File file) {
 		
-		String name = file.getName();
+		String lookup = file.getAbsolutePath();
 		String key = getFileCacheKey(file);
-		String cachedKey = fileCacheKeys.get(name);
+		String cachedKey = fileCacheKeys.get(lookup);
 		
 		if(cachedKey != null && !cachedKey.equals(key)) {
 			
@@ -81,7 +80,7 @@ public class AssetManager {
 				NanoVG.nvgDeleteImage(nvg, stale.getImage());
 			}
 			
-			fileCacheKeys.remove(name);
+			fileCacheKeys.remove(lookup);
 			cachedKey = null;
 		}
 		
@@ -95,7 +94,7 @@ public class AssetManager {
 				MixLogger.error("Failed to decode image: " + file, e);
 				return false;
 			}
-			fileCacheKeys.put(name, key);
+			fileCacheKeys.put(lookup, key);
 			
 			return true;
 		}
@@ -192,7 +191,7 @@ public class AssetManager {
 	
 	public int getImage(File file) {
 		
-		String key = fileCacheKeys.get(file.getName());
+		String key = fileCacheKeys.get(file.getAbsolutePath());
 		
 		if(key == null) {
 			key = getFileCacheKey(file);
@@ -214,7 +213,7 @@ public class AssetManager {
 	
 	public void removeImage(long nvg, File file) {
 		
-		String key = fileCacheKeys.remove(file.getName());
+		String key = fileCacheKeys.remove(file.getAbsolutePath());
 		
 		if(key != null) {
 			

@@ -11,6 +11,7 @@ import mix.client.mixui.gui.modmenu.category.Category;
 import mix.client.mixui.gui.modmenu.category.impl.setting.SettingScene;
 import mix.client.mixui.gui.modmenu.category.impl.setting.impl.AppearanceScene;
 import mix.client.mixui.gui.modmenu.category.impl.setting.impl.LanguageScene;
+import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Fonts;
@@ -19,6 +20,7 @@ import mix.client.mixui.utils.animation.normal.Animation;
 import mix.client.mixui.utils.animation.normal.Direction;
 import mix.client.mixui.utils.animation.normal.other.SmoothStepAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 
 public class SettingCategory extends Category {
 
@@ -86,10 +88,10 @@ public class SettingCategory extends Category {
 			float cardWidth = getWidth() - MARGIN * 2F;
 			boolean hovered = MouseUtils.isInside(mouseX, mouseY, cardX, offsetY, cardWidth, CARD_HEIGHT);
 
-			nvg.drawRoundedRect(cardX, offsetY, cardWidth, CARD_HEIGHT, 12,
-					hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerLow());
+			GlassSurface.draw(nvg, cardX, offsetY, cardWidth, CARD_HEIGHT, DesignTokens.RADIUS_CARD,
+					hovered ? 1F : 0F, 0F);
 
-			nvg.drawRoundedRect(cardX + 14F, offsetY + 14F, 44F, 44F, 12F, ModMenuTheme.surfaceContainerHigh());
+			GlassSurface.drawNested(nvg, cardX + 14F, offsetY + 14F, 44F, 44F, 12F, 0F, 0F);
 			nvg.drawCenteredText(scene.getIcon(), cardX + 36F, offsetY + 26F,
 					ModMenuTheme.onSurfaceVariant(), 19, Fonts.ICON);
 
@@ -97,8 +99,8 @@ public class SettingCategory extends Category {
 			nvg.drawText(scene.getDescription(), cardX + 72F, offsetY + 40F,
 					ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
 
-			nvg.drawRoundedRect(cardX + cardWidth - 38F, offsetY + 19F, 24F, 24F, 12F,
-					ModMenuTheme.surfaceContainerHigh());
+			GlassSurface.drawNested(nvg, cardX + cardWidth - 38F, offsetY + 19F, 24F, 24F, 12F,
+					hovered ? 1F : 0F, 0F);
 			nvg.drawCenteredText(Icon.ARROW_RIGHT, cardX + cardWidth - 26F, offsetY + 24F,
 					ModMenuTheme.onSurfaceVariant(), 12, Fonts.ICON);
 
@@ -117,11 +119,11 @@ public class SettingCategory extends Category {
 			float headerY = getY() + 8F;
 			float headerWidth = getWidth() - MARGIN * 2F;
 
-			nvg.drawRoundedRect(headerX, headerY, headerWidth, 44F, 12, ModMenuTheme.surfaceContainerLow());
+			GlassSurface.draw(nvg, headerX, headerY, headerWidth, 44F, 12, 0F, 0F);
 
 			boolean backHovered = MouseUtils.isInside(mouseX, mouseY, headerX + 6F, headerY + 6F, 32F, 32F);
-			nvg.drawRoundedRect(headerX + 6F, headerY + 6F, 32F, 32F, 16F,
-					backHovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+			GlassSurface.drawNested(nvg, headerX + 6F, headerY + 6F, 32F, 32F, 16F,
+					backHovered ? 1F : 0F, 0F);
 			nvg.drawCenteredText(Icon.ARROW_LEFT, headerX + 22F, headerY + 15F,
 					ModMenuTheme.onSurface(), 15, Fonts.ICON);
 

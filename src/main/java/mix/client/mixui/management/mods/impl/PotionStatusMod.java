@@ -2,6 +2,7 @@ package mix.client.mixui.management.mods.impl;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.management.event.EventTarget;
@@ -26,7 +27,8 @@ public class PotionStatusMod extends HUDMod {
 	
 	private BooleanSetting compactSetting = new BooleanSetting(TranslateText.COMPACT, this, false);
 	
-	private Collection<PotionEffect> potions;
+	/* Set by onUpdate, but the HUD can render on the first frame after a world join, before any tick. */
+	private Collection<PotionEffect> potions = Collections.emptyList();
 	
 	public PotionStatusMod() {
 		super(TranslateText.POTION_STATUS, TranslateText.POTION_STATUS_DESCRIPTION);

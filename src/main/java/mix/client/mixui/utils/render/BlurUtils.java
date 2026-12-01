@@ -214,6 +214,10 @@ public class BlurUtils {
 		}
 	}
 
+	public static int getBlurredTexture() {
+		return OpenGlHelper.isFramebufferEnabled() && isReady() ? source.framebufferTexture : 0;
+	}
+
 	private static boolean isReady() {
 		return blurShader != null && source != null && source.framebufferTexture > 0
 				&& ((IMixinShaderGroup) blurShader).getListShaders().size() >= 2;

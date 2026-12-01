@@ -1,7 +1,7 @@
 {
   "name": "mixclient-launcher",
   "private": true,
-  "version": "1.9.16",
+  "version": "1.9.18",
   "description": "Mix Client desktop launcher",
   "author": "Mix Client",
   "type": "module",
@@ -17,6 +17,8 @@
     "release:prepare": "node ../tools/release.mjs --prepare-only",
     "release:github": "node ../tools/publish-github-release.mjs",
     "smoke:matrix": "node ../tools/smoke-matrix.mjs",
+    "smoke:mainmenu": "node ../tools/smoke-matrix.mjs --mainmenu",
+    "test:regression": "node --experimental-vm-modules --test ../tools/regression/launcher.test.mjs",
     "manifest": "node ../tools/make-update-manifest.mjs"
   },
   "dependencies": {},

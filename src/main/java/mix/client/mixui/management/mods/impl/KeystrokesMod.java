@@ -60,25 +60,25 @@ public class KeystrokesMod extends HUDMod {
 		// W
 		this.save();
 		this.scale(32, 0, 28, 28, animations[0].getValue());
-		this.drawRoundedRect(32, 0, 28, 28, 6, this.getFontColor((int) (120 * animations[0].getValue())));
+		this.drawGlassNested(32, 0, 28, 28, 6, animations[0].getValue(), 0F);
 		this.restore();
 		
 		// A
 		this.save();
 		this.scale(0, 32, 28, 28, animations[1].getValue());
-		this.drawRoundedRect(0, 32, 28, 28, 6, this.getFontColor((int) (120 * animations[1].getValue())));
+		this.drawGlassNested(0, 32, 28, 28, 6, animations[1].getValue(), 0F);
 		this.restore();
 		
 		// S
 		this.save();
 		this.scale(32, 32, 28, 28, animations[2].getValue());
-		this.drawRoundedRect(32, 32, 28, 28, 6, this.getFontColor((int) (120 * animations[2].getValue())));
+		this.drawGlassNested(32, 32, 28, 28, 6, animations[2].getValue(), 0F);
 		this.restore();
 		
 		// D
 		this.save();
 		this.scale(64, 32, 28, 28, animations[3].getValue());
-		this.drawRoundedRect(64, 32, 28, 28, 6, this.getFontColor((int) (120 * animations[3].getValue())));
+		this.drawGlassNested(64, 32, 28, 28, 6, animations[3].getValue(), 0F);
 		this.restore();
 		
 		if(!unmarkedSetting.isToggled()) {
@@ -94,7 +94,7 @@ public class KeystrokesMod extends HUDMod {
 			
 			this.save();
 			this.scale(0, 64, (28 * 3) + 8, 22, animations[4].getValue());
-			this.drawRoundedRect(0, 64, (28 * 3) + 8, 22, 6, this.getFontColor((int) (120 * animations[4].getValue())));
+			this.drawGlassNested(0, 64, (28 * 3) + 8, 22, 6, animations[4].getValue(), 0F);
 			this.restore();
 			
 			if(!unmarkedSetting.isToggled()) {

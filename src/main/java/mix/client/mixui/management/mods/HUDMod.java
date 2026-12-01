@@ -14,6 +14,7 @@ import mix.client.mixui.management.mods.settings.impl.combo.Option;
 import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Font;
 import mix.client.mixui.utils.ColorUtils;
+import mix.client.mixui.utils.render.GlassSurface;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.util.ResourceLocation;
 
@@ -191,6 +192,14 @@ public class HUDMod extends Mod {
 	public void drawRoundedRect(float addX, float addY, float width, float height, float radius) {
 		drawRoundedRect(addX, addY, width, height, radius, this.getFontColor());
 	}
+
+	public void drawGlassNested(float addX, float addY, float width, float height, float radius,
+			float hover, float active) {
+		Mix instance = Mix.getInstance();
+		NanoVGManager nvg = instance.getNanoVGManager();
+		GlassSurface.drawNested(nvg, x + (addX * scale), y + (addY * scale),
+				width * scale, height * scale, radius * scale, hover, active);
+	}
 	
 	public void drawBackground(float addX, float addY, float width, float height, float radius) {
 		drawBackground(addX, addY, width, height, radius, 1.0F);
@@ -220,7 +229,12 @@ public class HUDMod extends Mod {
 		float lastHeight = height * scale;
 		float x = this.x + (addX * scale);
 		float y = this.y + (addY * scale);
-		
+
+		if (isLiquidGlass) {
+			GlassSurface.draw(nvg, x, y, lastWidth, lastHeight, radius * scale, 0F, 0F);
+			return;
+		}
+
 		if(alpha > 0.01F && (isNormal || isVanilla || isShadow || isDark || isLight || isLiquidGlass)) {
 			nvg.drawShadow(x, y, lastWidth, lastHeight, radius, Math.max(1, Math.round(7.0F * alpha)));
 		}else if(alpha > 0.01F && (isGlow || isVanillaGlow)) {
@@ -239,20 +253,7 @@ public class HUDMod extends Mod {
 					ColorUtils.applyAlpha(currentColor.getColor2(), (int)(255 * alpha)));
 		}
 		
-		if(isLiquidGlass) {
-			nvg.drawVerticalGradientRoundedRect(x, y, lastWidth, lastHeight, radius,
-					new Color(66, 77, 90, (int)(132 * alpha)),
-					new Color(12, 16, 21, (int)(218 * alpha)));
-			nvg.drawOutlineRoundedRect(x + 0.5F, y + 0.5F, lastWidth - 1.0F, lastHeight - 1.0F,
-					Math.max(0.0F, radius - 0.5F), 1.0F,
-					new Color(226, 235, 244, (int)(52 * alpha)));
-			float highlightHeight = Math.min(lastHeight * 0.45F, 12.0F);
-			nvg.drawVerticalGradientRoundedRectVarying(x + 1.0F, y + 1.0F,
-					lastWidth - 2.0F, highlightHeight, Math.max(0.0F, radius - 1.0F),
-					Math.max(0.0F, radius - 1.0F), 0.0F, 0.0F,
-					new Color(255, 255, 255, (int)(30 * alpha)),
-					new Color(255, 255, 255, 0));
-		}else if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
+		if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
 			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(0, 0, 0, (int)(100 * alpha)));
 		}else if(isNormal || isGlow) {
 			nvg.drawGradientRoundedRect(x, y, lastWidth, lastHeight, radius,
