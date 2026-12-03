@@ -9,15 +9,22 @@ public class Fonts {
 	
 	private static final String PATH = "mixclient/fonts/";
 	
-	public static final Font LIGHT = new Font("light", new ResourceLocation(PATH + "poppins-light.ttf"));
-	public static final Font REGULAR = new Font("regular", new ResourceLocation(PATH + "poppins-regular.ttf"));
-	public static final Font MEDIUM = new Font("medium", new ResourceLocation(PATH + "poppins-medium.ttf"));
-	public static final Font DEMIBOLD = new Font("demi-bold", new ResourceLocation(PATH + "poppins-semibold.ttf"));
-	public static final Font BOLD = new Font("bold", new ResourceLocation(PATH + "poppins-bold.ttf"));
 	/*
-	 * Poppins is Latin only, so the cn/ja language files would render as empty
-	 * boxes on the new primary faces. MiSans stays in resources purely as the
-	 * CJK fallback behind Poppins (see FontManager.wireFallbacks).
+	 * Pretendard (SIL OFL 1.1, see Pretendard-OFL.txt in this folder) replaces
+	 * Poppins. The bundled TTFs are Latin-subsetted (U+0020-00FF, general
+	 * punctuation, currency) to about 33 KB each; Vietnamese and CJK still fall
+	 * back to InterViet and MiSans below. "alternative" TTFs are used because
+	 * NanoVG's stb_truetype loader cannot read the CFF-based OTF releases.
+	 */
+	public static final Font LIGHT = new Font("light", new ResourceLocation(PATH + "pretendard-light.ttf"));
+	public static final Font REGULAR = new Font("regular", new ResourceLocation(PATH + "pretendard-regular.ttf"));
+	public static final Font MEDIUM = new Font("medium", new ResourceLocation(PATH + "pretendard-medium.ttf"));
+	public static final Font DEMIBOLD = new Font("demi-bold", new ResourceLocation(PATH + "pretendard-semibold.ttf"));
+	public static final Font BOLD = new Font("bold", new ResourceLocation(PATH + "pretendard-bold.ttf"));
+	/*
+	 * The primary faces are Latin only, so the cn/ja language files would render
+	 * as empty boxes without MiSans. It stays in resources purely as the CJK
+	 * fallback behind Pretendard (see FontManager.wireFallbacks).
 	 */
 	public static final Font CJK_REGULAR = new Font("cjk-regular", new ResourceLocation(PATH + "MiSans-Regular.ttf"));
 	public static final Font CJK_MEDIUM = new Font("cjk-medium", new ResourceLocation(PATH + "MiSans-Medium.ttf"));

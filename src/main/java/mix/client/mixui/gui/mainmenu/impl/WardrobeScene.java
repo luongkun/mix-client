@@ -512,6 +512,11 @@ public class WardrobeScene extends MainMenuScene {
         boolean colorMaterialEnabled = GL11.glIsEnabled(GL11.GL_COLOR_MATERIAL);
         boolean rescaleNormalEnabled = GL11.glIsEnabled(GL12.GL_RESCALE_NORMAL);
         boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        /* Shader packs and the sky pass leave GL_GEQUAL or a cleared-with-mask-off
+           depth region behind; with a rotating model that makes the far faces win
+           and the body reads as transparent. Pin the function and remember it. */
+        int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        int frontFace = GL11.glGetInteger(GL11.GL_FRONT_FACE);
         int blendSrcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
         int blendDstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int blendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
@@ -527,10 +532,16 @@ public class WardrobeScene extends MainMenuScene {
         GL11.glScissor(scissorX, scissorY, scissorWidth, scissorHeight);
         GlStateManager.pushMatrix();
         try {
-            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            /* Depth mask before the clear: glClear is masked out when the depth
+               write mask is off, which left the previous frame's depth in place. */
             GlStateManager.enableDepth();
+            GlStateManager.depthFunc(GL11.GL_LEQUAL);
             GlStateManager.depthMask(true);
-            GlStateManager.disableCull();
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            /* Cull the inside of the model: even if a driver ignores the depth
+               region, no back face can paint over the skin any more. */
+            GlStateManager.enableCull();
+            GL11.glFrontFace(GL11.GL_CCW);
             GlStateManager.enableBlend();
             GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
             GlStateManager.enableAlpha();
@@ -602,6 +613,8 @@ public class WardrobeScene extends MainMenuScene {
                 GlStateManager.disableDepth();
             }
             GlStateManager.depthMask(depthMask);
+            GlStateManager.depthFunc(depthFunc);
+            GL11.glFrontFace(frontFace);
             if (alphaEnabled) {
                 GlStateManager.enableAlpha();
             } else {

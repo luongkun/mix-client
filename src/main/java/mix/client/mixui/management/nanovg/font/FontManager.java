@@ -17,9 +17,9 @@ public class FontManager {
 	}
 
 	/*
-	 * Hai tang fallback sau moi font chinh (Poppins, Latin only):
+	 * Hai tang fallback sau moi font chinh (Pretendard, Latin only):
 	 *  - InterViet cho tieng Viet (Latin Extended Additional: o, a, o huy...);
-	 *  - MiSans cho Trung/Nhat, vi Poppins khong co glyph CJK nen ban cn/ja se
+	 *  - MiSans cho Trung/Nhat, vi Pretendard khong co glyph CJK nen ban cn/ja se
 	 *    thanh o vuong neu thieu tang nay.
 	 * NanoVG tu lay glyph thieu tu fallback theo dung thu tu da dang ky.
 	 */

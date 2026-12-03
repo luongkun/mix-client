@@ -121,8 +121,11 @@ public class ScreenshotManager {
 				
 				if(FileUtils.getExtension(f).equals("png")) {
 					if(!removeScreenshots.contains(f) && getScreenshotByFile(f) == null) {
+						/* No eager NanoVG upload here: the gallery lazily loads a file the
+						   first time it actually draws it. Uploading every screenshot at
+						   Mix.start() decoded hundreds of full-HD PNGs on the client
+						   thread and left the splash hanging for ~40 s. */
 						screenshots.add(new Screenshot(f));
-						Mix.getInstance().getNanoVGManager().loadImage(f);
 					}
 				}
 			}
