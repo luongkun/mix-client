@@ -6,6 +6,7 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -517,6 +518,14 @@ public class WardrobeScene extends MainMenuScene {
            and the body reads as transparent. Pin the function and remember it. */
         int depthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
         int frontFace = GL11.glGetInteger(GL11.GL_FRONT_FACE);
+        /* Shaders may also compress the depth range or leave polygon offset on;
+           either makes front faces lose against the cleared depth and the body
+           reads as see-through even with the right depth function. */
+        if (depthRangeState == null) {
+            depthRangeState = BufferUtils.createFloatBuffer(16);
+        }
+        GL11.glGetFloat(GL11.GL_DEPTH_RANGE, depthRangeState);
+        boolean polygonOffsetEnabled = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
         int blendSrcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
         int blendDstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int blendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
@@ -537,7 +546,10 @@ public class WardrobeScene extends MainMenuScene {
             GlStateManager.enableDepth();
             GlStateManager.depthFunc(GL11.GL_LEQUAL);
             GlStateManager.depthMask(true);
+            GlStateManager.disablePolygonOffset();
             GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            logModelDepthProbe();
+            GL11.glDepthRange(0.0D, 1.0D);
             /* Cull the inside of the model: even if a driver ignores the depth
                region, no back face can paint over the skin any more. */
             GlStateManager.enableCull();
@@ -614,6 +626,12 @@ public class WardrobeScene extends MainMenuScene {
             }
             GlStateManager.depthMask(depthMask);
             GlStateManager.depthFunc(depthFunc);
+            restoreDepthRange();
+            if (polygonOffsetEnabled) {
+                GlStateManager.enablePolygonOffset();
+            } else {
+                GlStateManager.disablePolygonOffset();
+            }
             GL11.glFrontFace(frontFace);
             if (alphaEnabled) {
                 GlStateManager.enableAlpha();
@@ -2007,6 +2025,37 @@ public class WardrobeScene extends MainMenuScene {
     }
 
     private boolean modelProbed;
+
+    /* Logs the depth state before the clear once per session, always on (even
+       without UiCapture) so a real launcher session with Forge and external
+       mods leaves evidence in latest.log if the preview still reads hollow. */
+    /** Puts back the depth range an external mod had before the preview. */
+    private void restoreDepthRange() {
+        if (depthRangeState != null && depthRangeState.capacity() >= 2) {
+            GL11.glDepthRange(depthRangeState.get(0), depthRangeState.get(1));
+        }
+    }
+
+    private void logModelDepthProbe() {
+        if (depthProbeLogged) {
+            return;
+        }
+        depthProbeLogged = true;
+        try {
+            mix.client.mixui.logger.MixLogger.info("[wardrobe] depth state:"
+                    + " savedRange=[" + (depthRangeState == null ? "na" : depthRangeState.get(0) + "," + depthRangeState.get(1)) + "]"
+                    + " depthBits=" + GL11.glGetInteger(GL11.GL_DEPTH_BITS)
+                    + " range=" + GL11.glGetFloat(GL11.GL_DEPTH_RANGE)
+                    + " polyOffset=" + GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL)
+                    + " fbo=" + GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING)
+                    + " viewport=" + GL11.glGetInteger(GL11.GL_VIEWPORT)
+                    + " glError=" + GL11.glGetError());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean depthProbeLogged;
+    private FloatBuffer depthRangeState;
 
     private static String typeLabel(Account account) {
         if (account == null) {
