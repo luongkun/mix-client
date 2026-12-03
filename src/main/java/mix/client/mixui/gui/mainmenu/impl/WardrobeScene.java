@@ -503,8 +503,8 @@ public class WardrobeScene extends MainMenuScene {
         int scaleFactor = sr.getScaleFactor();
         int scissorX = (int) Math.floor(rect.x * scaleFactor);
         int scissorY = (int) Math.floor((sr.getScaledHeight() - rect.y - rect.h) * scaleFactor);
-        int scissorWidth = Math.max(1, (int) Math.ceil(rect.w * scaleFactor));
-        int scissorHeight = Math.max(1, (int) Math.ceil(rect.h * scaleFactor));
+        scissorWidth = Math.max(1, (int) Math.ceil(rect.w * scaleFactor));
+        scissorHeight = Math.max(1, (int) Math.ceil(rect.h * scaleFactor));
         /* glReadPixels shares the glScissor coordinate space (origin bottom-left). */
         scissorCentreX = scissorX + scissorWidth / 2;
         scissorCentreY = scissorY + scissorHeight / 2;
@@ -554,9 +554,12 @@ public class WardrobeScene extends MainMenuScene {
             logModelDepthProbe();
             verifyDepthBufferClear();
             GL11.glDepthRange(0.0D, 1.0D);
-            /* Cull the inside of the model: even if a driver ignores the depth
-               region, no back face can paint over the skin any more. */
-            GlStateManager.enableCull();
+            /* Draw the model double sided: skins commonly leave the back of the
+               head or sleeve overlays transparent, and a culled preview shows
+               the background through those holes. With LEQUAL depth the interior
+               faces stay behind the front ones, so transparent regions fill
+               with the mirrored texture instead of a hole. */
+            GlStateManager.disableCull();
             GL11.glFrontFace(GL11.GL_CCW);
             GlStateManager.enableBlend();
             GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
@@ -600,10 +603,25 @@ public class WardrobeScene extends MainMenuScene {
                     GL11.glBindTexture(GL11.GL_TEXTURE_2D, capeObject.getGlTextureId());
                 }
                 GlStateManager.pushMatrix();
-                GlStateManager.translate(0.0F, 0.0F, 0.125F);
+                /* The GUI view here mirrors vanilla's inventory transform, so
+                   "behind the torso" is the -Z direction: vanilla's +0.125
+                   offset landed level with the torso front face (measured cape
+                   depth tied with it) and the cape painted over the chest. */
+                GlStateManager.translate(0.0F, 0.0F, -0.125F);
+                if (drawSkinModelCount == 2) {
+                    mix.client.mixui.logger.MixLogger.info("[wardrobe] pre-cape: depthTest="
+                            + GL11.glIsEnabled(GL11.GL_DEPTH_TEST)
+                            + " func=" + GL11.glGetInteger(GL11.GL_DEPTH_FUNC)
+                            + " mask=" + GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
+                            + " cull=" + GL11.glIsEnabled(GL11.GL_CULL_FACE)
+                            + " frontFace=" + GL11.glGetInteger(GL11.GL_FRONT_FACE));
+                }
                 float sway = (float) Math.sin(System.currentTimeMillis() / 700.0D) * 3.0F;
+                /* No 180-degree flip: vanilla LayerCape only offsets the slab
+                   2 px behind the torso. Rotating it about Y moved the cape in
+                   FRONT of the body (measured: cape window depth tied with the
+                   torso front face), so it painted over the chest. */
                 GlStateManager.rotate(6.0F + sway, 1.0F, 0.0F, 0.0F);
-                GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
                 model.renderCape(0.0625F);
                 GlStateManager.popMatrix();
             }
@@ -611,6 +629,7 @@ public class WardrobeScene extends MainMenuScene {
                 verifyPreviewPixels(beforePreview,
                         readPreviewPixels(scissorX, scissorY, scissorWidth, scissorHeight));
             }
+            verifyDepthAfterModel();
             RenderHelper.disableStandardItemLighting();
             GlStateManager.disableColorMaterial();
         } catch (Throwable t) {
@@ -2041,14 +2060,16 @@ public class WardrobeScene extends MainMenuScene {
        which is what makes the model look see-through. Logged periodically,
        always on, so a real launcher session leaves hard evidence. */
     private void verifyDepthBufferClear() {
-        if (drawSkinModelCount++ % 90 != 0) {
+        if (drawSkinModelCount++ > 2) {
             return;
         }
         float depth = readDepthPixel(scissorCentreX, scissorCentreY);
-        mix.client.mixui.logger.MixLogger.info("[wardrobe] depth clear check: depth=" + depth
-                + " at=" + scissorCentreX + "," + scissorCentreY
-                + " fbo=" + GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING)
-                + " draw#=" + drawSkinModelCount);
+        if (depth < 0.99F) {
+            mix.client.mixui.logger.MixLogger.warn("[wardrobe] depth clear check failed: depth=" + depth
+                    + " at=" + scissorCentreX + "," + scissorCentreY
+                    + " fbo=" + GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING)
+                    + " draw#=" + drawSkinModelCount);
+        }
     }
 
     private float readDepthPixel(int x, int y) {
@@ -2059,7 +2080,34 @@ public class WardrobeScene extends MainMenuScene {
 
     private int scissorCentreX;
     private int scissorCentreY;
+    private int scissorWidth;
+    private int scissorHeight;
     private int drawSkinModelCount;
+
+    /* Complement of the clear check: the scissor centre sits on the torso, so
+       after the model the depth there must be well below 1.0. Still 1.0 means
+       the model never wrote depth (depthMask got disabled under us, or the
+       bound FBO lost its depth attachment) and every fragment paints in
+       submission order - exactly the see-through and cape-over-body look. */
+    private void verifyDepthAfterModel() {
+        if (drawSkinModelCount != 2) {
+            return;
+        }
+        float depth = readDepthPixel(scissorCentreX, scissorCentreY);
+        float capeDepth = readDepthPixel(scissorCentreX - scissorWidth / 16,
+                scissorCentreY - scissorHeight / 10);
+        float bgDepth = readDepthPixel(scissorCentreX + scissorWidth / 2 - 3,
+                scissorCentreY + scissorHeight / 2 - 3);
+        java.nio.FloatBuffer projection = BufferUtils.createFloatBuffer(16);
+        GL11.glGetFloat(GL11.GL_PROJECTION_MATRIX, projection);
+        mix.client.mixui.logger.MixLogger.info("[wardrobe] depth after model: center=" + depth
+                + " capeArea=" + capeDepth + " background=" + bgDepth
+                + " proj[10,14,11,15]=" + projection.get(10) + "," + projection.get(14)
+                + "," + projection.get(11) + "," + projection.get(15)
+                + " mask=" + GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
+                + " fbo=" + GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING)
+                + " glError=" + GL11.glGetError());
+    }
 
     /** Puts back the depth range an external mod had before the preview. */
     private void restoreDepthRange() {
