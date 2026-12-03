@@ -154,10 +154,13 @@ public class GuiMixMainMenu extends GuiScreen {
 				BlurUtils.getBlurredTexture(), mc.displayWidth, mc.displayHeight);
 		nvg.setupAndDraw(() -> drawNanoVG(sr, instance, nvg));
 		
-		/* The ported Adapt menu draws its own account pill, so the old chip is only
-		   kept for the other scenes (accounts, background, shop, wardrobe...). */
-		if(!isFirstLogin && !(currentScene instanceof MainScene)
-				&& !(currentScene instanceof AccountScene)) {
+		/* The ported Adapt menus (main, accounts, wardrobe) draw their own header,
+		   so the old floating account chip is not shown there and its hitboxes stay
+		   inactive. Leaving it enabled on the wardrobe also drew it over the
+		   panel's own name badge. */
+		if(isAdaptScene()) {
+			openAccount = false;
+		} else if(!isFirstLogin) {
 			drawAccount(mouseX, mouseY, instance, nvg);
 		}
 		
@@ -311,6 +314,12 @@ public class GuiMixMainMenu extends GuiScreen {
 		}
 	}
 	
+	/** Scenes that carry their own top-right header; the old chip is hidden there. */
+	private boolean isAdaptScene() {
+		return currentScene instanceof MainScene || currentScene instanceof AccountScene
+				|| currentScene instanceof WardrobeScene;
+	}
+
 	private int accountOthers(AccountManager accountManager, Account currentAccount) {
 		int others = 0;
 		for(Account account : accountManager.getAccounts()) {
@@ -373,7 +382,7 @@ public class GuiMixMainMenu extends GuiScreen {
 		
 		/* The ported Adapt menus draw their own header, and the old chip's
 		   hitboxes would otherwise cover the AccountScene "Add account" button. */
-		boolean adaptScene = currentScene instanceof MainScene || currentScene instanceof AccountScene;
+		boolean adaptScene = isAdaptScene();
 
 		if(mouseButton == 0 && !isFirstLogin && !adaptScene) {
 			ScaledResolution sr = new ScaledResolution(mc);

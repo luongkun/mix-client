@@ -337,3 +337,86 @@ Thư mục: `build/smoke/2026-12-01T12-49-32-616Z-mainmenu/`. Đã xem ảnh pla
 - Nhãn badge tài khoản chuyển sang `text.wardrobe.account` / `text.wardrobe.launchersession` / `text.wardrobe.player`; tên loại tài khoản (Microsoft/Token/Launcher/Offline) giữ nguyên như thuật ngữ.
 
 Kiểm chứng: `gradlew dist --offline --no-parallel --max-workers=1` rồi `node tools/smoke-matrix.mjs --mainmenu` — **plain/Forge/OptiFine PASS**, 7 ảnh mỗi loader; cùng bộ assert `search=16`, `worn-only 11/251`, `wear 9→10`, `take-off →9`. Thư mục `build/smoke/2026-12-01T13-04-19-078Z-mainmenu/`.
+
+### Chip tài khoản cũ trên Wardrobe
+
+`GuiMixMainMenu` vẫn vẽ chip tài khoản kiểu cũ (avatar + tên + "Offline" + nút `...`) cho mọi scene ngoài MainScene/AccountScene, nên nó nằm đè lên góc phải Wardrobe dù Wardrobe đã có header và badge tên riêng. Thêm `isAdaptScene()` (MainScene/AccountScene/**WardrobeScene**) dùng chung cho cả vẽ và hitbox: chip không còn vẽ trên Wardrobe, click ở vùng đó cũng không mở menu ẩn, và `openAccount` bị đặt lại khi vào các scene này. Shop/Background vẫn giữ chip vì chưa có header riêng.
+
+Kiểm chứng: `smoke:matrix --mainmenu` sau build — **cả ba loader PASS**, ảnh Wardrobe không còn chip (`build/smoke/2026-12-01T13-13-32-699Z-mainmenu/`).
+
+### Preview 3D gọn hơn
+
+Bỏ tên người chơi và badge loại tài khoản khỏi đầu panel preview (hai dòng info ở đáy vẫn giữ); model bắt đầu ngay dưới segmented control. Thêm `PREVIEW_SCALE = 0.78` trong `modelUnit()` nên model nhỏ hơn ~22%, và thu gọn control: chiều cao pill 22→18 px, `segmentWidth` +18→+14, nút Rotate hẹp hơn (+26→+20 px), padding panel 16→14. Model được căn giữa theo chiều dọc trong `modelRect` (`feetY = rect.y + (rect.h + figureH) / 2`), dùng chung cho NanoVG (bóng/halo) lẫn `drawSkinModel`; trước đây chân bị ghim đáy nên toàn bộ khoảng trống dồn lên đầu. Ảnh: `build/smoke/2026-12-01T13-39-11-802Z-mainmenu/` (cả ba loader PASS).
+
+### Rail icon, hover preview, toast trong panel
+
+- **Rail có icon**: mỗi hàng category có `familyIcon()` trước nhãn (All = category, Skins = local_laundry_service, Capes = checkroom, các family dùng glyph sẵn có); icon active tô màu accent. `RAIL_WIDTH` 116→128 để "Dynamic Skies" không bị cắt.
+- **Hover preview**: rê chuột lên card có ảnh 450 ms (`HOVER_PREVIEW_DELAY_MS`) sẽ nổi một thẻ 168 px cao hơn card: ảnh lớn 126 px + tên + mô tả đầy đủ; tự lật xuống dưới nếu không đủ chỗ phía trên, kẹp trong panel. Card hiệu ứng (không có ảnh) giữ tile family.
+- **Toast trong panel**: `WardrobeInventory.ToastSink` cho lỗi/thành công cục bộ (Premium, chưa đăng nhập, sai định dạng PNG, dán skin...). Toast hiện phía trên dòng trạng thái, tự ẩn sau 2,8 s và fade 400 ms cuối; khi không có sink (test khác) vẫn rơi về notification toàn cục.
+- Hook capture: `hoverForTest`, `toastForTest`; nhánh `--mainmenu` thêm ảnh `ui-mainmenu-wardrobe-hover`.
+
+Kiểm chứng: `gradlew dist` rồi `smoke:matrix --mainmenu` — **plain/Forge/OptiFine PASS**, 8 ảnh mỗi loader, `build/smoke/2026-12-01T14-03-19-979Z-mainmenu/`. Ảnh hover xác nhận icon rail, thẻ preview nổi và toast hiển thị đúng vị trí.
+
+### Chuyển động: xoay quán tính, hover zoom, nhấp nháy khi mặc
+
+- **Xoay quán tính**: `mouseDragged` tính deg/giây từ delta giữa hai lần di (`dragYaw`, `lastDragNanos`), `mouseReleased` clamp ±540 và bỏ nếu <2; `tickYaw` giữ phép xoay tự do rồi giảm `exp(-3,2·dt)`. Sau khi thả không quá 2°/s thì trả lại chế độ tự quay (`spin`).
+- **Hover zoom model**: `modelHoverScale` (Spring 320/30) đưa `modelUnit()` 1.0 → **1.04** khi con trỏ nằm trong `modelRect`; bóng/halo và GL dùng chung `modelUnit()` nên không lệch.
+- **Nhấp nháy kết quả**: card vừa mặc/tháo nhận `flashKey` + `flashAt`; `drawEntry` vẽ vòng accent mở rộng dần và mờ đi trong **320 ms** (`FLASH_MS`). Áp dụng cho cả click chuột lẫn Enter/Space và hook test.
+- Trạng thái drag có thêm `releasedSinceDrag` để khoảng nghỉ sau drag không bị hiểu nhầm.
+
+Kiểm chứng: `gradlew dist` + `smoke:matrix --mainmenu` — **plain/Forge/OptiFine PASS**, 8 ảnh; assert cũ giữ nguyên (`worn-only 11/251`, `wear 9→10`, `take-off →9`, `preview ready=true`). Thư mục `build/smoke/2026-12-01T14-22-24-331Z-mainmenu/`.
+
+### Section ghim "Worn" và thu gọn
+
+- Thanh grid giờ dựng qua `buildSections()`: ở tab **All** (khi không bật Worn only) ghim thêm một section **Worn** đầu danh sách, chứa mọi entry đang mặc.
+- Mỗi header section có chevron `expand_more` / `chevron_right` và click header để thu gọn/mở; trạng thái lưu trong `sectionState` (và `wornCollapsed` cho hàng Worn). Section thu gọn chỉ còn 18 px caption.
+- `Sections` copy danh sách entry từ inventory vì inventory trả về list sống — bản đầu giữ tham chiếu và `clear()` đã xoá mất capes (smoke bắt được: `search "cape" matches=0`), đã sửa và ghi lại.
+- Hook capture: `setSectionCollapsedForTest`, `clearHoverForTest`; nhánh `--mainmenu` thêm ảnh `ui-mainmenu-wardrobe-sections` (đầu grid có hàng Worn ghim + toast + chevron).
+- Bản dịch mới: `text.wardrobe.worn` (en/ja/cn).
+
+Kiểm chứng: `gradlew dist` + `smoke:matrix --mainmenu` — **plain/Forge/OptiFine PASS**, 9 ảnh; assert cũ giữ nguyên. Thư mục `build/smoke/2026-12-01T14-58-19-938Z-mainmenu/`. Ảnh Forge xác nhận hàng "Worn 11 items" ghim trên cùng và chevron trên mọi header.
+
+### Sàn/ánh sáng dưới chân và cape theo chuyển động
+
+- **Sàn**: thay quả bóng mờ đơn lẻ dưới chân bằng một dải gradient dọc (`drawVerticalGradientRect`, accent → đen 40) cộng hai blob ellipse chồng nhau (alpha 0x77 và 0x99), tạo cảm giác model đứng trên một mặt phẳng tối thay vì trôi. Mọi thứ neo tại `feetY`/`floorY` nên vẫn căn giữa cùng model.
+- **Cape**: góc nghiêng = `6° + sway` (hai sóng sin 700/230 ms) `+ clamp(yawVelocity/240)·14°`, thêm một `rotateZ` lệch tối đa 10° theo dấu vận tốc và `sin(yaw)` để cape "thổi" sang bên khi model đang xoay. Khi đứng yên chỉ còn nhịp đung đưa nhẹ.
+
+Kiểm chứng: `gradlew dist` + `smoke:matrix --mainmenu` — **plain/Forge/OptiFine PASS**, 9 ảnh, assert cũ giữ nguyên (`preview ready=true`, `worn-only 11/251`, `wear 9→10`, `take-off →9`). Thư mục `build/smoke/2026-12-01T15-05-32-486Z-mainmenu/`.
+
+### Empty state có nút và card "None" đồng bộ
+
+- **#11 Empty state**: khi grid rỗng, tuỳ ngữ cảnh hiện nút hành động — có search thì "Clear search" (xoá query, reset focus), bật Worn only thì "Show all items" (tắt lọc); không có gì để làm thì chỉ còn icon + câu. Nút lưu rect trong `emptyActionRect`, xử lý trong `mouseClicked` trước phần rail/card. Khóa mới `text.wardrobe.clearsearch`, `text.wardrobe.showall` (en/ja/cn).
+- **#8 Card "None"**: trước đây chỉ có icon trên nền trong suốt nên trông nặng hơn card bên cạnh; giờ dùng nền phẳng `0x0FFFFFFF` (hover `0x1AFFFFFF`) cùng cỡ góc 9 px như tile hiệu ứng, icon `0x59FFFFFF` (hover `0x8CFFFFFF`), viền/ring worn dùng chung nên không còn nặng hơn.
+
+Kiểm chứng: `gradlew dist` + `smoke:matrix --mainmenu` — **plain/Forge/OptiFine PASS**, 10 ảnh (thêm `ui-mainmenu-wardrobe-empty`). Ảnh xác nhận empty state với nút "Clear search" và câu "No cosmetics match …". Thư mục `build/smoke/2026-12-01T15-17-13-321Z-mainmenu/`.
+
+### DesignTokens và chuyển scene
+
+- **#12**: bỏ toàn bộ `argb(0x…)` trong `WardrobeScene`; chữ dùng `ModMenuTheme.onSurface()/onSurfaceVariant()` và `DesignTokens.TEXT_MUTED`, nhãn mờ qua `textFaint()` (TEXT_MUTED @150), nền card/chip dùng `surfaceContainerLow/High/Highest`, viền dùng `outline()/outlineVariant()`, nền badge dùng `surface()`. Bóng sàn giữ màu đen tuyệt đối qua `FLOOR_SHADOW`/`FLOOR_SHADOW_CORE` vì đó là bóng, không phải bề mặt theme. Helper `argb()` không còn dùng đã xoá.
+  - Lưu ý khi map: token `outline`/`outlineVariant` là alpha 8% — dùng cho chữ sẽ làm mờ hẳn; lượt đầu mình map nhầm nên chữ mờ, đã tách `textFaint()` cho nhãn.
+- **#13**: `leaveScene()` bật `exiting`, `exitSpring` (420/30) chạy về 0; `drawScreen` nhân `enter` với alpha thoát nên cả scene mờ dần trong ~160 ms. Chỉ khi hết `EXIT_MS` mới `setCurrentScene(MainScene)`, tránh đổi scene ngay trong handler chuột/phím.
+
+Kiểm chứng: `gradlew dist` + `smoke:matrix --mainmenu` — **plain/Forge/OptiFine PASS**, 10 ảnh, assert cũ giữ nguyên. Thư mục `build/smoke/2026-12-01T15-37-35-062Z-mainmenu/`. (Lượt trung gian `15-31-57` pass nhưng chữ mờ do map nhầm token, đã sửa.)
+
+## 02/12/2026 — Wardrobe dựng lại (WardrobeView + engine SDF) — ĐÃ GỠ 03/12/2026
+
+> Bản này đã bị xoá theo yêu cầu: `WardrobeView`, `WardrobeCatalog` và package
+> `gui/wardrobe` (engine SDF, PreviewPlayer, WardrobeItem/Store) không còn trong
+> source tree. `WardrobeScene` quay về bản dựng theo panel Account (HEAD), không
+> có aura hạt và không dùng bảng màu Lucent. Phần dưới chỉ còn giá trị lịch sử.
+
+- File mới: `gui/wardrobe/engine/{DeltaTimer,AnimFloat,SpringFloat,Easing,ScissorStack,SdfPainter,BlurTarget}`,
+  `gui/wardrobe/{CosmeticCategory,CosmeticRarity,WardrobeItem,WardrobeStore,PreviewPlayer}`,
+  `gui/mainmenu/impl/{WardrobeCatalog,WardrobeView}`. `WardrobeScene` còn ~150 dòng
+  adapter lifecycle/input và giữ nguyên mọi hook smoke cũ.
+- Thứ tự vẽ mỗi frame: SDF chrome (panel, card, chip, pill, bóng, pedestal) → model 3D
+  (`PreviewPlayer`, scissor riêng) → NanoVG (chữ, icon, thumbnail, aura hạt). `BlurTarget`
+  chụp nền một lần mỗi khi đổi kích thước, blur 2 pass, rồi `SdfPainter.glass` mask vào panel.
+- `WardrobeCatalog` bọc `WardrobeInventory`/`WardrobeItems`: `isWorn` vẫn đọc từ module,
+  preset chỉ gọi đúng `Entry.activate`, nên wardrobe và tab Cosmetics không lệch nhau.
+  Preset/favorite ghi vào `mixclient/wardrobe.json` (Gson, ghi qua file tạm).
+- Rail tự co row height và bị clip theo chiều cao panel; grid cull theo viewport ±1 hàng,
+  scroll có quán tính, chỉ vẽ lại hàng giao với khung nhìn.
+- Giới hạn dữ liệu: client không có Wings/Hats/weapon-on-body, nên rail chỉ hiện danh mục
+  có item; preview đồng bộ skin + cape + aura mô phỏng, không có model phụ kiện 3D.
+- Đã cài: `sync-local.ps1 -SkipBuild`, 29/29 file trong `resources/dist` khớp SHA-256.

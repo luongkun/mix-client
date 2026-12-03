@@ -1,5 +1,117 @@
 # Runtime smoke
 
+## 02/12/2026 — Wardrobe: card grid (thumbnail framing, badge, star, divider)
+
+Sửa trong `WardrobeView.drawCardType` / `drawThumb`:
+
+- Thumbnail aspect-fit trong khung inset 8px: cape giữ khung dọc 2:3 (384×576) có
+  bóng đổ 2 lớp, skin head 1:1, không còn kéo giãn/cắt; radius 6px và không bao
+  giờ chạm viền card.
+- Card Upload có khung nét đứt mảnh + icon canh giữa.
+- Divider giữa thumbnail và title: `rgba(255,255,255,0.06)` (alpha 15), chỉ dùng
+  accent cyan khi `EQUIPPED` hoặc hover — bỏ hẳn dải màu rarity cũ.
+- Badge `EQUIPPED`: pill `rgba(10,15,25,0.78)` + viền cyan 1px, vẽ bằng NanoVG
+  **sau** thumbnail (trước đây pill SDF bị ảnh che mất, chỉ còn chữ nổi).
+- Sao favorite: `NanoVGManager.drawStar` mới (glyph `\ue838` của font icon chỉ là
+  sao rỗng) — hover là sao đặc alpha 110 trong đĩa tối mờ, favorite là vàng
+  `250,204,21`.
+- Label `Reset Pose` / `Auto Rotate` vẽ ở toạ độ nguyên để MSDF không bị nhoè.
+
+`JAVA_TOOL_OPTIONS=-Dmixclient.uicapture.mainmenu=true ./gradlew smokeTest --offline`:
+**MIXCLIENT_SMOKE_OK**, BUILD SUCCESSFUL, đủ 10 ảnh. Đã xem `ui-mainmenu-wardrobe`
+(cape dọc + bóng, Upload nét đứt, divider mờ), `-worn` (badge pill + divider cyan
+ở card equipped), `-hover` (sao đặc mờ góc phải), crop 2× label `Reset Pose`.
+Cài vào Mix Client: 29/29 file khớp SHA-256.
+
+Chưa kiểm chứng bằng ảnh: trạng thái favorite vàng (smoke không có item nào được
+favorite), card skin thật (profile smoke chỉ có card Upload), GUI scale khác 2.
+
+## 02/12/2026 — Wardrobe: smoke matrix 3 loader (plain / Forge / OptiFine)
+
+`node tools/smoke-matrix.mjs --mainmenu` với distribution vừa build:
+
+| Chế độ | Kết quả | Ảnh | Thời gian |
+|---|---|---:|---:|
+| Plain | PASS | 10 | 15.9s |
+| Forge | PASS | 10 | 25.5s |
+| OptiFine | PASS | 10 | 16.2s |
+
+Thư mục `build/smoke/2026-12-02T05-39-03-069Z-mainmenu/`, exit code 0.
+Không có `Mixin apply failed`, không có `runtimeErrors`, không có crash report.
+
+Lượt chạy đầu tiên fail cả 3 loader dù `MIXCLIENT_SMOKE_OK` và đủ 10 ảnh: gate
+`previewVerified` của matrix đòi dòng `[wardrobe] preview pixels: ... ready=true`
+nhưng code mới không in ra, nên không có bằng chứng trong log. Assert giữ
+nguyên, chỉ bổ sung log:
+
+- `PreviewPlayer.verify()` in một lần khi probe pixel chuyển sang ready.
+- `WardrobeView` in `[wardrobe] engine: sdf=… blur=… glass=…` một lần mỗi lần mở.
+
+Bằng chứng SDF + FBO blur dưới OptiFine (rủi ro chính của lượt này), log từng loader:
+
+| Loader | engine | preview pixels |
+|---|---|---|
+| Plain | `sdf=true blur=true glass=true` | `ready=true changed=33865 colored=20388` |
+| Forge | `sdf=true blur=true glass=true` | `ready=true changed=33865 colored=20388` |
+| OptiFine | `sdf=true blur=true glass=true` | `ready=true changed=33865 colored=23183` |
+
+Nghĩa là chương trình GLSL 120 của `SdfPainter`, FBO + 2 pass blur của
+`BlurTarget` và texture glass đều dựng được trên cả 3 loader; không có dòng
+`SDF shader compile failed` / `blur shader failed` / `backdrop …failed`.
+OptiFine chỉ khác `colored` (23183 vs 20388), do texture/mipmap của nó.
+
+Chưa kiểm chứng: chưa đo frame time, chưa thử GUI scale khác 2.
+
+### So sánh ảnh `ui-mainmenu-wardrobe`: OptiFine vs plain
+
+So sánh pixel bằng PIL trên hai ảnh cùng thư mục (1600×900 cả hai):
+
+| Vùng | mean diff | >8 | >24 | max |
+|---|---:|---:|---:|---:|
+| Header (Back…Reset All) | 0.02 | 0% | 0% | 1 |
+| Panel phải toàn bộ | 0.88 | 0% | 0% | 3 |
+| Equipped dock | 0.85 | 0% | 0% | 3 |
+| Search row | 0.65 | 0% | 0% | 2 |
+| Sidebar | 1.02 | 0% | 0% | 2 |
+| Card grid | 0.69 | 0% | 0% | 3 |
+| Panel trái | 1.66 | 2.3% | 1.8% | 176 |
+| Preview box | 2.46 | 4.7% | 3.7% | 176 |
+
+Kết luận: bố cục và toàn bộ chrome (viền, radius, chữ, chip, dock, card) trùng khớp
+— sai khác tối đa 1–3 mức màu. Cạnh cấu trúc của cả ảnh khớp **98.26%** trong
+2px; riêng preview box, khi loại vùng hạt aura đang bay, **2197/2197 cạnh khớp
+100%**, và body strip cho shift tối ưu dx=dy=0 (mean diff 3.60) — model cùng góc
+quay, cùng pose, cùng scale.
+
+Khác biệt thật, tất cả đều ≤0.5% diện tích ảnh:
+
+1. Hạt aura quanh model ở pha animation khác nhau (6835 px >24, 0.47%; 1161 cạnh
+   trong vùng hạt chỉ khớp 50% vì hạt đã di chuyển). Đây là animation theo thời
+   gian, không phải loader.
+2. Bóng đổ/AA trên thân model lệch vài mức màu (mean 3.6 trong body strip).
+3. Nền wallpaper mờ dưới lớp glass lệch ≤3 mức màu — OptiFine vẽ backdrop menu
+   hơi khác, nhưng lớp blur vẫn có texture thật: panel phải vẫn giữ vân xoáy của
+   wallpaper và HF energy trong panel bằng nhau (4.32 vs 4.30), nên không phải
+   nhánh fallback fill phẳng.
+
+## 02/12/2026 — Wardrobe: dựng lại giao diện, preview 3D, preset
+
+`WardrobeScene` còn là adapter lifecycle/input (~150 dòng). Giao diện mới nằm ở
+`WardrobeView`: chrome vẽ bằng shader SDF (GLSL 120), chữ/icon/thumbnail bằng
+NanoVG, model 3D thật do `PreviewPlayer` vẽ, favorite + 5 preset lưu JSON qua
+`WardrobeStore`. Danh mục/preview lấy dữ liệu từ `WardrobeCatalog` bọc
+`WardrobeInventory`/`WardrobeItems` nên trạng thái worn vẫn là nguồn duy nhất.
+
+`JAVA_TOOL_OPTIONS=-Dmixclient.uicapture.mainmenu=true ./gradlew smokeTest --offline`:
+**MIXCLIENT_SMOKE_OK**. Bộ assert cũ giữ nguyên và đều qua:
+search `cape` = 16, worn-only 11/251, wear 9→10, take-off →9, focus, hover,
+collapse section, empty state, `isPreviewReady()` = true. 8 ảnh wardrobe:
+`ui-mainmenu-wardrobe`, `-search`, `-effects`, `-worn`, `-focus`, `-hover`,
+`-sections`, `-empty`.
+
+Giới hạn: lượt này chỉ chạy nhánh plain của smoke, chưa chạy lại matrix
+3 loader; chưa đo frame time và chưa xem ở GUI scale khác 2.
+
 ## 01/12/2026 — Wardrobe: inventory tách khỏi scene
 
 `WardrobeInventory` nhận dữ liệu/thao tác, `WardrobeScene` còn render + input.
@@ -212,6 +324,121 @@ còn lại giữ nguyên. Lượt này dùng token giả `0`, nên nó không x�
 với token Microsoft thật. Kết quả cập nhật (chữ ký, ghim URL) được kiểm tra bởi
 `tools/update-test/run.mjs` (42/42) và `tools/update-test/packaged.mjs --baked`
 (6/6) trên bản đóng gói dựng trước khi `LauncherMain` có bộ chuyển kiểu `File`.
+
+## Wardrobe: port bảng màu Lucent "Midnight Cyan" (02/12/2026)
+
+Lấy đúng token từ `ThemeManager` của SILENCE-SIMSOOL/Lucent (theme
+"Midnight Cyan": nền `#0A0C13`/`#06080E`, accent `#00D2FF`, accent phụ
+`#A5B4FC`, chữ `#FFFFFF`/`#DDDDDD`/`#999999`, viền `#33FFFFFF`, divider
+`#1AFFFFFF`) và thay bộ hằng số palette trong `WardrobeView`. Layout, hit-test
+và hành vi không đổi; độ đục của panel/card giữ theo bản cũ vì Lucent dùng các
+lớp đó cho hàng cài đặt nhỏ, không dùng cho card thumbnail.
+
+- `./gradlew dist --offline` → BUILD SUCCESSFUL (1m45s).
+- `smokeTest --offline` (mainmenu) → `MIXCLIENT_SMOKE_OK`, exit 0, 10 ảnh;
+  log có `[wardrobe] preview pixels: ready=true changed=33865 colored=20388`.
+- Ảnh `ui-mainmenu-wardrobe`, `-hover`, `-worn` đã xem: accent cyan mới, panel
+  gần đen, viền sáng hơn rõ rệt; không thấy lỗi SDF/blur/GL.
+- Cài vào Mix Client: `sync-local.ps1 -SkipBuild`, **29/29 file khớp SHA-256**.
+- Chưa kiểm chứng: matrix 3 loader cho build này, favorite vàng (profile smoke
+  không có item favorite sẵn), GUI scale khác 2.
+
+## Wardrobe: hình học control + font Pretendard theo Lucent (02/12/2026)
+
+**Control.** Port hình học từ `Selector`, `ToggleButton`, `Slider` của Lucent:
+- Segmented (Dark/Day/Void, All/Equipped/Favorites): một track chung
+  `rgba(0,0,0,60)` + viền `HAIRLINE`, pill đang chọn đặt inset 2px, tô
+  `accent@100` (39%) — bỏ kiểu 3 nút rời mỗi nút một viền.
+- Classic/Slim: track đổi từ `rgba(12,16,24,200)` sang `rgba(0,0,0,60)`, pill
+  chọn `accent@48 → accent@100`.
+- Auto Rotate: nhãn căn trái + switch 34×18, track `accent@120` khi bật /
+  `rgba(153,153,153,90)` khi tắt, thumb trắng r=7 inset 2px kèm drop shadow 3px.
+- Shader/SDF vẫn vẽ toàn bộ như cũ; không thêm primitive mới ngoài shadow thumb.
+- **Không có slider giá trị nào trong wardrobe** (chỉ cuộn chuột + zoom), nên
+  hình học slider của Lucent (track 6px, thumb r10→11) chưa được áp — không tự
+  thêm control mới.
+
+**Font.** Thay Poppins bằng Pretendard (SIL OFL 1.1): tải 5 weight TTF
+("alternative" vì bản OTF là CFF, stb_truetype của NanoVG không đọc được), subset
+Latin `U+0020-00FF` + punctuation/currency bằng fonttools còn ~33 KB/weight, đặt
+tại `assets/minecraft/mixclient/fonts/pretendard-*.ttf`; `Fonts.LIGHT/REGULAR/
+MEDIUM/DEMIBOLD/BOLD` trỏ sang file mới. Fallback tiếng Việt (InterViet) và CJK
+(MiSans) giữ nguyên. Kèm `Pretendard-OFL.txt` trong cùng thư mục.
+
+- `./gradlew dist --offline` → BUILD SUCCESSFUL (1m23s).
+- `smokeTest --offline` (mainmenu) → `MIXCLIENT_SMOKE_OK`, exit 0, 10 ảnh;
+  không có exception load font (FontManager ném RuntimeException nếu nạp lỗi).
+- Ảnh `ui-mainmenu` + `ui-mainmenu-wardrobe` đã xem: track segmented, pill cyan,
+  switch có thumb trắng + bóng, chữ đổi sang Pretendard rõ ở wordmark.
+- Cài vào Mix Client: **29/29 file khớp SHA-256**.
+- Chưa kiểm chứng: tiếng Việt/Trung/Nhật sau khi đổi font (smoke chỉ chạy en),
+  matrix 3 loader cho build này, GUI scale ≠ 2, favorite vàng.
+- File Poppins cũ vẫn còn trong resources nhưng không còn được tham chiếu
+  (~0,79 MB, có thể xoá sau khi xác nhận không còn dùng).
+
+## Wardrobe: bỏ dock/preset, đồng bộ nút với main menu, aura ra sau nhân vật (03/12/2026)
+
+- Bỏ hàng **EQUIPPED** (dock icon) ở đầu panel phải: xoá `buildDock`, phần vẽ
+  trong `drawType`, nhánh cuộn chuột và toàn bộ field `dock*`. Toolbar giờ là
+  hàng đầu tiên của panel (`toolbarY = rightY + 26`), rail/grid tự dãn theo.
+- Bỏ cụm preset **1–5** ở header: xoá hit `Hit.PRESET`, nhãn, tooltip và
+  `handlePreset`; nút **Reset All** dời sang phải, rộng 86.
+- Nút bấm đồng bộ main menu: `BUTTON_FILL` trắng 12% (hover 31%), viền trắng
+  26%, radius 10, nhãn 9 px (Regular/Medium), chữ trắng 217 thay cho xám; áp
+  cho Back, Reset All, search, All/Equipped/Favorites, Sort, Classic/Slim,
+  Auto Rotate, Reset Pose, Clear search. Pill đang chọn vẫn màu accent cyan.
+- Sửa "nhìn xuyên qua skin": aura + hạt glow trước đây được vẽ ở type pass,
+  tức là **sau** model 3D, nên hạt nằm đè lên thân nhân vật. Nay chúng có pass
+  NanoVG riêng (`drawShowcaseGlow`) chạy **trước** `preview.draw`, nên thân
+  che hạt đúng thứ tự. `PreviewPlayer` cũng ghim `glDepthFunc(GL_LEQUAL)`
+  trong lúc vẽ model và khôi phục lại sau đó, tránh trường hợp depth func
+  còn sót `GL_GEQUAL` làm mặt sau thắng mặt trước.
+- `./gradlew compileJava --offline` → exit 0; `./gradlew dist --offline` → exit 0
+  (`MixClient.jar` 108.657.996 B, SHA-256 `2fe366bc…5658e36`).
+- `smokeTest --offline` (mainmenu) → `MIXCLIENT_SMOKE_OK`, exit 0, 10 ảnh.
+  Đã xem `ui-mainmenu-wardrobe` + `-worn`: không còn dock, không còn preset,
+  nút cùng tông trắng với main menu, hạt aura bị thân che ở chỗ chồng lên.
+- Cài vào Mix Client: **29/29 file khớp SHA-256**.
+- Chưa kiểm chứng: skin tối (như `helpezin`) trên nền tối trong game thật,
+  GUI scale ≠ 2, hover của Reset Pose khi chạy thật (smoke không hover),
+  và toàn bộ thay đổi vẫn chưa commit.
+
+## Wardrobe: quay lại bản dựng theo panel Account (03/12/2026)
+
+- Khôi phục `WardrobeScene.java` từ HEAD (`git checkout HEAD -- …/WardrobeScene.java`),
+  tức bản "Accounts panel ported one to one": chrome 18 px margin, Back pill 62x26
+  radius 13, cột trái `clamp(170, 222, width * 0.24)` là card preview 3D
+  (Classic/Slim, Rotate, tên + loại account), card phải là inventory
+  (Cosmetics, Worn only, search, rail category, lưới card). Không có aura/hạt
+  chạy quanh model, không có hàng EQUIPPED, không có preset 1–5.
+- Giao diện Lucent (WardrobeView + WardrobeCatalog + package `gui/wardrobe`)
+  đã **xoá hẳn** khỏi máy theo yêu cầu: không còn trong source tree, trong
+  `tools/`, hay trong `%TEMP%`; các thư mục class rỗng còn sót trong `build/`
+  cũng đã xoá nên jar không còn entry `mix/client/mixui/gui/wardrobe/` nào.
+  Không file nguồn nào còn tham chiếu tới chúng.
+- `UiCapture` và `tools/smoke-matrix.mjs` trả về HEAD: 28 dòng hook + 3 ảnh
+  (hover/sections/empty) chỉ phục vụ UI mới, bản cũ dùng bộ hook riêng
+  (`focusForTest`, `activateEntryForTest`, `setWornOnlyForTest`…).
+- `WardrobeInventory` trả về HEAD: bỏ hẳn `ToastSink`/`setToastSink` và helper
+  `toast()` (chỉ bản Lucent dùng), khôi phục toàn bộ lời gọi
+  `getNotificationManager().post("Wardrobe", …)` như cũ.
+- `TranslateText` + `en/cn/ja.properties` trả về HEAD: bỏ 3 key chỉ bản Lucent
+  dùng và không còn tham chiếu nào — `WARDROBE_WORN` (`text.wardrobe.worn`),
+  `WARDROBE_CLEAR_SEARCH` (`text.wardrobe.clearsearch`), `WARDROBE_SHOW_ALL`
+  (`text.wardrobe.showall`). Quét lại toàn bộ enum: 210 key, không còn key
+  `WARDROBE_*` nào chết; các key cũ đang dùng (`WARDROBE_WORN_ONLY`,
+  `WARDROBE_PASTED`, `WARDROBE_PLAYER`…) giữ nguyên.
+- `./gradlew compileJava --offline` exit 0; `dist --offline` exit 0
+  (`MixClient.jar` 108.611.048 B, SHA-256 `8ed3963a…08cfd8b3`, không còn
+  `WardrobeView`/`WardrobeCatalog`/`gui.wardrobe` trong jar).
+- `smokeTest --offline` → `MIXCLIENT_SMOKE_OK`, exit 0; log
+  `[wardrobe] preview pixels: … ready=true`. Đã xem `ui-mainmenu-wardrobe`
+  và `-worn`: đúng bố cục cũ (model 3D bên trái, inventory bên phải), model
+  đứng yên không có hiệu ứng bay quanh.
+- Cài vào Mix Client: **29/29 file khớp SHA-256**.
+- Lưu ý: font vẫn là Pretendard, các thay đổi palette/control Lucent trong
+  bản mới không còn áp dụng. Lỗi "nhìn xuyên qua skin" của bản Lucent không
+  còn trong build này; bản cũ dùng đường render riêng của `WardrobeScene`.
 
 ## Vấn đề còn lại và giới hạn
 
