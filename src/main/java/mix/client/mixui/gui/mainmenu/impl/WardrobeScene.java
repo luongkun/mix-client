@@ -505,6 +505,9 @@ public class WardrobeScene extends MainMenuScene {
         int scissorY = (int) Math.floor((sr.getScaledHeight() - rect.y - rect.h) * scaleFactor);
         int scissorWidth = Math.max(1, (int) Math.ceil(rect.w * scaleFactor));
         int scissorHeight = Math.max(1, (int) Math.ceil(rect.h * scaleFactor));
+        /* glReadPixels shares the glScissor coordinate space (origin bottom-left). */
+        scissorCentreX = scissorX + scissorWidth / 2;
+        scissorCentreY = scissorY + scissorHeight / 2;
         ModelPlayer model = slim && !legacySkin ? slimModel : classicModel;
         boolean blendEnabled = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean depthEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
@@ -549,6 +552,7 @@ public class WardrobeScene extends MainMenuScene {
             GlStateManager.disablePolygonOffset();
             GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
             logModelDepthProbe();
+            verifyDepthBufferClear();
             GL11.glDepthRange(0.0D, 1.0D);
             /* Cull the inside of the model: even if a driver ignores the depth
                region, no back face can paint over the skin any more. */
@@ -2029,6 +2033,34 @@ public class WardrobeScene extends MainMenuScene {
     /* Logs the depth state before the clear once per session, always on (even
        without UiCapture) so a real launcher session with Forge and external
        mods leaves evidence in latest.log if the preview still reads hollow. */
+    /* A healthy-looking GL state can still hide a broken depth buffer
+       (e.g. an FBO without a depth attachment, or a depth-clear masked by
+       something GlStateManager cannot see). After the clear the scissor
+       centre must read exactly 1.0; anything else proves the depth buffer
+       is unusable and that every fragment draws in submission order -
+       which is what makes the model look see-through. Logged periodically,
+       always on, so a real launcher session leaves hard evidence. */
+    private void verifyDepthBufferClear() {
+        if (drawSkinModelCount++ % 90 != 0) {
+            return;
+        }
+        float depth = readDepthPixel(scissorCentreX, scissorCentreY);
+        mix.client.mixui.logger.MixLogger.info("[wardrobe] depth clear check: depth=" + depth
+                + " at=" + scissorCentreX + "," + scissorCentreY
+                + " fbo=" + GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING)
+                + " draw#=" + drawSkinModelCount);
+    }
+
+    private float readDepthPixel(int x, int y) {
+        java.nio.FloatBuffer buffer = BufferUtils.createFloatBuffer(1);
+        GL11.glReadPixels(x, y, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, buffer);
+        return buffer.get(0);
+    }
+
+    private int scissorCentreX;
+    private int scissorCentreY;
+    private int drawSkinModelCount;
+
     /** Puts back the depth range an external mod had before the preview. */
     private void restoreDepthRange() {
         if (depthRangeState != null && depthRangeState.capacity() >= 2) {
