@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        maven { url = 'https://maven.ornithemc.net/releases' }
+        maven { url = 'https://maven.ornithemc.net/snapshots' }
+        gradlePluginPortal()
+    }
+}
+
+/*
+ * The Gradle JVM for this build is declared in
+ * gradle/gradle-daemon-jvm.properties (toolchainVersion=25 plus a pinned
+ * Temurin download URL). No absolute JDK path lives in the repo.
+ */
+rootProject.name = 'mixclient-ornithe'

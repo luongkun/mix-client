@@ -1,7 +1,7 @@
 # HANDOFF — Mix Client
 
-> Cập nhật: **04/12/2026 (tối)** · Trạng thái: **MixUI-only**, hệ native cũ đã được loại bỏ khỏi source.
-> Client: **1.8.13** · Launcher Electron (source & bản đang cài): **1.9.21** · Minecraft: **1.8.9 Forge (Java 8) + Fabric Ornithe Vulkan (Java 25)**.
+> Cập nhật: **05/12/2026** · Trạng thái: **MixUI-only**, hệ native cũ đã được loại bỏ khỏi source.
+> Client: **1.8.13 (Forge)** + **2.0.0-ornithe (Fabric Vulkan)** · Launcher Electron (source & bản đang cài): **1.9.21** · Minecraft: **1.8.9 Forge (Java 8) + Fabric Ornithe Vulkan (Java 25)**.
 
 ## 0. Hiện tại — Fabric (Vulkan) Loader, Liquid Glass 2.0, Modrinth & Cosmetics Fix (04/12/2026)
 
@@ -27,12 +27,39 @@ thông tin trong mục này có ưu tiên khi có mâu thuẫn.
    - Electron E2E (`node tools/regression/electron-launch-center.mjs`): **PASS** cả 3 suite (`Launch Center`, `Server`, `Profile`).
    - Java Regression & Build (`./gradlew regressionTest dist --offline --no-parallel --max-workers=1`): **68/68 PASS** (`Credential 11`, `Hardening 32`, `Profile 14`, `Event 11`).
    - Đã đóng gói `win-unpacked` mới và đồng bộ khớp SHA-256 `MixClient.exe`, `resources\app.asar` (`1.9.21`) và `resources\dist\MixClient*.jar` (`1.8.13`) vào `C:\Users\lucif\AppData\Local\Programs\MixClient`. (Chưa push git remote và chưa publish GitHub release.)
-4. **Kế hoạch tiếp theo — Bước 2 (Port Mix Client in-game sang 1 GUI chung cho Forge + Fabric Vulkan):**
+4. **Bước 2 (Port Mix Client in-game sang 1 GUI chung cho Forge + Fabric Vulkan) — Pha 2.1, 2.2 & 2.3 (đợt 1) đã xong:**
    - **Kiến trúc đã thống nhất:** dùng **1 codebase GUI/HUD/MainMenu duy nhất** (KHÔNG viết 2 GUI riêng), tách tầng giao diện khỏi tầng vẽ qua interface `UiRenderer`.
-   - **Pha 2.1:** Dựng subproject Gradle Ornithe (`mixclient-ornithe/`) trên Java 25 (`fabric-loom` + `ploceus` + `calamus-intermediary-gen2` + `osl`), tách logic thuần sang module `shared`.
-   - **Pha 2.2:** Viết `GlCompatUiRenderer` (GL11/quad + SDF rounded-rect + Font Atlas từ `MiSans`/`Icon`, tương thích cả OpenGL Forge lẫn `GLCompat` của `luka-vulkan`), thay thế `NanoVGGL2` OpenGL native.
-   - **Pha 2.3:** Port nhóm Mixin lõi từ MCP `stable_22` sang Calamus Gen2 / Mixin 0.8.7 (ưu tiên MainMenu/ModMenu/HUD → PvP mods → Cosmetics/Furiah).
-   - **Pha 2.4:** Đóng gói `MixClient-ornithe.jar` vào `build/dist/` và nạp tự động qua `-Dfabric.addMods` khi chạy loader Fabric (Vulkan), đồng bộ Profile & Accent Theme; khi ổn định thì chuyển luôn Forge sang `GlCompatUiRenderer` để gộp về 1 renderer duy nhất.
+   - **Pha 2.1 (xong 04/12/2026):** subproject Gradle Ornithe `mixclient-ornithe/` build được jar, mixin MCP `stable_22` chạy trên Calamus Gen2, `shared` nối vào cả hai build, launcher nạp jar tự động.
+   - **Pha 2.2 + Pha 2.3 đợt 1 (xong 05/12/2026):**
+     - **Đồng bộ Launcher → Fabric Vulkan:** `fabric-vulkan.js` + `main.js` truyền `-Dmixclient.profile` và `-Dmixclient.accent` (cả 6 Accent Theme: `silver`, `cobalt`, `emerald`, `amethyst`, `crimson`, `amber`). Cấu hình lưu theo từng profile tại `<gameDir>/mixclient/ornithe/profiles/<profile>.properties` (tự migrate `lite.properties` cũ).
+     - **Nâng cấp `UiRenderer` / `GlCompatUiRenderer`:** thêm `roundedRect`, `roundedOutline` (viền bo góc liền mạch), `glassCard` (Liquid Glass 2.0 + viền sáng top rim), `hGradient`, và `pushScissor` / `popScissor` lồng nhau an toàn cho cả OpenGL lẫn Astatine `GLCompat`.
+     - **14 module thật trên 5 Mixin (`MixinMinecraft`, `MixinGuiIngame`, `MixinGuiMainMenu`, `MixinEntityRenderer`, `MixinWorld`):**
+       - 8 HUD widget kéo thả được: `Watermark (VULKAN)`, `FPS Counter`, `Coordinates (XYZ + hướng la bàn)`, `CPS Counter (LMB | RMB thật)`, `Ping Display`, `Clock`, `Keystrokes (WASD + LMB/RMB + Space)`, `Sprint Status`.
+       - 6 PvP/Utility mod: `ToggleSprint`, `Fullbright` (tự khôi phục gamma gốc khi tắt), `Zoom (giữ C, smooth FOV 4x + smooth camera)`, `NoHurtCam`, `Daylight Lock (TimeChanger)`, `Hide Scoreboard`.
+     - **Giao diện mới:** `GuiMixMainMenuLite` (Liquid Glass + Profile pill + nút Mod Menu), `GuiModMenuLite` (lưới 2 cột, tab lọc `All / HUD / PvP`, cuộn chuột có scissor + scrollbar, nút `Edit HUD`), và **`GuiEditHudLite`** (kéo thả HUD, đường căn giữa từ tính theo màu Accent, `Reset Layout`).
+     - **Kiểm thử & đồng bộ bản cài:** `mixclient-ornithe/gradlew.bat build dist` PASS (`verifyJar`: 33 entries, refmap OK), `node tools/ornithe-selfcheck.mjs` PASS đủ 6 marker + 4 ảnh QA trên Vulkan GPU thật, Node Regression **184/184 PASS**, Electron E2E **3/3 PASS**. Đã đóng gói `win-unpacked` mới và đồng bộ khớp SHA-256 `MixClient.exe`, `resources\app.asar` và `resources\dist\MixClient-ornithe.jar` vào `C:\Users\lucif\AppData\Local\Programs\MixClient`.
+   - **Pha 2.4 (tiếp theo):** tiếp tục port thêm các module PvP/Cosmetics nâng cao (OldAnimations, Freelook, HitColor, SnapTap, Capes/Furiah), thêm font atlas `MiSans`, và khi hoàn thiện thì chuyển luôn Forge sang `GlCompatUiRenderer` để gộp về 1 renderer duy nhất.
+
+#### Pha 2.1 — subproject Ornithe (04/12/2026)
+
+- `mixclient-ornithe/` là **Gradle build riêng**, không nằm trong `settings.gradle` gốc: Gradle **9.8.0**, Loom **1.18.4**, Ploceus **1.18.1**, `setIntermediaryGeneration(2)`, mappings `ploceus.mcpMappings('stable', '1.8.9', '22')`. Giữ nguyên tên MCP `stable_22` là mấu chốt: 104 mixin và 1176 file MixUI dùng lại được, chỉ khác tầng ánh xạ runtime. Bytecode mod vẫn là Java 8 nên chạy trên JVM 25 của loader Fabric.
+- Loom 1.18 **bỏ mixin AP mặc định**; build đặt `useLegacyMixinAp = true` và sinh `mixclient-ornithe.refmap.json`. Task `verifyJar` (build phụ thuộc) fail nếu jar thiếu `fabric.mod.json`/mixin config/refmap/lớp `shared`, hoặc refmap không map `Minecraft#startGame` sang tên Calamus `m_<hash>`.
+- JDK 25 **không hardcode path**: `gradle/gradle-daemon-jvm.properties` khai báo `toolchainVersion=25` + `toolchainUrl.WINDOWS.X86_64` ghim Temurin 25.0.5.1. Gradle dò JDK 25 đã cài trước, không có mới tải — clone sạch + mạng là build được, xóa `.tmp` không ảnh hưởng. Đã kiểm chứng cả ba đường: `JAVA_HOME` trỏ JDK 25, `-Dorg.gradle.java.installations.paths=<jdk>`, và auto-provision thật (Gradle tải vào `~/.gradle/jdks`, build xanh). Lưu ý `org.gradle.java.home` **không** thắng daemon criteria nên build không dùng nó. Ghim cục bộ: `mixclient-ornithe/gradle.local.properties` (`jdk25.home=…`, đã gitignore) cho `tools/bootstrap-ornithe-jdk.ps1` — script dò `-JdkHome` → `MIXCLIENT_JDK25` → file đó → `.tmp/toolchains` → tải, chỉ in cách dùng và không ghi file nào trong repo; có `-Build` để build luôn. `JAVA_HOME` của máy vẫn là JDK 8 cho ForgeGradle.
+- `src/shared/java` được thêm vào source set của cả hai build (bắt đầu với `ProfileNames`) — đây là chỗ tách logic thuần tiếp theo.
+- Launcher: `fabric-vulkan.mixclientModPath()` chỉ nhận jar hợp lệ trong `dist`; `buildLaunchSpec` nối nó sau `renderer-mods` trong `-Dfabric.addMods`; `main.js` log `> mixclient (ornithe): …` hoặc nhắc build khi thiếu. Không đụng `mods-fabric` của người dùng.
+- Kiểm chứng thật: `./gradlew build dist` → `verifyJar` pass, `build/dist/MixClient-ornithe.jar` (4.960 B). Chạy game Fabric Vulkan thật (Java 25, Astatine) với gameDir tạm: Fabric Loader liệt kê `mixclient 2.0.0` trong 52 mod, log có `[MixClient] Ornithe client entrypoint ready (shared profile layer: Default)` và `[MixClient] Ornithe mixin pipeline OK (MCP stable_22 -> Calamus Gen2)`. Node regression **184/184 PASS** (thêm test cho `mixclientModPath` và `addMods`).
+- Chưa làm: các nhóm GUI còn lại (Pha 2.3); chưa đồng bộ Profile/Accent Theme sang Fabric.
+- Tham chiếu đã đối chiếu: `lukalul/luka-vulkan` (`mc1.8.9`, Loom 1.18.4 + Ploceus 1.18.1, `GLCompat`) và các mod `lukalul/luka-client` (`customcolors-ornithe` dùng `ploceus.mcpMappings('stable', '1.8.9', '22')`). Bản clone để tra cứu ở `.tmp/ref/` (đã ignore).
+
+#### Pha 2.2 — nhóm MainMenu/ModMenu/HUD (04/12/2026)
+
+- **Tầng vẽ:** `ui/UiRenderer` (`rect`/`gradient`/`outline`/`text`/`textWidth`) + `ui/GlCompatUiRenderer`. Renderer chỉ dùng `Gui.drawRect` (Tessellator quad) và font vanilla; dưới Vulkan, `GLCompatPlugin` của Astatine rewrite LWJGL `GL11` nên **cùng một code** chạy trên OpenGL (Forge) và Vulkan (Fabric). Không còn phụ thuộc NanoVG/LWJGL3.
+- **Nút:** `ui/UiButton` thay `GuiButton` vanilla cho cả main menu và mod menu — style `PRIMARY` (nền `SURFACE_HIGH`, hover pha `ACCENT` 22%, viền trái accent sáng khi hover, chữ căn giữa) và `TOGGLE` (nền `SURFACE_ROW`/hover, label trái, switch phải). Bốn nút menu, bốn hàng module và nút Close đều dùng chung component này nên không lệch theme.
+- **3 mixin port nguyên hợp đồng từ bản Forge:** `MixinGuiMainMenu` (`GuiMainMenu.initGui` TAIL → `displayGuiScreen(GuiMixMainMenuLite)`, đúng cách `MixinGuiMainMenu` Forge thay menu), `MixinGuiIngame` (`GuiIngame.renderGameOverlay` TAIL → HUD), `MixinMinecraft` (`startGame` → boot runtime, `runTick` → tick + RShift mở mod menu). Mixin verify của Pha 2.1 đã xoá.
+- **Module:** Watermark / FPS counter / Coordinates / Clock; trạng thái lưu ở `<gameDir>/mixclient/ornithe/lite.properties`; menu có toggle kiểu switch, header đếm `n/4 modules`.
+- **Self-check thật:** `node tools/ornithe-selfcheck.mjs` chạy client Fabric Vulkan với `-Dmixclient.ornithe.selfcheck=true`; mod tự đi main menu → mod menu → bật Clock → world phẳng → HUD, chụp 4 ảnh, in `MIXCLIENT_ORNITHE_SELFCHECK_OK` rồi tự thoát. Ảnh copy vào `build/qa/ornithe-phase2/`. Lượt cuối: cả 6 marker OK, 4/4 ảnh (1280×720), client exit 0.
+- **Lỗi đã gặp và sửa:** mapping Ornithe bỏ `throws IOException` trên `GuiScreen.actionPerformed/mouseClicked/keyTyped` (javac báo "cannot override … does not throw IOException"); panel mod menu alpha thấp làm chữ menu cũ lộ qua → `DIM`/`SURFACE` chuyển opaque; `ScreenShotHelper.saveScreenshot` cần truyền đuôi `.png`; ở cửa sổ không focus `setIngameFocus()` thất bại và vanilla mở lại `GuiIngameMenu` nên self-check xoá thẳng `mc.currentScreen` trước khung HUD.
+- **Giới hạn:** chưa có parity NanoVG (rounded/SDF/blur/font MiSans) — menu/HUD dùng font + `GuiButton` vanilla; chưa port Cosmetics/Furiah/PvP mods. `Realms module missing` ERROR khi tạo `GuiMainMenu` là do classpath Vulkan không kèm realms jar (hành vi 1.8.9), không phải lỗi mod.
 
 ### Hotfix 1.9.20: đối chiếu lại auto-update Luka (04/12/2026)
 

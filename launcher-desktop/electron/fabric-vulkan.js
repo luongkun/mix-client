@@ -140,6 +140,15 @@ export const VULKAN_RUNTIME_MODS = Object.freeze([
   }
 ]);
 
+/* The Mix Client Ornithe jar (the shared GUI port) ships in dist next to the
+   Forge artifacts. Loading it through -Dfabric.addMods keeps it out of the
+   user's mods-fabric folder, exactly like the Vulkan runtime mods. */
+export function mixclientModPath(distDirectory) {
+  if (!distDirectory) return null;
+  const file = path.join(distDirectory, 'MixClient-ornithe.jar');
+  return isValidZipJar(file) ? file : null;
+}
+
 export const fabricRoot = () => path.join(dataDir(), 'fabric-vulkan');
 export const runtimeDir = () => path.join(fabricRoot(), 'runtime', 'java25');
 export const libsDir = () => path.join(fabricRoot(), 'libs');
@@ -528,6 +537,7 @@ export function buildLaunchSpec({
   classpath,
   nativesDirPath,
   rendererModsDirPath,
+  mixclientModPath: mixclientJarPath,
   gameDir,
   modsDir,
   assetsDirPath = assetsDir(),
@@ -535,6 +545,8 @@ export function buildLaunchSpec({
   uuid,
   accessToken,
   userType = 'legacy',
+  profile,
+  accentTheme,
   ramMb = 2048,
   width = 1600,
   height = 900,
@@ -545,6 +557,9 @@ export function buildLaunchSpec({
   const safeRam = Math.max(1024, Number.parseInt(ramMb, 10) || 2048);
   const resolvedUuid = uuid || offlineUuid(username);
   const resolvedToken = accessToken || '0';
+  const addMods = [rendererModsDirPath, mixclientJarPath].filter(Boolean).join(path.delimiter);
+  const validAccents = new Set(['silver', 'cobalt', 'emerald', 'amethyst', 'crimson', 'amber']);
+  const normalizedAccent = typeof accentTheme === 'string' ? accentTheme.trim().toLowerCase() : '';
 
   const args = [
     '-Djava.net.preferIPv4Stack=true',
@@ -557,7 +572,9 @@ export function buildLaunchSpec({
     '-Dfabric.fixPackageAccess=true',
     `-Dfabric.gameVersion=${MC_VERSION}`,
     `-Dfabric.modsFolder=${modsDir}`,
-    `-Dfabric.addMods=${rendererModsDirPath}`,
+    `-Dfabric.addMods=${addMods}`,
+    ...(profile ? [`-Dmixclient.profile=${String(profile).trim()}`] : []),
+    ...(validAccents.has(normalizedAccent) ? [`-Dmixclient.accent=${normalizedAccent}`] : []),
     `-Xms${safeRam}m`,
     `-Xmx${safeRam}m`,
     `-Djava.library.path=${nativesDirPath}`,

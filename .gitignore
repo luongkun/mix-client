@@ -68,3 +68,6 @@ Thumbs.db
 /launcher-home.png
 /.tmp/
 /launcher-desktop/electron/update-config.json
+
+# Local JDK 25 override for the Ornithe subproject (never commit a machine path)
+/mixclient-ornithe/gradle.local.properties

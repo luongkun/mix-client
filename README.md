@@ -16,6 +16,7 @@ Phiên bản trong source: client **1.8.13**, launcher **1.9.21**. Hai phiên b�
 | `src/shared/java/` | Kiểm tra tên profile dùng chung cho client và launcher Java |
 | `launcher-desktop/src/` | Renderer React |
 | `launcher-desktop/electron/` | IPC, Microsoft OAuth, game/mod installer, updater |
+| `mixclient-ornithe/` | Build Ornithe/Fabric 1.8.9 riêng (Gradle 9 + JDK 25) cho port GUI dùng chung |
 | `tools/` | Remap, đóng gói, ký manifest và test |
 
 ## Phát triển

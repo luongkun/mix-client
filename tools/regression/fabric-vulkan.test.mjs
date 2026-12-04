@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import {
   buildLaunchSpec,
@@ -6,6 +9,7 @@ import {
   FABRIC_LOADER_VERSION,
   JAVA25_PINNED,
   MAIN_CLASS,
+  mixclientModPath,
   NATIVE_LIBRARIES,
   offlineUuid,
   parseJavaMajor,
@@ -74,4 +78,34 @@ test('buildLaunchSpec constructs KnotClient command with isolated mods-fabric, a
   assert.ok(spec.args.includes('mc.hypixel.net'));
   const uuidIdx = spec.args.indexOf('--uuid');
   assert.equal(spec.args[uuidIdx + 1], offlineUuid('Mix_Dz'));
+});
+
+test('mixclientModPath only accepts a real jar and buildLaunchSpec loads it after the renderer mods', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mixclient-ornithe-'));
+  try {
+    assert.equal(mixclientModPath(dir), null, 'missing jar must not be returned');
+    assert.equal(mixclientModPath(undefined), null);
+
+    const jar = path.join(dir, 'MixClient-ornithe.jar');
+    fs.writeFileSync(jar, Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(64)]));
+    assert.equal(mixclientModPath(dir), jar);
+
+    const spec = buildLaunchSpec({
+      javaExecutablePath: 'C:\\mix\\java25\\bin\\javaw.exe',
+      classpath: 'C:\\a.jar',
+      nativesDirPath: 'C:\\mix\\natives',
+      rendererModsDirPath: 'C:\\mix\\renderer-mods',
+      mixclientModPath: jar,
+      gameDir: 'C:\\mix\\game',
+      modsDir: 'C:\\mix\\game\\mods-fabric',
+      profile: 'PvP',
+      accentTheme: 'cobalt'
+    });
+    const addMods = spec.args.find((arg) => arg.startsWith('-Dfabric.addMods='));
+    assert.match(addMods, /^-Dfabric\.addMods=.*renderer-mods.+MixClient-ornithe\.jar$/);
+    assert.ok(spec.args.includes('-Dmixclient.profile=PvP'));
+    assert.ok(spec.args.includes('-Dmixclient.accent=cobalt'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

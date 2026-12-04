@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "mix.client.ornithe.injection",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "mixclient-ornithe.refmap.json",
+  "client": [
+    "MixinEntityRenderer",
+    "MixinGuiIngame",
+    "MixinGuiMainMenu",
+    "MixinMinecraft",
+    "MixinWorld"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

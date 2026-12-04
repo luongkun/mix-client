@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "mixclient",
+  "version": "${version}",
+  "name": "Mix Client",
+  "description": "Mix Client in-game interface (MixUI) on OrnitheMC 1.8.9 + Fabric Loader, shared with the Forge build.",
+  "authors": [
+    "Mix Client"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "mix.client.ornithe.MixClientOrnithe"
+    ]
+  },
+  "mixins": [
+    "mixclient-ornithe.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.14.21",
+    "minecraft": "1.8.9"
+  }
+}

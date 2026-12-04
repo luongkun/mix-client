@@ -1,0 +1,143 @@
+/*
+ * Mix Client — Ornithe / Fabric Loader 1.8.9 port (Phase 2 of the Vulkan port).
+ *
+ * Why MCP `stable_22` mappings instead of Feather: the whole MixUI tree
+ * (1176 files, 104 mixins) is written against MCP stable_22 names, which is
+ * exactly what the Forge build compiles against. Ploceus can emit an MCP layer
+ * on top of Calamus Intermediary Gen2, so the same @Mixin/@Inject targets keep
+ * working under Fabric Loader and only the *runtime* names change.
+ *
+ * The jar is a plain Java 8 mod: it runs unchanged on the Java 25 JVM that the
+ * launcher's Fabric (Vulkan) loader uses, and on Java 8 if a GL stack is used.
+ */
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'ploceus' version "${ploceus_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+ploceus {
+    setIntermediaryGeneration(2)
+}
+
+loom {
+    mixin {
+        /* Loom 1.18 stopped running the mixin annotation processor by default.
+           We need it: every MixUI mixin is authored in MCP names and must get a
+           refmap that maps them onto Calamus Intermediary Gen2 at runtime. */
+        useLegacyMixinAp = true
+        defaultRefmapName = 'mixclient-ornithe.refmap.json'
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings ploceus.mcpMappings('stable', project.minecraft_version, project.mcp_mappings)
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    annotationProcessor "net.fabricmc:sponge-mixin:${project.mixin_version}"
+}
+
+/*
+ * `src/shared/java` is the pure-Java layer both builds compile (profile names,
+ * and whatever gets extracted next). The Forge build already adds it to
+ * sourceSets.main; here it is added to the Ornithe mod.
+ */
+sourceSets {
+    main {
+        java {
+            srcDir '../src/shared/java'
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 8
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version
+    }
+}
+
+java {
+    withSourcesJar()
+}
+
+/* Copy the finished mod next to the Forge artifacts so the launcher has one
+   place to load it from. */
+tasks.register('dist', Copy) {
+    dependsOn 'remapJar'
+    from tasks.named('remapJar').flatMap { it.archiveFile }
+    into rootProject.layout.projectDirectory.dir('../build/dist')
+    rename { 'MixClient-ornithe.jar' }
+}
+
+/*
+ * Structural check for the ported jar: the mod metadata, the mixin config and
+ * its refmap must be present, the shared layer must be inside, and the refmap
+ * must actually carry the MCP -> intermediary rename (proof the annotation
+ * processor ran against the obfuscated names, not just that compilation was
+ * green).
+ */
+tasks.register('verifyJar') {
+    dependsOn 'remapJar'
+    doLast {
+        def jarFile = tasks.named('remapJar').get().archiveFile.get().asFile
+        def required = [
+            'fabric.mod.json',
+            'mixclient-ornithe.mixins.json',
+            'mixclient-ornithe.refmap.json',
+            'mix/client/ornithe/MixClientOrnithe.class',
+            'mix/client/ornithe/MixLite.class',
+            'mix/client/ornithe/injection/MixinMinecraft.class',
+            'mix/client/ornithe/injection/MixinGuiMainMenu.class',
+            'mix/client/ornithe/injection/MixinGuiIngame.class',
+            'mix/client/ornithe/gui/GuiMixMainMenuLite.class',
+            'mix/client/ornithe/gui/GuiModMenuLite.class',
+            'mix/client/ornithe/ui/UiRenderer.class',
+            'mix/client/ornithe/ui/GlCompatUiRenderer.class',
+            'mix/client/ornithe/ui/UiButton.class',
+            'mix/client/shared/ProfileNames.class'
+        ]
+        def entries = []
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            zip.entries().each { entries << it.name }
+            def missing = required.findAll { !entries.contains(it) }
+            if (!missing.isEmpty()) {
+                throw new GradleException("Ornithe jar is missing: ${missing.join(', ')}")
+            }
+            def refmap = zip.getEntry('mixclient-ornithe.refmap.json')
+            def text = zip.getInputStream(refmap).getText('UTF-8')
+            if (!text.contains('startGame')) {
+                throw new GradleException('Refmap does not remap Minecraft#startGame — mixin annotation processor did not run')
+            }
+            /* Calamus Gen2 writes m_<hash>() names; older generations used func_<id>_<x>. */
+            if (!(text =~ /"startGame"\s*:\s*"Lnet\/minecraft\/client\/Minecraft;(func_|m_)[0-9]+[A-Za-z_]*\(\)V"/)) {
+                throw new GradleException('Refmap entry for startGame is not an intermediary name')
+            }
+            def meta = zip.getInputStream(zip.getEntry('fabric.mod.json')).getText('UTF-8')
+            if (!meta.contains('mix.client.ornithe.MixClientOrnithe')) {
+                throw new GradleException('fabric.mod.json lost its client entrypoint')
+            }
+            if (!meta.contains('mixclient-ornithe.mixins.json')) {
+                throw new GradleException('fabric.mod.json does not declare the mixin config')
+            }
+        }
+        logger.lifecycle("Ornithe jar verified: ${jarFile.name} (${entries.size()} entries, refmap OK)")
+    }
+}
+
+build.dependsOn verifyJar

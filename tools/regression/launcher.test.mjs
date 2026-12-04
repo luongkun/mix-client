@@ -821,6 +821,7 @@ test('Fabric Vulkan loader launches Java 25 KnotClient directly with isolated mo
   const spawned = [];
   const f = await launcher(t, {
     fabricVulkan: {
+      mixclientModPath: () => 'C:\\mix\\dist\\MixClient-ornithe.jar',
       buildLaunchSpec: (params) => {
         spawned.push(params);
         return {
@@ -838,6 +839,7 @@ test('Fabric Vulkan loader launches Java 25 KnotClient directly with isolated mo
   assert.equal(spawned[0].ramMb, 3072);
   assert.ok(spawned[0].modsDir.endsWith('mods-fabric'));
   assert.ok(spawned[0].rendererModsDirPath.endsWith('fabric-renderer'));
+  assert.ok(spawned[0].mixclientModPath.endsWith('MixClient-ornithe.jar'));
   assert.equal(f.api.center().snapshot().job.loader, 'fabric');
   assert.equal(f.api.center().snapshot().job.status, 'running');
 });

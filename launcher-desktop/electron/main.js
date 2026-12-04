@@ -932,17 +932,23 @@ async function launchGame(options, { id, controller }) {
     fs.mkdirSync(gameDir, { recursive: true });
     const fabricModsFolder = mods.modsDir(gameDir, 'fabric');
     fs.mkdirSync(fabricModsFolder, { recursive: true });
+    /* Phase 2.1 of the Ornithe port: the shared-UI jar is loaded as a managed
+       Fabric mod when the build ships it. Absent build = plain Vulkan client. */
+    const ornitheMod = fabricVulkan.mixclientModPath(distDir());
     const spec = fabricVulkan.buildLaunchSpec({
       javaExecutablePath: fabricEnv.java.executable,
       classpath: fabricEnv.classpath,
       nativesDirPath: fabricEnv.nativesDir,
       rendererModsDirPath: fabricEnv.rendererModsDir,
+      mixclientModPath: ornitheMod ?? undefined,
       gameDir,
       modsDir: fabricModsFolder,
       username: launchConfig.username,
       uuid: launchConfig.uuid,
       accessToken: launchConfig.accessToken,
       userType: launchConfig.userType,
+      profile: launchConfig.profile,
+      accentTheme: launchConfig.accentTheme,
       ramMb: launchConfig.ramMb,
       width: launchConfig.width,
       height: launchConfig.height,
@@ -957,6 +963,9 @@ async function launchGame(options, { id, controller }) {
     const installed = mods.list(gameDir, 'fabric');
     const enabled = installed.mods.filter((entry) => entry.enabled).length;
     runtimeLog(id, `> fabric ${fabricEnv.loaderVersion} (vulkan ${fabricEnv.rendererVersion}) · ${enabled}/${installed.mods.length} user mods enabled · ${installed.dir}`);
+    runtimeLog(id, ornitheMod
+      ? `> mixclient (ornithe): ${path.basename(ornitheMod)}`
+      : '> mixclient (ornithe): not built yet — run mixclient-ornithe/gradlew dist');
     runtimeLog(id, `> account: ${launchConfig.username} (${launchConfig.accountMode})`);
   } else {
     spawnExecutable = java;
