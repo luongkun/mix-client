@@ -21,6 +21,10 @@ import net.minecraft.util.ResourceLocation;
 
 public class AssetManager {
 
+	public int getImageCacheSize() { return imageCache.size(); }
+	public int getTextureCacheSize() { return glTextureCache.size(); }
+	public int getSvgCacheSize() { return svgCache.size(); }
+
 	private Minecraft mc = Minecraft.getMinecraft();
 	
 	private HashMap<String, NVGAsset> imageCache = new HashMap<String, NVGAsset>();
@@ -32,14 +36,19 @@ public class AssetManager {
 	private HashMap<String, String> fileCacheKeys = new HashMap<String, String>();
 	
 	public boolean loadImage(long nvg, int texture, float width, float height) {
-		
-		if(!glTextureCache.containsKey(texture)) {
-			
-			glTextureCache.put(texture, NanoVGGL2.nvglCreateImageFromHandle(nvg, texture, (int) width, - (int) height, 0));
-			
+		if (texture <= 0) {
+			return false;
+		}
+		if (!glTextureCache.containsKey(texture)) {
+			int w = Math.max(1, Math.abs((int) width));
+			int h = Math.max(1, Math.abs((int) height));
+			int handle = NanoVGGL2.nvglCreateImageFromHandle(nvg, texture, w, h, NanoVGGL2.NVG_IMAGE_NODELETE);
+			if (handle <= 0) {
+				return false;
+			}
+			glTextureCache.put(texture, handle);
 			return true;
 		}
-		
 		return true;
 	}
 	

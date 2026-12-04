@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Check,
   Cpu,
   Download,
   FolderOpen,
@@ -7,21 +8,31 @@ import {
   Info,
   LogOut,
   Monitor,
+  Palette,
   RefreshCw,
   Sliders,
+  ShieldCheck,
   User
 } from 'lucide-react';
 import SubTabs from '../ui/SubTabs.jsx';
 import ToggleSwitch from '../ui/ToggleSwitch.jsx';
+import UpdatePanel, { type UpdateState, type UpdateProgress } from '../ui/UpdatePanel';
 
 /* Settings: sub-tabs on top, two columns of cards below. Each row is an icon,
    a label with an optional hint, and a control on the right. */
 
 type State = {
   ramMb: number;
+  width?: number;
+  height?: number;
+  fullscreen?: boolean;
   javaPath: string;
   closeOnLaunch: boolean;
   autoUpdate: boolean;
+  autoUpdateLauncher?: boolean;
+  checkUpdatesBeforePlay?: boolean;
+  accentTheme?: string;
+  syncThemeInGame?: boolean;
   msClientId: string;
   updateUrl: string;
   activeProfile: string;
@@ -31,13 +42,22 @@ type State = {
 type Props = {
   state: State;
   account: { name: string; uuid?: string } | null;
-  info: { version: string; clientVersion: string; distDir: string; pendingLauncher?: string | null };
+  info: { version: string; clientVersion: string; distDir: string; pendingLauncher?: string | null;
+    pendingLauncherKind?: string | null; updateUrl?: string; updateConfigured?: boolean; launcherPackaged?: boolean;
+    credentialStorage?: { persistent: boolean; message: string } };
   update: (patch: Partial<State>) => void;
   onSignIn: () => void;
   onSignOut: () => void;
   onCheckUpdate: () => void;
+  onInstallUpdate?: () => void;
+  onRestartUpdate?: () => void;
+  updateStatus?: UpdateState;
+  updateProgress?: UpdateProgress;
+  updating?: boolean;
   onOpenDir: (target: string) => void;
   status: string;
+  busy?: boolean;
+  initialTab?: string;
 };
 
 const TABS = [
@@ -47,6 +67,15 @@ const TABS = [
   { id: 'cloud', label: 'Cloud' },
   { id: 'account', label: 'Account' },
   { id: 'about', label: 'About' }
+];
+
+const ACCENT_THEMES = [
+  { id: 'silver', label: 'Silver Ice', swatch: '#d2dde8', glow: 'rgba(126,148,170,0.45)' },
+  { id: 'cobalt', label: 'Cobalt Pulse', swatch: '#7db1ff', glow: 'rgba(59,130,246,0.45)' },
+  { id: 'emerald', label: 'Emerald Mint', swatch: '#6ee7b7', glow: 'rgba(16,185,129,0.45)' },
+  { id: 'amethyst', label: 'Amethyst', swatch: '#c4b5fd', glow: 'rgba(139,92,246,0.45)' },
+  { id: 'crimson', label: 'Crimson', swatch: '#fda4af', glow: 'rgba(244,63,94,0.45)' },
+  { id: 'amber', label: 'Solar Amber', swatch: '#fcd34d', glow: 'rgba(245,158,11,0.45)' }
 ];
 
 function Row({
@@ -83,8 +112,9 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-export default function SettingsView({ state, account, info, update, onSignIn, onSignOut, onCheckUpdate, onOpenDir, status }: Props) {
-  const [tab, setTab] = useState('general');
+export default function SettingsView({ state, account, info, update, onSignIn, onSignOut, onCheckUpdate, onInstallUpdate = () => {}, onRestartUpdate = () => {},
+  updateStatus, updateProgress, updating = false, onOpenDir, status, busy = false, initialTab = 'general' }: Props) {
+  const [tab, setTab] = useState(initialTab);
 
   const field =
     'h-9 rounded-[10px] border border-line bg-canvas px-3 text-[12.5px] text-ink outline-none placeholder:text-placeholder focus:border-accent/60';
@@ -99,58 +129,110 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
           pixels at 125% Windows scaling: two columns of rows with a control on
           the right stop fitting long before that. One column until there is
           room for two. */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-auto pr-1 min-[1000px]:grid-cols-2 min-[1000px]:gap-6">
+      <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-1 content-start gap-4 overflow-auto pr-1 min-[1000px]:grid-cols-2 min-[1000px]:gap-6">
         {tab === 'general' ? (
           <>
-            <Card title="Launcher">
-              <Row Icon={Monitor} label="Close launcher when the game starts" hint="Frees the window while you play.">
-                <ToggleSwitch
-                  checked={state.closeOnLaunch}
-                  onChange={(value) => update({ closeOnLaunch: value })}
-                  label="Close launcher when the game starts"
-                />
-              </Row>
-              <Row Icon={Sliders} label="Default profile" hint="Used for the launch button.">
-                <select
-                  value={state.activeProfile}
-                  onChange={(event) => update({ activeProfile: event.target.value })}
-                  className={field}
+            <div className="flex flex-col gap-4">
+              <Card title="Launcher">
+                <Row Icon={Monitor} label="Close launcher when the game starts" hint="Hides the window while you play and restores it when Minecraft closes.">
+                  <ToggleSwitch
+                    checked={state.closeOnLaunch}
+                    onChange={(value) => update({ closeOnLaunch: value })}
+                    label="Close launcher when the game starts"
+                  />
+                </Row>
+                <Row Icon={Sliders} label="Default profile" hint="Restores saved mod choices and in-game HUD settings.">
+                  <select
+                    aria-label="Default profile"
+                    disabled={busy}
+                    value={state.activeProfile}
+                    onChange={(event) => update({ activeProfile: event.target.value })}
+                    className={`${field} disabled:opacity-50`}
+                  >
+                    {state.profiles.map((profile) => (
+                      <option key={profile.name} value={profile.name}>
+                        {profile.name}
+                      </option>
+                    ))}
+                  </select>
+                </Row>
+              </Card>
+
+              <Card title="Appearance">
+                <Row Icon={Palette} label="Accent theme" hint="Tints ambient lighting, active highlights and primary buttons across the launcher." />
+                <div className="grid grid-cols-2 gap-2 px-4 pb-4 min-[520px]:grid-cols-3">
+                  {ACCENT_THEMES.map((theme) => {
+                    const active = (state.accentTheme || 'silver') === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={active}
+                        onClick={() => update({ accentTheme: theme.id })}
+                        className={`flex items-center gap-2.5 rounded-control border px-3 py-2.5 text-left text-[12px] font-medium transition active:scale-[0.98] disabled:opacity-50 ${
+                          active
+                            ? 'border-accent/50 bg-accent-soft text-ink'
+                            : 'border-line bg-canvas/55 text-ink-2 hover:border-white/15 hover:bg-elevated hover:text-ink'
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="grid h-4 w-4 flex-none place-items-center rounded-full"
+                          style={{ backgroundColor: theme.swatch, boxShadow: active ? `0 0 12px ${theme.glow}` : undefined }}
+                        >
+                          {active ? <Check size={10} strokeWidth={3} className="text-[#09090b]" /> : null}
+                        </span>
+                        <span className="truncate">{theme.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <Row
+                  Icon={Palette}
+                  label="Sync accent theme with in-game MixUI"
+                  hint="Applies your selected launcher accent color inside Minecraft when Mix Client starts."
                 >
-                  {state.profiles.map((profile) => (
-                    <option key={profile.name} value={profile.name}>
-                      {profile.name}
-                    </option>
-                  ))}
-                </select>
-              </Row>
-            </Card>
+                  <ToggleSwitch
+                    checked={state.syncThemeInGame !== false}
+                    disabled={busy}
+                    onChange={(value) => update({ syncThemeInGame: value })}
+                    label="Sync accent theme with in-game MixUI"
+                  />
+                </Row>
+              </Card>
+            </div>
 
             <Card title="Updates">
-              <Row Icon={RefreshCw} label="Check for updates on start" hint="Keeps the client build current.">
+              <Row Icon={RefreshCw} label="Automatically update client" hint="Downloads verified client updates when the launcher starts.">
                 <ToggleSwitch
                   checked={state.autoUpdate}
+                  disabled={busy}
                   onChange={(value) => update({ autoUpdate: value })}
-                  label="Check for updates on start"
+                  label="Automatically update client"
                 />
               </Row>
-              <Row Icon={Download} label="Client build" hint={status || 'Up to date'}>
-                <button
-                  type="button"
-                  onClick={onCheckUpdate}
-                  className="h-9 rounded-[10px] bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-                >
-                  Check now
-                </button>
+              <Row Icon={Download} label="Automatically update launcher" hint="Stages app updates or the full installer; applies after you close the launcher.">
+                <ToggleSwitch checked={state.autoUpdateLauncher !== false} disabled={busy} onChange={value => update({ autoUpdateLauncher: value })} label="Automatically update launcher" />
               </Row>
+              <Row Icon={ShieldCheck} label="Check again before Play" hint="Refreshes the release list and repairs managed client files before starting Minecraft.">
+                <ToggleSwitch checked={state.checkUpdatesBeforePlay !== false} disabled={busy} onChange={value => update({ checkUpdatesBeforePlay: value })} label="Check again before Play" />
+              </Row>
+              <UpdatePanel status={updateStatus} progress={updateProgress} launcherVersion={info.version} clientVersion={info.clientVersion}
+                pending={info.pendingLauncher} pendingKind={info.pendingLauncherKind} configured={info.updateConfigured ?? true} source={info.updateUrl}
+                packaged={info.launcherPackaged} working={updating} busy={busy} onCheck={onCheckUpdate} onInstall={onInstallUpdate} onRestart={onRestartUpdate}
+                onOpenLogs={() => onOpenDir('updates')} />
+              <p role="status" className="break-words px-4 pb-4 text-[11.5px] leading-relaxed text-ink-2">{status}</p>
             </Card>
           </>
         ) : null}
 
         {tab === 'minecraft' ? (
           <>
-            <Card title="Launching">
+            <Card title="Launcher defaults — profiles may override">
               <Row Icon={Cpu} label="Memory" hint={`${state.ramMb} MB allocated to the game`}>
                 <input
+                  aria-label="Default game memory"
                   type="range"
                   min={1024}
                   max={8192}
@@ -162,11 +244,16 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
               </Row>
               <Row Icon={HardDrive} label="Java executable" hint="Path or command used to start the game.">
                 <input
+                  aria-label="Default Java executable"
                   value={state.javaPath}
                   onChange={(event) => update({ javaPath: event.target.value })}
                   className={`${field} w-full max-w-[14rem]`}
                 />
               </Row>
+              <Row Icon={Monitor} label="Window size" hint="Used by profiles that inherit the launcher defaults.">
+                <div className="flex min-w-0 flex-wrap gap-2"><input aria-label="Default window width" type="number" min={640} max={7680} value={state.width ?? 1600} onChange={event => update({ width: Number(event.target.value) })} className={`${field} w-24`} /><input aria-label="Default window height" type="number" min={480} max={4320} value={state.height ?? 900} onChange={event => update({ height: Number(event.target.value) })} className={`${field} w-24`} /></div>
+              </Row>
+              <Row Icon={Monitor} label="Fullscreen" hint="Profiles can override this setting independently."><ToggleSwitch checked={state.fullscreen ?? false} onChange={value => update({ fullscreen: value })} label="Default fullscreen" /></Row>
             </Card>
 
           </>
@@ -178,7 +265,7 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
               <Row Icon={FolderOpen} label="Game folder" hint="Saves, configs and screenshots.">
                 <button
                   type="button"
-                  onClick={() => onOpenDir('minecraft')}
+                  onClick={() => onOpenDir('game')}
                   className="h-9 rounded-[10px] bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
                 >
                   Open
@@ -233,6 +320,8 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
         {tab === 'account' ? (
           <>
             <Card title="Account">
+              <Row Icon={ShieldCheck} label="Session storage"
+                hint={info.credentialStorage?.message ?? 'Sign-ins are protected by the OS credential store.'} />
               <Row Icon={User} label={account ? account.name : 'Not signed in'} hint={account?.uuid ?? 'Offline session'}>
                 {account ? (
                   <button

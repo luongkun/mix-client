@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import mix.client.shared.ProfileNames;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -42,6 +43,8 @@ public final class GameLauncher {
         /** Window size; the interface scales itself to whatever this is. */
         public int width = 1600;
         public int height = 900;
+        public boolean fullscreen;
+        public boolean isolated;
         public boolean smokeTest;
         public String server;
         public int port = 25565;
@@ -56,9 +59,30 @@ public final class GameLauncher {
         public String accessToken;
         public String uuid;
         public String userType = "legacy";
+        public String profile = "Default";
+        public String accentTheme;
     }
 
     private GameLauncher() {
+    }
+
+    /** Whitelist launcher accent theme IDs passed to the game JVM. */
+    public static String normalizeAccentTheme(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String normalized = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (normalized) {
+            case "silver":
+            case "cobalt":
+            case "emerald":
+            case "amethyst":
+            case "crimson":
+            case "amber":
+                return normalized;
+            default:
+                return null;
+        }
     }
 
     public static int launch(LaunchConfig config, Consumer<String> log) {
@@ -72,6 +96,7 @@ public final class GameLauncher {
     }
 
     private static int launchInternal(LaunchConfig config, Consumer<String> log) throws Exception {
+        String profile = ProfileNames.normalize(config.profile);
         File minecraftDir = findMinecraftDir();
         File versionDir = new File(minecraftDir, "versions/" + MC_VERSION);
         File versionJson = new File(versionDir, MC_VERSION + ".json");
@@ -108,7 +133,7 @@ public final class GameLauncher {
            install sitting in .minecraft. Only the shared files (client jar,
            libraries, assets) stay where every launcher expects them. */
         File gameDir = config.gameDir != null ? config.gameDir : new File(dataDir, "game");
-        if (config.smokeTest) {
+        if (config.smokeTest && !config.isolated) {
             gameDir = new File(dataDir, "smoke");
         }
         if (!gameDir.exists() && !gameDir.mkdirs()) {
@@ -118,7 +143,7 @@ public final class GameLauncher {
         if (!modsFolder.exists() && !modsFolder.mkdirs()) {
             log.accept("Could not create " + modsFolder);
         }
-        if (!config.smokeTest) {
+        if (!config.smokeTest && !config.isolated) {
             migrateGameData(minecraftDir, gameDir, log);
         }
         if (!nativesDir.exists() && !nativesDir.mkdirs()) {
@@ -459,6 +484,7 @@ public final class GameLauncher {
         gameArgs.add(config.width > 0 ? String.valueOf(config.width) : "1280");
         gameArgs.add("--height");
         gameArgs.add(config.height > 0 ? String.valueOf(config.height) : "720");
+        if (config.fullscreen) gameArgs.add("--fullscreen");
         gameArgs.add("--uuid");
         gameArgs.add(sessionUuid);
         gameArgs.add("--accessToken");
@@ -488,6 +514,15 @@ public final class GameLauncher {
         command.add("-Xmx" + config.ramMb + "M");
         command.add("-Xms512M");
         command.add("-Dfile.encoding=UTF-8");
+        command.add("-Dmixclient.profile=" + profile);
+        String accentTheme = normalizeAccentTheme(config.accentTheme);
+        if (accentTheme != null) {
+            command.add("-Dmixclient.accent=" + accentTheme);
+        }
+        if (Boolean.getBoolean("mixclient.perf")) {
+            // HotSpot requires NMT on the real JVM command line, not JAVA_TOOL_OPTIONS.
+            command.add("-XX:NativeMemoryTracking=summary");
+        }
         /* lwjgl3's directory goes first: both builds ship a library named
            lwjgl.dll, and lwjgl3 resolves its own by that name. lwjgl2 on 64-bit
            asks for lwjgl64.dll, so it is unaffected by the order. */
@@ -561,6 +596,7 @@ public final class GameLauncher {
         }
 
         File logFile = new File(logsDir, config.logName != null ? config.logName : "latest.log");
+        rotateLogIfNeeded(logFile, 5L * 1024L * 1024L);
         String timestamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(LocalDateTime.now());
         try (Writer writer = new FileWriter(logFile, true)) {
             writer.write("\n===== Mix Client launch " + timestamp + " =====\n");
@@ -577,7 +613,9 @@ public final class GameLauncher {
 
         log.accept("Starting game...");
         Process process = builder.start();
+        log.accept("[MixClient] GAME_STARTED");
         int exitCode = process.waitFor();
+        log.accept("[MixClient] GAME_EXIT_CODE=" + exitCode);
 
         if (exitCode == 0) {
             log.accept("Game closed normally.");
@@ -661,7 +699,41 @@ public final class GameLauncher {
         log.accept("Natives: " + jar.getName() + " (" + extracted + " libraries)");
     }
 
+    /** Rotates {@code logFile} to {@code previous.log} when it exceeds {@code maxBytes}. */
+    public static boolean rotateLogIfNeeded(File logFile, long maxBytes) {
+        if (logFile == null || maxBytes <= 0L || !logFile.isFile() || logFile.length() <= maxBytes) {
+            return false;
+        }
+        File previous = new File(logFile.getParentFile(), "previous.log");
+        try {
+            Files.move(logFile.toPath(), previous.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            return true;
+        } catch (IOException ignored) {
+            return false;
+        }
+    }
+
+    /** Resolves a ZIP entry inside {@code destination}, rejecting path traversal (Zip Slip). */
+    public static File resolveZipEntryTarget(File destination, String entryName) throws IOException {
+        if (entryName == null || entryName.isEmpty() || entryName.indexOf('\0') >= 0) {
+            throw new IOException("Invalid archive entry name");
+        }
+        File canonicalDest = destination.getCanonicalFile();
+        File target = new File(canonicalDest, entryName).getCanonicalFile();
+        String prefix = canonicalDest.getPath();
+        if (!prefix.endsWith(File.separator)) {
+            prefix = prefix + File.separator;
+        }
+        if (!target.getPath().startsWith(prefix)) {
+            throw new IOException("Archive entry escapes destination: " + entryName);
+        }
+        return target;
+    }
+
     private static void extractNatives(File jar, File destination, Consumer<String> log) throws Exception {
+        if (!destination.isDirectory() && !destination.mkdirs() && !destination.isDirectory()) {
+            throw new IOException("Could not create " + destination);
+        }
         try (ZipFile zip = new ZipFile(jar)) {
             Enumeration<? extends ZipEntry> entries = zip.entries();
             while (entries.hasMoreElements()) {
@@ -669,7 +741,7 @@ public final class GameLauncher {
                 if (entry.isDirectory() || entry.getName().startsWith("META-INF/")) {
                     continue;
                 }
-                File target = new File(destination, entry.getName());
+                File target = resolveZipEntryTarget(destination, entry.getName());
                 File parent = target.getParentFile();
                 if (parent != null && !parent.exists() && !parent.mkdirs()) {
                     continue;
@@ -840,6 +912,7 @@ public final class GameLauncher {
 
     public static File findMinecraftDir() {
         File appdata = new File(findAppData(), ".minecraft");
+        if (System.getenv("MIXCLIENT_DATA_HOME") != null) return appdata;
         if (appdata.isDirectory()) {
             return appdata;
         }
@@ -847,6 +920,8 @@ public final class GameLauncher {
     }
 
     private static String findAppData() {
+        String portable = System.getenv("MIXCLIENT_DATA_HOME");
+        if (portable != null && !portable.trim().isEmpty()) return portable;
         String appdata = System.getenv("APPDATA");
         return appdata != null ? appdata : System.getProperty("user.home");
     }

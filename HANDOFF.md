@@ -1,7 +1,132 @@
 # HANDOFF — Mix Client
 
-> Cập nhật: **01/12/2026** · Trạng thái: **MixUI-only**, hệ native cũ đã được loại bỏ khỏi source.
-> Client: **1.8.12** · Launcher Electron: **1.9.18** · Minecraft: **1.8.9 Forge / MCP `stable_22`**.
+> Cập nhật: **04/12/2026 (tối)** · Trạng thái: **MixUI-only**, hệ native cũ đã được loại bỏ khỏi source.
+> Client: **1.8.13** · Launcher Electron (source & bản đang cài): **1.9.21** · Minecraft: **1.8.9 Forge (Java 8) + Fabric Ornithe Vulkan (Java 25)**.
+
+## 0. Hiện tại — Fabric (Vulkan) Loader, Liquid Glass 2.0, Modrinth & Cosmetics Fix (04/12/2026)
+
+Đọc [README.md](README.md) trước. Các mục bên dưới giữ lịch sử 01–04/12;
+thông tin trong mục này có ưu tiên khi có mâu thuẫn.
+
+### Cập nhật mới nhất (04/12/2026 — phiên tối)
+
+1. **Port loader Fabric (Ornithe 1.8.9 + Luka Vulkan / Astatine) — Hoàn thành Bước 1:**
+   - Đã xóa loader OptiFine thường (`optifine`) khỏi Launcher; cấu hình cũ tự migrate sạch về `forge`.
+   - Hai loader hiện tại:
+     - **`forge`**: chạy đầy đủ Mix Client `1.8.13` + OptiFine (dạng Forge mod) + Forge 1.8.9 mods trên Java 8 (`mods/`).
+     - **`fabric`**: chạy **OrnitheMC + Fabric Loader `0.20.1`** (`KnotClient`, Calamus Intermediary Gen2) + **Luka Vulkan (`astatine-0.1.0+mc1.8.9`)** + `pylon-0.3.0` (SDL3) + `fabric-language-kotlin` + `ornithe-standard-libraries` + `soundfix` + `customsky/customcolors` (tất cả xác thực SHA-512) trên **Eclipse Temurin Java 25** riêng tại `%APPDATA%\.mixclient\fabric-vulkan\runtime\java25`.
+   - Module mới: `launcher-desktop/electron/fabric-vulkan.js`, hỗ trợ `SHA-512` trong `downloads.js`, cô lập thư mục user mods sang `mods-fabric/` qua `-Dfabric.modsFolder`, đọc cả `fabric.mod.json` lẫn `mcmod.info` trong `mods.js` & `mod-compatibility.js`, và Modrinth tự động lọc `1.8.9 Forge` hoặc `1.8.9 Fabric/Ornithe` theo loader đang chọn.
+   - **Kiểm thử thật trên GPU:** đã tải sẵn runtime Java 25 + toàn bộ stack Vulkan vào `%APPDATA%\.mixclient\fabric-vulkan\` và khởi chạy thành công Minecraft 1.8.9 Fabric Vulkan tới `OpenAL initialized`, `Sound engine started`, `Created: 512x512 textures-atlas`.
+2. **Nâng cấp UI/UX Launcher `1.9.21` & In-Game `1.8.13` + Hardening:**
+   - Sửa 13 lỗi Cao + Trung bình (#1–#13), ghim SHA-1 cho thư viện Forge 1.8.9 legacy, tối ưu `backups.js`, dọn/nén font launcher, sửa lỗi packaged updater `Invalid update path: app.asar` (tách `assertRelativePath` thuần lexical trong `safe-files.js`).
+   - Tích hợp **Modrinth Search & Install** (`modrinth.js`, `ModsView.tsx`), **Electron System Tray** (`tray.js`), và **Accent Theme Sync** (6 theme đồng bộ Launcher → `-Dmixclient.accent` → `ColorManager.java`).
+   - Nâng cấp Liquid Glass 2.0 toàn bộ giao diện in-game (`MainScene`, `BackgroundScene`, `GuiModMenu`, `HomeCategory`, `ModuleCategory`, `CompSearchBox`, `CompToggleButton`, `CompSlider`, `HUDMod`, `SimpleHUDMod`, `GuiEditHUD`, `Notification`, `ModMenuTheme.onPrimary()`).
+   - Sửa lỗi **scroll tràn preview** trong Cosmetics & Screenshot (`NanoVGManager.intersectScissor`, `CosmeticsPreviewRenderer`, `ScreenshotCategory`, `CosmeticsCategory`) và căn lại thanh tab Cosmetics (`TAB_GAP = 14F`, hiển thị thoáng 7–8 tab đầu, tách nút mũi tên trái/phải ra ngoài vùng tab, cuộn mượt `tabScrollAnim`, giữ vị trí tab khi chọn).
+3. **Kết quả kiểm thử & đồng bộ bản đang cài (`C:\Users\lucif\AppData\Local\Programs\MixClient`):**
+   - Node Regression (`npm run test:regression`): **183/183 PASS** (gồm `fabric-vulkan.test.mjs`, `modrinth.test.mjs`, `updates.test.mjs`, `launcher.test.mjs`...).
+   - Electron E2E (`node tools/regression/electron-launch-center.mjs`): **PASS** cả 3 suite (`Launch Center`, `Server`, `Profile`).
+   - Java Regression & Build (`./gradlew regressionTest dist --offline --no-parallel --max-workers=1`): **68/68 PASS** (`Credential 11`, `Hardening 32`, `Profile 14`, `Event 11`).
+   - Đã đóng gói `win-unpacked` mới và đồng bộ khớp SHA-256 `MixClient.exe`, `resources\app.asar` (`1.9.21`) và `resources\dist\MixClient*.jar` (`1.8.13`) vào `C:\Users\lucif\AppData\Local\Programs\MixClient`. (Chưa push git remote và chưa publish GitHub release.)
+4. **Kế hoạch tiếp theo — Bước 2 (Port Mix Client in-game sang 1 GUI chung cho Forge + Fabric Vulkan):**
+   - **Kiến trúc đã thống nhất:** dùng **1 codebase GUI/HUD/MainMenu duy nhất** (KHÔNG viết 2 GUI riêng), tách tầng giao diện khỏi tầng vẽ qua interface `UiRenderer`.
+   - **Pha 2.1:** Dựng subproject Gradle Ornithe (`mixclient-ornithe/`) trên Java 25 (`fabric-loom` + `ploceus` + `calamus-intermediary-gen2` + `osl`), tách logic thuần sang module `shared`.
+   - **Pha 2.2:** Viết `GlCompatUiRenderer` (GL11/quad + SDF rounded-rect + Font Atlas từ `MiSans`/`Icon`, tương thích cả OpenGL Forge lẫn `GLCompat` của `luka-vulkan`), thay thế `NanoVGGL2` OpenGL native.
+   - **Pha 2.3:** Port nhóm Mixin lõi từ MCP `stable_22` sang Calamus Gen2 / Mixin 0.8.7 (ưu tiên MainMenu/ModMenu/HUD → PvP mods → Cosmetics/Furiah).
+   - **Pha 2.4:** Đóng gói `MixClient-ornithe.jar` vào `build/dist/` và nạp tự động qua `-Dfabric.addMods` khi chạy loader Fabric (Vulkan), đồng bộ Profile & Accent Theme; khi ổn định thì chuyển luôn Forge sang `GlCompatUiRenderer` để gộp về 1 renderer duy nhất.
+
+### Hotfix 1.9.20: đối chiếu lại auto-update Luka (04/12/2026)
+
+- Đã đọc trực tiếp cả ba repo `lukalul/OneLauncher`, `lukalul/luka-launcher`,
+  `lukalul/luka-client`, kiểm tra main HEAD và ghi commit/file/khác biệt thực tế
+  trong `tools/update-test/REFERENCE-FLOW.md`. Không nhầm Luka toast với panel %.
+- Luồng tự động: launcher-first → tự mở panel progress → hash verification →
+  đếm ngược 5 giây → helper sau exit → tự mở launcher mới. Không bắt người chơi
+  vào Settings/bấm download; chặn Play trước khi restart và hoãn khi game đang chạy.
+- Main giữ session/poll 60 giây/focus check và snapshot có revision; renderer-ready
+  handshake sau subscribe ngăn mất event. Reload/IPC cũ không xóa progress mới.
+  Retry ledger được mở rộng cho ASAR, chặn helper trùng và vòng lặp restart.
+- Build UI PASS; **156/156 regression PASS**; signed updater suite PASS; Electron
+  thật chạy từ ASAR fixture tự countdown/swap/reopen version mới PASS; installer
+  handoff vẫn chỉ chạy inert EXE fixture. Browser updater + launcher suites PASS,
+  ba kích thước, không console/network errors; ảnh đã xem và sửa nền modal xuyên chữ.
+- Bằng chứng: `build/qa/updates/browser.json`, `electron-asar-handoff.json`,
+  `electron-installer-handoff.json`, `automatic-downloading-*.png`, `automatic-countdown.png`.
+- Đây là **source hotfix chưa publish 1.9.20**, chưa sửa bản Programs/chạy bộ cài
+  sản phẩm. Release 1.9.19 đã publish ở lượt trước. Bản cũ 1.9.18 có helper bị
+  ASAR-aware fs tự giữ archive (`EBUSY`); không tuyên bố publish feed là tự sửa
+  được helper/UI đang chạy. Migration bản đang cài và NSIS upgrade thật còn là
+  hai bước xác minh riêng, không được thay bằng kết quả test fixture.
+
+### Đợt 3: Backup/Restore → Profile hoàn chỉnh → Mod compatibility
+
+- Đã làm lần lượt đúng thứ tự trên. `backups.js` lưu allowlist HUD/options +
+  runtime/mod hashes, tự snapshot trước mutate, retention 5/160 MB, restore có
+  confirmation + recovery snapshot và rollback. Không có token/account/world/JAR
+  bytes; chưa có backup world hoặc toàn bộ mod configs.
+- `profiles.js` thêm stable ID, runtime override validation, shared/isolated gameDir.
+  `profile-service.js` xử lý create/duplicate/edit/rename/import/export và file
+  transaction. Isolated chỉ tạo mới hoặc nhân bản; không di chuyển profile cũ.
+  Import bỏ Java path, không tự download mod hoặc ghi options vào shared folder.
+- `mod-compatibility.js` đọc metadata từ `mods.js`, dependency/range conservative,
+  hash-lock streaming SHA-256. Unknown là warning/incomplete. Metadata errors cho
+  Cancel/Launch anyway; hash drift phải re-add original hoặc explicit save mod set.
+- Main IPC dùng data lock chung với Play/update/repair. Toàn bộ mod APIs truyền
+  gameDir của profile đang chọn; Java stdin có width/height/fullscreen/gameDir/
+  isolated, và Java bỏ migration dữ liệu cũ với isolated.
+- UI mới: `BackupsView.tsx`, `ProfilesView.tsx`; ModsView có Compatibility report.
+  Các file safe-files/backup/profile import dùng allowlist + chống traversal và
+  linked dirs. Không copy OneLauncher code hay thêm dependency NPM.
+- Test mới: `backups/profile-service/compatibility.test.mjs`,
+  `profiles-backups-ui.mjs`, `electron-profile-suite.mjs` (gọi qua runner Electron
+  cũ). Smoke matrix có `--isolated`; build lại **dist** để client JAR không stale.
+- Kết quả test và giới hạn xem mục mới nhất trong `SMOKE-REPORT.md`.
+  Source/built dist được cập nhật, bản Programs/installer không bị sửa.
+
+### Đợt 2: Home dữ liệu thật + Launch Center
+
+- Bỏ Home demo friends/server count/news; thêm profile picker, runtime thật,
+  lịch sử process và trạng thái verify. Không thêm social/server backend.
+- `electron/launch-center.js` quản lý job ID/revision, progress, log ring 500 dòng,
+  lịch sử `play-history.json`. `GameLauncher` in `GAME_STARTED` và `GAME_EXIT_CODE`
+  để phân biệt spawn wrapper với game thật và giữ nguyên exit code gốc.
+- `log-tail.js` đọc phần mới của file game, xử lý UTF-8 cắt giữa chunk/rotation,
+  drain trước khi chẩn đoán. Lỗi game mới được đọc thêm crash report giới hạn.
+- `downloads.js` dùng chung Minecraft/Forge/updater: checksum streaming, retry,
+  timeout, Range resume và commit file sau verify; asset workers bị hủy được
+  chờ đóng hết trước khi thả lock. Forge installer có hash ghim.
+- Verify/Repair chỉ quản lý Minecraft/Forge, không sửa config/saves/mod tự thêm;
+  Forge thiếu hash được đếm riêng. Client build/OptiFine/native Mix cần update
+  hoặc rebuild riêng. Repair có thể tải canonical metadata qua mạng.
+- Java preflight thật (8 x64), IPC hủy chỉ trong chuẩn bị/file-check; logs được
+  lọc token trước renderer và export local, không upload.
+- UI: `HomeView.tsx`, `LaunchCenterView.tsx`, `ui/LaunchCenterPanel.tsx`.
+  Logic test `runtime/downloads/installation.test.mjs`, browser QA
+  `launch-center-ui.mjs`; E2E Electron/Java fixture `electron-launch-center.mjs`.
+- Source Java game không thay đổi ở đợt 2; chỉ launcher Java thêm marker.
+  Đã build/copy lại launcher JAR. Kết quả mới ở đầu `SMOKE-REPORT.md`.
+
+- HEAD trước đợt nâng cấp là `6f45131`: đã bỏ changelog, tùy chỉnh scale mod menu
+  và quản lý skin trong Wardrobe in-game. Wardrobe chỉ quản lý cape/effect;
+  Wardrobe launcher vẫn có preview/import skin. Không có `WardrobeView` Java/SDF/Lucent.
+- Profile launcher lưu danh sách mod bật/tắt; khôi phục có rollback, kiểm tra thiếu
+  JAR và cấm đổi khi game chạy. Tên profile truyền qua stdin và system property
+   tới `ProfileManager`, đọc/lưu file HUD/settings riêng. Saves/JAR dùng chung ở
+   shared mode; đợt 3 bổ sung isolated mode như trên.
+- Close-on-launch ẩn cửa sổ sau spawn, hiện lại khi game thoát; không bỏ tiến trình
+  quản lý game. Settings save/update IPC báo lỗi thay vì bỏ qua promise bị từ chối.
+- Electron không còn fallback lưu token plaintext/base64; keystore lỗi thì chỉ
+  giữ session mới trong bộ nhớ và báo trạng thái. Kho cũ được migrate khi đọc.
+- In-game token dùng `AccountTokenStore` + `WindowsDpapiProtector` (PowerShell,
+  DPAPI CurrentUser), lưu `Protected Token`, migrate khóa `Refresh Token` cũ.
+  Không giải mã được thì giữ ciphertext, yêu cầu đăng nhập lại; không ghi token thô.
+- Sửa refresh-token rotation trong đăng nhập in-game và thay đúng account đã lưu.
+- Play và update không chạy chồng nhau; updater rollback cả metadata và file đang
+  thay dở. Nếu restore lỗi, giữ backup và chặn retry phá mất bản cũ.
+- Renderer có CSP, cấm `will-navigate` và cửa sổ mới. Các mục nợ kỹ thuật cũ về
+  plaintext token, fallback base64 và CSP ở mục 10 đã được xử lý trong source.
+  Forge library legacy không hash và vòng đời native NanoVG vẫn cần xử lý riêng.
+- Không tăng version, không tạo installer, không sửa bản cài trong Programs hoặc
+  publish release. Xem đầu [SMOKE-REPORT.md](SMOKE-REPORT.md) cho bằng chứng mới.
 
 ## 1. Trạng thái hiện tại
 
@@ -172,6 +297,8 @@ BUILD SUCCESSFUL
 - Cập nhật chỉ nhận manifest có **chữ ký Ed25519** (envelope `payload` / `signature` / `keyId`, xem `tools/lib/update-signing.mjs`). Khóa công khai nhúng trong `launcher-desktop/electron/update.js`, khóa riêng nằm ngoài repo. Mọi file trong manifest bắt buộc có sha256; URL phải là HTTPS (ngoại lệ `http://127.0.0.1` cho feed test); renderer chỉ chọn phần cần cài (`game` / `launcher` / `both`), manifest luôn do main tự tải.
 - URL manifest được ghim vào gói lúc đóng gói: `MIXCLIENT_UPDATE_URL` → `launcher-desktop/electron/update-config.json` (xem [RELEASING.md](RELEASING.md)). Bản đã đóng gói không đọc biến môi trường này nữa; chỉ bản checkout chưa đóng gói mới dùng nó.
 - Test cập nhật: `node tools/update-test/run.mjs` (ký, từ chối manifest không chữ ký/sửa nội dung/sai khóa/thiếu hash/URL giả), `tools/update-test/packaged.mjs --baked` cho bản đóng gói.
+- Launcher **1.9.19** (04/12/2026): release mặc định nhúng feed GitHub; chỉ `--no-updates` mới bỏ nguồn. Có kiểm tra/repair trước Play, cache envelope đã ký + sequence chống replay, semver, ASAR/full-installer delivery theo runtime receipt và bảo vệ portable. NSIS được staged rồi chạy sau khi launcher thoát, không thử lại tự động cùng installer đã lỗi; UI có progress, notes, log và Restart & update. Xem `RELEASING.md` cho schema/CLI.
+- Kiểm chứng updater 1.9.19: **141/141** Node regression; `npm run test:updater` đạt (feed/generator, ASAR helper và Electron → PowerShell → EXE fixture); Electron Launch Center/Profiles/Servers đạt; browser Updates + launcher cũ đạt, không console/network error, nút tiếp cận được ở 1180×740/980×620/784×496. `release:prepare --offline` và Windows directory package đạt, `tools/update-test/packaged-source.mjs` xác minh feed nhúng/receipt/IPC trong userData cô lập. Evidence `build/qa/updates/`. **Chưa chạy NSIS upgrade sản phẩm hoặc publish release.**
 
 ## 8. Lưu ý runtime
 

@@ -25,7 +25,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { keyPath, loadPrivateKey, signManifest } from './lib/update-signing.mjs';
+import { keyId, keyPath, loadPrivateKey, signManifest } from './lib/update-signing.mjs';
+import { parseManifest, verifyManifest } from '../launcher-desktop/electron/update.js';
 
 /* defaults resolve against the repo, not the caller's cwd, so the npm script
    works from launcher-desktop/ as well */
@@ -147,6 +148,7 @@ function resolveLauncher(input) {
 
 const launcherInput = argument('launcher', '');
 const launcherVersion = argument('launcher-version', '') || readLauncherVersion();
+const installerInput = argument('installer', '');
 let launcher = null;
 
 if (launcherInput) {
@@ -170,7 +172,19 @@ if (launcherInput) {
     };
   });
   launcher = { version: String(launcherVersion), files: launcherFiles };
+  const runtimeFile = path.join(resolved.root, 'update-runtime.json');
+  if (fs.existsSync(runtimeFile)) launcher.runtime = JSON.parse(fs.readFileSync(runtimeFile, 'utf8'));
 }
+
+if (installerInput) {
+  const installer = path.resolve(installerInput);
+  if (!installer.toLowerCase().endsWith('.exe') || !fs.statSync(installer).isFile() || fs.statSync(installer).size === 0) {
+    throw new Error('--installer must name a non-empty NSIS EXE.');
+  }
+  launcher ??= { version: String(launcherVersion), files: [] };
+  launcher.installer = { url: `${base}/${encodeURIComponent(path.basename(installer))}`, sha256: sha256(installer), size: fs.statSync(installer).size };
+}
+if (launcher) launcher.mode = argument('launcher-mode', installerInput ? 'installer' : 'asar');
 
 const manifest = { version: String(version), changelog, generatedAt: Date.now(), files };
 if (launcher) {
@@ -182,7 +196,19 @@ if (!privateKey) {
   console.error(`No signing key at ${keyFile}. Create one with tools/make-update-key.mjs, or pass --sign-key <private.pem>.`);
   process.exit(1);
 }
+const trusted = { keyId: keyId(crypto.createPublicKey(privateKey)), publicKey: crypto.createPublicKey(privateKey) };
+let previousSequence = 0;
+try {
+  const previous = verifyManifest(JSON.parse(fs.readFileSync(out, 'utf8')), trusted);
+  previousSequence = previous.sequence ?? previous.generatedAt ?? 0;
+} catch { /* first release or a different signing key */ }
+manifest.sequence = Number(argument('sequence', String(Math.max(Date.now(), previousSequence + 1))));
+if (!Number.isSafeInteger(manifest.sequence) || manifest.sequence <= previousSequence || manifest.sequence < 1) {
+  throw new Error('--sequence must be a positive integer greater than the previous signed output.');
+}
 const envelope = signManifest(manifest, privateKey);
+// Do not generate a release that the launcher itself would reject.
+parseManifest(envelope, trusted);
 fs.writeFileSync(out, JSON.stringify(envelope, null, 2), 'utf8');
 
 const bytes = files.reduce((total, file) => total + file.size, 0);
@@ -192,6 +218,7 @@ if (launcher) {
   console.log(
     `launcher ${launcher.version}: ${launcher.files.length} file(s), ${(launcherBytes / 1048576).toFixed(1)} MB (served from ${base}/)`
   );
+  if (launcher.installer) console.log(`installer: ${path.basename(installerInput)} (${launcher.mode} delivery)`);
 } else {
   console.log('launcher: not included (pass --launcher <app.asar|resources dir>)');
 }

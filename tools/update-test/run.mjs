@@ -175,7 +175,7 @@ console.log('\n[3] swap on exit');
 /* the helper waits for this pid to disappear; a dummy process stands in for
    the launcher so the test can watch the swap happen */
 const dummy = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
-const started = launcherUpdate.applyOnQuit({
+const started = await launcherUpdate.applyOnQuit({
   workDir: userData,
   targetDir: resources,
   exe: process.execPath,
@@ -189,7 +189,8 @@ await new Promise((resolve) => setTimeout(resolve, 700));
 check('old asar still in place while the app runs', read(path.join(resources, 'app.asar')) === 'old-asar');
 dummy.kill();
 
-for (let attempt = 0; attempt < 40 && read(path.join(resources, 'app.asar')) !== 'new-asar'; attempt += 1) {
+const deadline = Date.now() + 10000;
+while (Date.now() < deadline && read(marker) !== 'relaunched') {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 check('asar swapped after exit', read(path.join(resources, 'app.asar')) === 'new-asar');
@@ -233,6 +234,21 @@ check('tool hashes the asar', emitted.launcher?.files?.[0]?.sha256 === sha256('n
 check('tool keeps the game files', emitted.files?.some((file) => file.path === 'MixClient.jar'));
 const roundTrip = await updater.check(`${base}/generated.json`, { trusted }).catch(() => null);
 check('emitted manifest is accepted by the client', Boolean(roundTrip?.launcher));
+
+const fakeInstaller = path.join(work, 'MixClient-Setup-fixture.exe');
+write(fakeInstaller, 'fixture bytes only, never executed');
+const fullManifest = path.join(feedDir, 'installer-generated.json');
+const full = spawnSync(process.execPath, [path.join(root, 'tools/make-update-manifest.mjs'), '--base', base,
+  '--dist', dist, '--launcher', resources, '--launcher-version', '1.4.0', '--installer', fakeInstaller,
+  '--version', '1.3.0', '--sequence', '1000', '--out', fullManifest, '--sign-key', testKeyFile], { encoding: 'utf8' });
+check('generator includes a signed full installer', full.status === 0, full.stderr ?? '');
+const fullChecked = await updater.check(`${base}/installer-generated.json`, { trusted });
+check('installer mode and sequence round-trip', fullChecked.sequence === 1000 && fullChecked.launcher.mode === 'installer');
+check('installer hash is signed', fullChecked.launcher.installer.sha256 === sha256(fs.readFileSync(fakeInstaller)));
+const backwards = spawnSync(process.execPath, [path.join(root, 'tools/make-update-manifest.mjs'), '--base', base,
+  '--dist', dist, '--version', '1.3.0', '--sequence', '999', '--out', fullManifest, '--sign-key', testKeyFile], { encoding: 'utf8' });
+check('generator refuses a lower release sequence', backwards.status !== 0);
+check('rejected generation preserves the previous signed output', (await updater.check(`${base}/installer-generated.json`, { trusted })).sequence === 1000);
 
 /* the tool must not be able to emit something the launcher would reject */
 const unsignedTool = spawnSync(

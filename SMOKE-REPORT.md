@@ -1,5 +1,213 @@
 # Runtime smoke
 
+## 04/12/2026 — Đợt 3: Backup/Restore → Profile hoàn chỉnh → Mod compatibility
+
+Đã triển khai theo đúng thứ tự; giữ Electron/React và theme hiện tại. Client
+**1.8.12**, launcher **1.9.18**; không tăng version hay sửa bản Programs.
+
+### Build và regression
+
+- `npm run test:regression`: **100/100 PASS**. Bổ sung backup allowlist/tamper/
+  rollback/retention/quota/junction, profile runtime/inheritance/isolated/rename/
+  import-export, ZIP metadata/dependency/ranges/duplicate ID/inflate limits và
+  SHA-256 drift. Play/settings/update/file-check dùng khóa loại trừ với data mutation.
+- `gradlew.bat launcherClasses copyLauncherJar regressionTest --offline
+  --no-parallel --max-workers=1`: **PASS**, 36 Java checks (11 + 14 + 11), gồm
+  DPAPI Windows thật với fixture.
+- `gradlew.bat dist --offline --no-parallel --max-workers=1`: **PASS**; đã build
+  đồng bộ client MCP/notch/SRG và launcher. Không chỉ copy launcher JAR.
+- `npm run build`: **PASS**. Warning `skinview3d` 507,68 kB và ForgeGradle/API
+  legacy còn tồn tại. Không thêm dependency NPM.
+- `node tools/update-test/run.mjs`: **42/42 PASS**, signature/hash/rollback/swap/
+  helper relaunch không bị ảnh hưởng.
+
+### Electron thật, dữ liệu tạm
+
+`node tools/regression/electron-launch-center.mjs` gọi thêm
+`electron-profile-suite.mjs`: **PASS** trên main/preload/renderer thật. Game
+process là Java fixture, không giả nhận thành Minecraft thật.
+
+- IPC tạo snapshot, cancel restore, restore và recovery point.
+- Đối chiếu account/token/world fixture không bị thay đổi hoặc đưa vào snapshot.
+- Duplicate isolated chép đúng HUD/options/JAR nhưng không chép world/account;
+  rename giữ ID, runtime override, export/import bỏ credential/Java path.
+- Mở đúng thư mục mods của imported instance chưa active; thiếu mod thì từ chối
+  chọn profile, không đổi profile cũ. Shell/dialog OS được stub để không mở
+  Explorer hay điều khiển native dialog trên desktop.
+- Scan thật JAR fixture: hash đổi → Play dừng; explicit save → nhận hash mới;
+  duplicate ID → Forge hỏi xác nhận, Cancel dừng trước download/game spawn.
+- Evidence: `build/qa/profiles-backups/electron-suite.json` và
+  `build/qa/launch-center/electron-runtime.json`.
+
+### Browser QA
+
+Production renderer + IPC fixture: `profiles-backups-ui.mjs`, `launcher-ui.mjs`
+và `launch-center-ui.mjs` **PASS**, không console error/warning hoặc failed request.
+Các luồng mới gồm backup create/restore/history, memory/fullscreen overrides,
+duplicate isolated, rename/export/import, tiếp cận folder của imported profile,
+inheritance và report duplicate mod rồi sửa selection. Hai layout **980×620**
+và **784×496** không tràn ngang; nút Save/Restore và sidebar với tới được.
+Đã đọc ảnh Profile, Backup, Compatibility và layout nhỏ; ảnh ở
+`build/qa/profiles-backups/`. Không dùng account thật cho QA.
+
+### Minecraft thật — instance/profile mới hoàn toàn
+
+`node tools/smoke-matrix.mjs --mainmenu --isolated`, evidence mới nhất:
+`build/smoke/2026-12-04T06-28-04-735Z-mainmenu-isolated/`.
+
+| Loader | Kết quả | Thời gian | Ảnh | HUD riêng |
+|---|---|---:|---:|---|
+| Plain | PASS | 19,0 s | 7 | `Smoke plain.json` |
+| Forge | PASS | 33,0 s | 7 | `Smoke forge.json` |
+| OptiFine | PASS | 22,0 s | 7 | `Smoke optifine.json` |
+
+Cả ba exit 0, `profileHudSaved=true`, preview pixels verified, Accounts/Wardrobe
+khác hash, không timeout/ảnh thiếu/Mixin failure/NPE/crash report được harness
+phát hiện. GameDir mới ở `build/smoke/`, 1280×720, không migrate saves/config cũ.
+Marker onboarding chỉ tạo trong fixture để test menu; production vẫn giữ wizard.
+Wrapper skill trả 1 khi matrix hữu hạn tự thoát dù log ghi code 0; dùng exit từng
+game và `results.json` để kết luận. Warning sealing LWJGL/Forge quét JAR legacy
+vẫn có. Đã xem ảnh Forge Wardrobe và xác minh file HUD riêng hiện diện.
+
+Lượt đầu `2026-12-04T06-22-19-715Z-mainmenu-isolated` **FAIL**, không được tính
+là bằng chứng đạt: fixture thiếu onboarding marker, và client JAR trong dist
+còn stale/chưa có ProfileManager mới. Đã sửa fixture và build toàn bộ dist
+trước lượt PASS nêu trên; không bỏ assertion hoặc sửa production để né lỗi test.
+
+### Giới hạn/scope
+
+Backup là **thiết lập**, chưa gồm world, toàn bộ mod config hoặc JAR bytes.
+Giữ 5 snapshot/160 MB toàn launcher; restore cần JAR đúng hash. Isolated mới
+không tự di chuyển tài khoản/world. Metadata mod chỉ cung cấp bằng chứng khai
+báo, không chứng minh mọi tương thích runtime; unknown hiển thị riêng và conflict
+metadata có native confirmation. Hash drift cần explicit re-lock hoặc JAR gốc.
+Chưa test lại OAuth thật, multiplayer, full world/HUD matrix, fullscreen thực
+tế hoặc installer NSIS mới. Không cài đè Programs, commit/push hay publish.
+
+## 04/12/2026 — Đợt 2: Home thật, Launch Center, downloader và repair
+
+Không đổi stack: Electron/React + launcher Java 8. Bỏ data demo trên Home,
+thêm progress/job/log/history/diagnosis và verify/repair managed files.
+
+### Bằng chứng mới
+
+- `npm run test:regression`: **77/77 đạt** (bổ sung runtime, downloader HTTP
+  thật, verify/repair fixture, IPC revision, hủy và log redaction).
+- `node tools/update-test/run.mjs`: **42/42 đạt** sau khi Minecraft/Forge,
+  client updater và launcher updater dùng chung downloader mới.
+- `node tools/regression/electron-launch-center.mjs`: **PASS**, main Electron,
+  preload IPC, renderer và Java process **thật**; game là fixture `LaunchProbe`,
+  không phải Minecraft. Xác minh Java preflight, live tail file game, fake token
+  bị che, nhận diện OutOfMemoryError, history chỉ ghi 1 lần và exit code 7 không
+  bị wrapper Java đổi thành 1. Evidence `build/qa/launch-center/electron-runtime.json`.
+- `gradlew.bat launcherClasses copyLauncherJar --offline --no-parallel
+  --max-workers=1`: **BUILD SUCCESSFUL**. Chỉ launcher Java thêm marker
+  `GAME_STARTED` và `GAME_EXIT_CODE`; không sửa source game Java trong đợt 2.
+- `npm run build`: **PASS**; vẫn có warning skinview3d 507,68 kB.
+- Verify **read-only trên dữ liệu máy thật**: Minecraft **759 file checked,
+  0 remaining, 0 unverified**; Forge **49 libraries checked, 0 remaining,
+  17 unverified** (legacy metadata không công bố hash). Không chạy Repair trên
+  dữ liệu chơi thật. Evidence `build/qa/launch-center/real-verification.json`.
+
+### Smoke Minecraft thật
+
+`build/smoke/2026-12-04T05-34-27-951Z-mainmenu/`:
+
+| Loader | Kết quả | Thời gian | Ảnh | Marker process |
+|---|---|---:|---:|---|
+| Plain | PASS | 19,7 s | 7 | started + exit 0 |
+| Forge | PASS | 27,7 s | 7 | started + exit 0 |
+| OptiFine | PASS | 17,1 s | 7 | started + exit 0 |
+
+Cả ba `previewVerified=true`, `distinctMainmenuScenes=true`, exit 0, không
+timeout/ảnh thiếu/Mixin failure/NPE/model-draw/crash report được harness phát hiện.
+Cảnh báo LWJGL sealing và Forge quét JAR legacy vẫn có; không shutdown Display
+error. Kết luận lấy từ `results.json` + log từng loader. Runner skill coi lệnh
+matrix hữu hạn tự thoát là exit và trả 1 dù dòng tiến trình ghi code 0; đó không
+phải exit code của Minecraft. Không chạy full world/HUD matrix trong đợt 2.
+
+### Browser QA
+
+- `launch-center-ui.mjs`: **PASS** Home không còn data demo, tiến trình Play,
+  diagnosis mod crash, tìm/lọc log, export local, Verify → Cancel, Repair/report.
+- `launcher-ui.mjs`: **PASS** các luồng profile/settings cũ.
+- Cả hai không console error/warning hoặc failed request. Cửa sổ 980×620 và
+  784×496 không tràn ngang; Play/Repair và navigation với tới được.
+- Đã xem ảnh Home, diagnosis và layout nhỏ; ảnh tại
+  `build/qa/launch-center/{home,crash-diagnosis,repair-report,home-784,center-784}.png`.
+  Đây là renderer production + IPC fixture, không phải screenshot account thật.
+
+### Giới hạn
+
+History tính thời gian process (gồm startup/menu), không đo thời gian trong world
+và không backfill phiên cũ. Verify/Repair không kiểm tra JAR mod tự thêm, OptiFine
+đi kèm hay native tùy biến của Mix. Forge không hash được báo riêng, không nhận
+là fully verified. Chẩn đoán là rule-based theo log, không đảm bảo truy nguyên
+mọi crash. Report chỉ xuất JSON local; token được lọc nhưng log có thể chứa nick,
+tên mod hoặc chat. Chưa test OAuth Microsoft, multiplayer hoặc NSIS mới;
+không cài đè Programs, tăng version, commit/push hay publish.
+
+## 04/12/2026 — Launcher/profile/credential reliability
+
+Source sau đợt nâng cấp tính năng launcher, profile mod/HUD và lưu token.
+Client **1.8.12**, launcher **1.9.18**, Windows x64, Java 8u512, Node 24.21.0.
+
+### Kiểm tra logic và build
+
+- `gradlew.bat regressionTest --offline --no-parallel --max-workers=1`: **36 kiểm tra đạt**
+  (11 event bus, 14 profile name/path, 11 credential). Hai check credential dùng
+  **DPAPI Windows thật**, fixture UTF-8; không dùng account thật.
+- `npm run test:regression`: **48/48 đạt**. Bao gồm Play/update exclusion,
+  profile snapshot/stdin, close-on-launch, setting write queue/rollback,
+  keystore migration/failure, mod-state rollback, giữ OptiFine đã tắt và updater fault injection.
+- `node tools/update-test/run.mjs`: **42/42 đạt**, gồm relaunch helper sau swap.
+  Test giờ chờ marker của tiến trình mở lại, không chỉ chờ file asar đổi.
+- `node tools/regression/electron-storage.mjs`: **đạt trên Electron thật**,
+  kiểm tra safeStorage khả dụng, không ghi token thô, đọc lại session/account
+  qua một instance store mới. Dùng userData tạm, không mở UI hay dùng kho thật.
+- `launcherClasses`, `dist`, `npm run build`: **đạt**. Renderer còn cảnh báo
+  chunk `skinview3d` 507,68 kB; ForgeGradle 2.1/Gradle 4.7 và warning API cũ còn tồn tại.
+
+### Runtime main menu — Plain / Forge / OptiFine
+
+Build chạy tuần tự; evidence ở
+`build/smoke/2026-12-04T04-40-16-556Z-mainmenu/`.
+
+| Loader | Kết quả | Thời gian | Ảnh | Pixel preview |
+|---|---|---:|---:|---|
+| Plain | PASS | 46,4 s | 7 | verified |
+| Forge | PASS | 51,8 s | 7 | verified |
+| OptiFine | PASS | 33,1 s | 7 | verified |
+
+Cả ba exit code 0, không timeout, đủ ảnh, không lỗi Mixin/NPE/model-draw
+hoặc crash report được harness phát hiện. Accounts/Wardrobe khác hash.
+Đã xem ảnh Forge Wardrobe: đúng panel cũ, preview có texture, cape sau thân,
+grid/caption hiển thị. Cảnh báo sealing LWJGL vẫn có; Forge còn cảnh báo quét
+JAR legacy. Không có shutdown Display error trong lượt này.
+
+Runner game-development bên ngoài báo `PROCESS EXITED (gone)` vì matrix là
+lệnh hữu hạn và tự thoát sau khi in kết quả; kết luận ở bảng lấy từ
+`results.json` và exit code từng loader, không lấy exit code wrapper đó.
+
+### Browser QA renderer
+
+Chạy production renderer qua Vite preview + `tools/regression/launcher-ui.mjs`:
+**PASS**, không console error/warning hay failed request. IPC là fixture.
+Kiểm tra chọn profile, báo lỗi/rollback khi lưu settings, phản hồi Check now,
+notice keystore, Create profile mở đúng trang, lưu summary và thông báo thành công.
+Ở **980×620** và **784×496**, nút lưu profile và Account trên sidebar đều với tới
+được, không có tràn ngang. Sidebar đã có cuộn khi cửa sổ thấp; các mục coming-soon
+là nút disabled thật. Ảnh đã xem ở `build/qa/launcher-settings.png`,
+`launcher-account-storage.png`, `launcher-profile-784.png`.
+
+### Phạm vi còn lại
+
+Chưa chạy lại full world/HUD/Spotify matrix cho đợt này, chưa kiểm tra OAuth
+Microsoft thật, server multiplayer, hoặc khởi chạy từ NSIS mới. Chưa benchmark
+chi phí DPAPI trong game; ciphertext được cache để không spawn PowerShell lại
+cho token không đổi. Không tạo/cài installer, tăng version, commit hay publish.
+Các mục bên dưới là bằng chứng lịch sử, có thể mô tả UI đã được gỡ.
+
 ## 02/12/2026 — Wardrobe: card grid (thumbnail framing, badge, star, divider)
 
 Sửa trong `WardrobeView.drawCardType` / `drawThumb`:

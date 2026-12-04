@@ -48,6 +48,11 @@ public class ColorManager {
 		add("Inbox", new Color(69, 127, 202), new Color(86, 145, 200));
 		add("Amethyst", new Color(157, 80, 187), new Color(110, 72, 170));
 		add("Blush", new Color(178, 69, 146), new Color(241, 95, 121));
+		add("Cobalt Pulse", new Color(125, 177, 255), new Color(59, 130, 246));
+		add("Emerald Mint", new Color(110, 231, 183), new Color(16, 185, 129));
+		add("Amethyst Glow", new Color(196, 181, 253), new Color(139, 92, 246));
+		add("Crimson Pulse", new Color(253, 164, 175), new Color(244, 63, 94));
+		add("Solar Amber", new Color(252, 211, 77), new Color(245, 158, 11));
 		
 		currentColor = getColorByName("Default");
 	}
@@ -66,6 +71,42 @@ public class ColorManager {
 
 	public void setCurrentColor(AccentColor currentColor) {
 		this.currentColor = currentColor;
+	}
+
+	public static String accentNameForLauncherTheme(String themeId) {
+		if (themeId == null) {
+			return null;
+		}
+		switch (themeId.trim().toLowerCase(java.util.Locale.ROOT)) {
+			case "silver":
+				return "Default";
+			case "cobalt":
+				return "Cobalt Pulse";
+			case "emerald":
+				return "Emerald Mint";
+			case "amethyst":
+				return "Amethyst Glow";
+			case "crimson":
+				return "Crimson Pulse";
+			case "amber":
+				return "Solar Amber";
+			default:
+				return null;
+		}
+	}
+
+	public boolean applyLauncherAccent(String themeId) {
+		String targetName = accentNameForLauncherTheme(themeId);
+		if (targetName == null) {
+			return false;
+		}
+		for (AccentColor c : colors) {
+			if (c.getName().equals(targetName)) {
+				this.currentColor = c;
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public AccentColor getColorByName(String name) {

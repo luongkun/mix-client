@@ -4,6 +4,7 @@ import java.awt.Color;
 
 import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
+import org.lwjgl.system.MemoryStack;
 
 import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.nanovg.NanoVGManager;
@@ -17,6 +18,20 @@ public final class GlassSurface {
         draw(nvg, x, y, width, height, radius, hover, active, 0, 0, 0, 0, 0);
     }
 
+    public static void drawHud(NanoVGManager nvg, float x, float y, float width, float height,
+                               float radius, float alpha) {
+        float clamped = clamp(alpha);
+        if (clamped <= 0.01F) {
+            return;
+        }
+        nvg.drawShadow(x, y, width, height, radius, Math.max(1, Math.round(3.0F * clamped)));
+        nvg.drawRoundedRect(x, y, width, height, radius, scaleAlpha(DesignTokens.SURFACE_HUD, clamped));
+        nvg.drawVerticalGradientRoundedRect(x, y, width, height, radius,
+                scaleAlpha(DesignTokens.SHEEN_TOP, clamped), DesignTokens.SHEEN_MID);
+        nvg.drawOutlineRoundedRect(x, y, width, height, radius, 1.0F,
+                scaleAlpha(DesignTokens.RIM_TOP, clamped));
+    }
+
     public static void draw(NanoVGManager nvg, float x, float y, float width, float height,
                             float radius, float hover, float active, int backdrop,
                             float backdropX, float backdropY, float backdropWidth, float backdropHeight) {
@@ -27,12 +42,6 @@ public final class GlassSurface {
                     backdropX, backdropY, backdropWidth, backdropHeight);
         }
 
-        /*
-         * Adapt+ panel recipe (Glass.drawSheenPanel): a single flat 35% fill, a
-         * 6% white sheen fading down from the top edge and one hairline border.
-         * The extra bottom gradient and second top stroke we used to draw made
-         * the card sit darker and more opaque than the reference.
-         */
         Color fill = lerp(backdrop > 0 ? DesignTokens.SURFACE_TOP : DesignTokens.SURFACE_HUD,
                 backdrop > 0 ? DesignTokens.SURFACE_TOP_HOVER : DesignTokens.SURFACE_HUD, amount);
         nvg.drawRoundedRect(x, y, width, height, radius, fill);
@@ -58,9 +67,9 @@ public final class GlassSurface {
                                      float radius, int image, float imageX, float imageY,
                                      float imageWidth, float imageHeight) {
         long context = nvg.getContext();
-        NVGPaint paint = NVGPaint.calloc();
         nvg.save();
-        try {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            NVGPaint paint = NVGPaint.calloc(stack);
             NanoVG.nvgBeginPath(context);
             NanoVG.nvgRoundedRect(context, x, y, width, height, radius);
             float zoom = 1.12F;
@@ -73,7 +82,6 @@ public final class GlassSurface {
             NanoVG.nvgFillPaint(context, paint);
             NanoVG.nvgFill(context);
         } finally {
-            paint.free();
             nvg.restore();
         }
     }
@@ -88,6 +96,11 @@ public final class GlassSurface {
 
     private static float lerp(float from, float to, float amount) {
         return from + (to - from) * amount;
+    }
+
+    private static Color scaleAlpha(Color color, float factor) {
+        return new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                Math.max(0, Math.min(255, Math.round(color.getAlpha() * factor))));
     }
 
     private static float clamp(float value) {

@@ -54,14 +54,24 @@ public class MicrosoftAuthentication {
 
 		try {
 
-			JsonObject response = HttpUtils.readJson("https://login.live.com/oauth20_token.srf?client_id=00000000402b5328&grant_type=refresh_token&refresh_token=" + refreshToken, null);
+			if (refreshToken == null || refreshToken.trim().isEmpty()) {
+				complete(callback, null, "Microsoft rejected the sign-in. Add the account again.");
+				return;
+			}
+
+			Map<String, String> params = new HashMap<String, String>();
+			params.put("client_id", "00000000402b5328");
+			params.put("grant_type", "refresh_token");
+			params.put("refresh_token", refreshToken);
+			JsonObject response = HttpUtils.postForm("https://login.live.com/oauth20_token.srf", params);
 
 			if(response == null || !response.has("access_token")) {
 				complete(callback, null, "Microsoft rejected the sign-in. Add the account again.");
 				return;
 			}
 
-			getXboxLiveToken(response.get("access_token").getAsString(), refreshToken, callback);
+			getXboxLiveToken(response.get("access_token").getAsString(),
+					response.has("refresh_token") ? response.get("refresh_token").getAsString() : refreshToken, callback);
 
 		} catch (Throwable t) {
 			logFailure("Failed to refresh the Microsoft token", t);
@@ -79,11 +89,44 @@ public class MicrosoftAuthentication {
 		new MicrosoftLoginWindow(afterLogin);
 	}
 
+    /** Extracts and URL-decodes the OAuth {@code code} query parameter safely. */
+	public static String extractAuthorizationCode(URL tokenURL) {
+		if (tokenURL == null) {
+			return null;
+		}
+		String query = tokenURL.getQuery();
+		if (query == null || query.isEmpty()) {
+			return null;
+		}
+		for (String pair : query.split("&")) {
+			int eq = pair.indexOf('=');
+			if (eq <= 0) {
+				continue;
+			}
+			if ("code".equals(pair.substring(0, eq))) {
+				String value = HttpUtils.decode(pair.substring(eq + 1));
+				return value.isEmpty() ? null : value;
+			}
+		}
+		return null;
+	}
+
     private void getMicrosoftToken(URL tokenURL) {
 
         try {
 
-            JsonObject response = HttpUtils.readJson("https://login.live.com/oauth20_token.srf?client_id=00000000402b5328&grant_type=authorization_code&redirect_uri=https://login.live.com/oauth20_desktop.srf&code=" + tokenURL.toString().split("=")[1], null);
+            String code = extractAuthorizationCode(tokenURL);
+            if (code == null) {
+                MixLogger.error("Microsoft browser sign-in redirect had no authorization code.");
+                return;
+            }
+
+            Map<String, String> params = new HashMap<String, String>();
+            params.put("client_id", "00000000402b5328");
+            params.put("grant_type", "authorization_code");
+            params.put("redirect_uri", "https://login.live.com/oauth20_desktop.srf");
+            params.put("code", code);
+            JsonObject response = HttpUtils.postForm("https://login.live.com/oauth20_token.srf", params);
 
             if(response == null || !response.has("access_token") || !response.has("refresh_token")) {
                 MixLogger.error("Microsoft rejected the browser sign-in.");
@@ -272,8 +315,11 @@ public class MicrosoftAuthentication {
             runOnClientThread(() -> {
                 ((IMixinMinecraft) mc).setSession(new Session(name, uuid, token, "mojang"));
 
-                if(accountManager.getAccountByName(account.getName()) == null) {
+                Account previous = accountManager.getAccountByName(account.getName());
+                if(previous == null) {
                     accountManager.getAccounts().add(account);
+                } else {
+                    accountManager.getAccounts().set(accountManager.getAccounts().indexOf(previous), account);
                 }
 
                 accountManager.setCurrentAccount(account);

@@ -68,7 +68,7 @@ public final class CosmeticsPreviewRenderer {
                             double time, boolean selected) {
         long ctx = nvg.getContext();
         NanoVG.nvgSave(ctx);
-        NanoVG.nvgScissor(ctx, x, y, width, height);
+        NanoVG.nvgIntersectScissor(ctx, x, y, width, height);
         background(ctx, x, y, width, height, tint, time);
         if (kind.name().startsWith("TRAIL_")) {
             trail(ctx, kind, tint, x, y, width, height, time);

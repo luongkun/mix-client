@@ -8,7 +8,9 @@ import org.lwjgl.input.Keyboard;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
+import mix.client.mixui.gui.mainmenu.AcrylicGlass;
 import mix.client.mixui.gui.mainmenu.MainMenuScene;
+import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.color.palette.ColorPalette;
 import mix.client.mixui.management.file.FileManager;
@@ -64,9 +66,14 @@ public class BackgroundScene extends MainMenuScene {
 		scroll.onScroll();
 		scroll.onAnimation();
 		
-		GlassSurface.draw(nvg, acX, acY, acWidth, acHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
-		nvg.drawRect(acX, acY + 24, acWidth, 0.8F, Color.WHITE);
-		nvg.drawCenteredText(TranslateText.SELECT_BACKGROUND.getText(), acX + (acWidth / 2), acY + 8, Color.WHITE, 14, Fonts.REGULAR);
+		AcrylicGlass.draw(nvg, acX, acY, acWidth, acHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
+		nvg.drawRect(acX + 10, acY + 25, acWidth - 20, 0.6F, new Color(255, 255, 255, 28));
+		boolean backHovered = MouseUtils.isInside(mouseX, mouseY, acX + 8, acY + 4, 18, 18);
+		GlassSurface.drawNested(nvg, acX + 8, acY + 4, 18, 18, 6F, backHovered ? 1F : 0F, 0F);
+		nvg.drawCenteredTextMid(Icon.ARROW_LEFT, acX + 17F, acY + 13F,
+				backHovered ? ModMenuTheme.primary() : ModMenuTheme.onSurfaceVariant(), 10F, Fonts.ICON);
+		nvg.drawCenteredTextMid(TranslateText.SELECT_BACKGROUND.getText(), acX + (acWidth / 2F), acY + 13F,
+				ModMenuTheme.onSurface(), 11.5F, Fonts.DEMIBOLD);
 		
 		nvg.save();
 		nvg.scissor(acX, acY + 25, acWidth, acHeight - 25);
@@ -96,8 +103,17 @@ public class BackgroundScene extends MainMenuScene {
 				nvg.drawText(Icon.TRASH, acX + offsetX + 100, acY + 38 + offsetY, palette.getMaterialRed((int) (cusBackground.getTrashAnimation().getValue() * 255)), 10, Fonts.ICON);
 			}
 			
-			GlassSurface.drawNested(nvg, acX + offsetX + 11, acY + offsetY + 76.5F, 102.5F, 16, 6F, 0F, 0F);
-			nvg.drawCenteredText(bg.getName(), acX + offsetX + 11 + (102.5F / 2), acY + offsetY + 80, Color.WHITE, 10, Fonts.REGULAR);
+			boolean selectedBg = bg.equals(backgroundManager.getCurrentBackground());
+			boolean cardHovered = MouseUtils.isInside(mouseX, mouseY, acX + 11 + offsetX, acY + 35 + offsetY + scroll.getValue(), 102.5F, 57.5F);
+			if(selectedBg) {
+				nvg.drawOutlineRoundedRect(acX + 10.5F + offsetX, acY + 34.5F + offsetY, 103.5F, 58.5F, 6.5F, 1.5F, ModMenuTheme.primary());
+			}else if(cardHovered) {
+				nvg.drawOutlineRoundedRect(acX + 10.5F + offsetX, acY + 34.5F + offsetY, 103.5F, 58.5F, 6.5F, 1.0F, new Color(255, 255, 255, 110));
+			}
+			nvg.drawRoundedRectVarying(acX + offsetX + 11, acY + offsetY + 76.5F, 102.5F, 16, 0, 0, 6, 6,
+					new Color(10, 12, 18, 178));
+			nvg.drawCenteredTextMid(bg.getName(), acX + offsetX + 11 + (102.5F / 2F), acY + offsetY + 84.5F,
+					selectedBg ? ModMenuTheme.primary() : Color.WHITE, 9F, Fonts.MEDIUM);
 			
 			offsetX+=115;
 			
@@ -128,6 +144,10 @@ public class BackgroundScene extends MainMenuScene {
 		int acHeight = 148;
 		int acX = sr.getScaledWidth() / 2 - (acWidth / 2);
 		int acY = sr.getScaledHeight() / 2 - (acHeight / 2);
+		if(mouseButton == 0 && MouseUtils.isInside(mouseX, mouseY, acX + 8, acY + 4, 18, 18)) {
+			this.setCurrentScene(this.getSceneByClass(MainScene.class));
+			return;
+		}
 		int offsetX = 0;
 		int offsetY = (int) (0 + scroll.getValue());
 		int index = 1;

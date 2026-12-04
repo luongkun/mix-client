@@ -14,29 +14,30 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import { downloadFile } from './downloads.js';
+import { atomicBytes, localFile, readBounded } from './safe-files.js';
 
-const USER_AGENT = 'MixClient/1.0';
 const HELPER = 'apply-launcher.cjs';
 const PENDING = 'pending.json';
 const LOG = 'apply-launcher.log';
+const ATTEMPT = 'launcher-attempt.json';
 
 function digest(file) {
   return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-async function download(url, target, signal) {
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} for ${url}`);
-  }
-  await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(target));
-}
-
 export const pendingPath = (workDir) => path.join(workDir, PENDING);
 export const logPath = (workDir) => path.join(workDir, LOG);
+
+const attemptKey = state => JSON.stringify([state.version, state.files.map(file => [file.path, file.sha256])]);
+export function lastAttempt(workDir) {
+  try { return JSON.parse(readBounded(path.join(workDir, ATTEMPT), 32768)); }
+  catch { return null; }
+}
+export function attempted(workDir, state = pending(workDir)) {
+  return Boolean(state && lastAttempt(workDir)?.key === attemptKey(state));
+}
 
 /* Electron patches `fs` so that any path with an `app.asar` segment is treated
    as an archive: writing to `<staging>/app.asar` from the main process fails
@@ -50,11 +51,14 @@ const stagedName = (file) => (file === 'app.asar' ? STAGED_ASAR : file);
 export function pending(workDir) {
   try {
     const state = JSON.parse(fs.readFileSync(pendingPath(workDir), 'utf8'));
-    if (!state?.dir || !fs.existsSync(state.dir)) {
+    const tail = state?.dir ? path.relative(workDir, state.dir) : '';
+    if (!tail || tail.startsWith('..') || path.isAbsolute(tail) || tail.includes(path.sep)
+        || !Array.isArray(state.files) || !state.files.length || !fs.existsSync(localFile(workDir, tail))) {
       return null;
     }
     for (const file of state.files ?? []) {
-      const full = path.join(state.dir, file.staged ?? stagedName(file.path));
+      if (!/^[0-9a-f]{64}$/i.test(file.sha256 ?? '')) return null;
+      const full = localFile(state.dir, file.staged ?? stagedName(file.path));
       if (!fs.existsSync(full)) {
         return null;
       }
@@ -81,8 +85,11 @@ export function clear(workDir) {
 }
 
 export async function stage({ version, files, workDir, onProgress = () => {}, signal }) {
-  const dir = path.join(workDir, `staged-${version}`);
-  fs.rmSync(dir, { recursive: true, force: true });
+  if (!/^\d+(?:\.\d+){0,2}(?:[-+][\w.+-]+)?$/.test(version) || !files.length) throw new Error('Invalid launcher stage.');
+  const current = pending(workDir);
+  if (current?.version === version && files.length === current.files.length
+      && files.every(file => current.files.some(saved => saved.path === file.path && saved.sha256 === file.sha256))) return current;
+  const dir = localFile(workDir, `staged-${version}-${crypto.randomUUID()}`);
   fs.mkdirSync(dir, { recursive: true });
 
   const staged = [];
@@ -92,8 +99,10 @@ export async function stage({ version, files, workDir, onProgress = () => {}, si
       throw new Error('Update cancelled.');
     }
     onProgress({ done: index, total: files.length, label: `Downloading launcher ${file.path}` });
-    const target = path.join(dir, stagedName(file.path));
-    await download(file.url, target, signal);
+    const target = localFile(dir, stagedName(file.path));
+    await downloadFile(file.url, target, { sha256: file.sha256, size: file.size, signal,
+      onProgress: value => onProgress({ done: index, total: files.length, label: `Downloading launcher ${file.path}`,
+        bytes: value.current, totalBytes: value.total, rate: value.rate, stage: value.stage }) });
     if (file.sha256 && digest(target) !== file.sha256.toLowerCase()) {
       throw new Error(`SHA-256 mismatch for the launcher ${file.path}`);
     }
@@ -101,17 +110,23 @@ export async function stage({ version, files, workDir, onProgress = () => {}, si
     index += 1;
   }
 
-  const state = { version, dir, files: staged, stagedAt: Date.now() };
+  const state = { kind: 'asar', version, dir, files: staged, stagedAt: Date.now() };
   fs.mkdirSync(workDir, { recursive: true });
-  fs.writeFileSync(pendingPath(workDir), JSON.stringify(state, null, 2), 'utf8');
+  atomicBytes(pendingPath(workDir), JSON.stringify(state, null, 2));
+  if (current) { try { fs.rmSync(current.dir, { recursive: true, force: true }); } catch { /* stale staging is harmless */ } }
   onProgress({ done: files.length, total: files.length, label: `Launcher ${version} is ready` });
   return state;
 }
 
 /* The helper is plain CommonJS run by the Electron binary as Node: it has to
    work with no app, no window and no preload. */
-const HELPER_SOURCE = `const fs = require('node:fs');
+const HELPER_SOURCE = `/* RUN_AS_NODE still exposes Electron's ASAR-aware fs wrappers. Disable them
+   before the first stat: otherwise existsSync(app.asar) opens the archive and
+   the helper itself prevents Windows from renaming it. */
+process.noAsar = true;
+const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const config = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -123,6 +138,14 @@ function log(line) {
   } catch (error) {
     /* logging must never stop the update */
   }
+}
+
+function record(phase, message) {
+  if (!config.attemptFile) return;
+  const temporary = config.attemptFile + '.tmp';
+  fs.writeFileSync(temporary, JSON.stringify({ key: config.attemptKey, version: config.version,
+    phase, message, helperPid: process.pid, attemptedAt: Date.now() }));
+  fs.renameSync(temporary, config.attemptFile);
 }
 
 function sleep(ms) {
@@ -144,12 +167,15 @@ function copyFile(from, to) {
 }
 
 log('helper started for pid ' + config.pid + ' (launcher ' + config.version + ')');
+record('queued', 'Waiting for the launcher to close.');
+if (config.readyFile) fs.writeFileSync(config.readyFile, config.token || String(process.pid));
 
 /* wait for the app to release app.asar, 60 s at most */
 for (let attempt = 0; attempt < 120 && alive(config.pid); attempt += 1) {
   sleep(500);
 }
 if (alive(config.pid)) {
+  record('failed', 'The launcher did not close within 60 seconds.');
   log('pid ' + config.pid + ' is still running after 60 s, giving up');
   process.exit(1);
 }
@@ -160,26 +186,36 @@ for (const file of config.files) {
   const source = path.join(config.dir, file.staged || file.path);
   const target = path.join(config.targetDir, file.path);
   const backup = target + '.old';
+  const replacement = target + '.new';
+  const change = { target, backup, replacement, backedUp: false, installed: false };
+  replaced.push(change);
   let copied = false;
   for (let attempt = 0; attempt < 40 && !copied; attempt += 1) {
     try {
-      if (fs.existsSync(target)) {
-        fs.rmSync(backup, { force: true });
-        fs.renameSync(target, backup);
+      copyFile(source, replacement);
+      if (crypto.createHash('sha256').update(fs.readFileSync(replacement)).digest('hex') !== file.sha256) {
+        throw new Error('SHA-256 mismatch after copying ' + file.path);
       }
-      copyFile(source, target);
+      if (!change.backedUp && fs.existsSync(target)) {
+        if (fs.existsSync(change.backup)) {
+          try {
+            fs.rmSync(change.backup, { force: true });
+          } catch (removeError) {
+            /* a leftover .old from an earlier successful install may still be locked */
+          }
+          if (fs.existsSync(change.backup)) {
+            change.backup = target + '.old.' + Date.now() + '.' + process.pid;
+          }
+        }
+        fs.renameSync(target, change.backup);
+        change.backedUp = true;
+      }
+      fs.renameSync(replacement, target);
+      change.installed = true;
       copied = true;
     } catch (error) {
       if (attempt === 39) {
         failed = file.path + ': ' + error.message;
-        /* put the previous file back if the rename already happened */
-        try {
-          if (!fs.existsSync(target) && fs.existsSync(backup)) {
-            fs.renameSync(backup, target);
-          }
-        } catch (restoreError) {
-          log('could not restore ' + file.path + ': ' + restoreError.message);
-        }
       } else {
         sleep(250);
       }
@@ -188,18 +224,17 @@ for (const file of config.files) {
   if (!copied) {
     break;
   }
-  replaced.push({ target, backup });
   log('replaced ' + file.path);
 }
 
 if (failed) {
+  record('failed', failed);
   log('update failed: ' + failed);
-  for (const entry of replaced) {
+  for (const entry of replaced.reverse()) {
     try {
-      if (fs.existsSync(entry.backup)) {
-        fs.rmSync(entry.target, { force: true });
-        fs.renameSync(entry.backup, entry.target);
-      }
+      if (entry.installed) fs.rmSync(entry.target, { force: true });
+      if (entry.backedUp) fs.renameSync(entry.backup, entry.target);
+      fs.rmSync(entry.replacement, { force: true });
     } catch (error) {
       log('rollback failed for ' + entry.target + ': ' + error.message);
     }
@@ -214,9 +249,10 @@ if (failed) {
     }
   }
   log('launcher ' + config.version + ' installed');
+  record('installed', 'Launcher files replaced and verified.');
 }
 
-try {
+if (!failed) try {
   fs.rmSync(path.join(config.workDir, 'pending.json'), { force: true });
 } catch (error) {
   /* ignore */
@@ -228,9 +264,10 @@ if (config.relaunch) {
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.NODE_OPTIONS;
   try {
-    const child = spawn(config.exe, config.args ?? [], { detached: true, stdio: 'ignore', env, windowsHide: false });
+    const child = spawn(config.exe, config.args ?? [], { cwd: path.dirname(config.exe), detached: true, stdio: 'ignore', env, windowsHide: false });
+    child.once('spawn', () => log('relaunched ' + config.exe));
+    child.once('error', error => log('could not relaunch: ' + error.message));
     child.unref();
-    log('relaunched ' + config.exe);
   } catch (error) {
     log('could not relaunch: ' + error.message);
   }
@@ -257,17 +294,26 @@ function writeHelper(workDir) {
  * comes back on its own (the "Restart & update" button) or the player starts
  * it again later (a normal quit).
  */
-export function applyOnQuit({ workDir, targetDir, exe, args = [], relaunch = false, pid = process.pid }) {
+export async function applyOnQuit({ workDir, targetDir, exe, args = [], relaunch = false, retry = false, pid = process.pid }) {
   const state = pending(workDir);
   if (!state) {
     return { ok: false, message: 'No launcher update is staged.' };
   }
+  const previous = lastAttempt(workDir);
+  if (previous?.phase === 'queued' && Number.isSafeInteger(previous.helperPid) && previous.helperPid > 0) {
+    let alive = false;
+    try { process.kill(previous.helperPid, 0); alive = true; } catch { /* exited helper */ }
+    if (alive) return { ok: false, message: 'A launcher update helper is already running.', log: logPath(workDir) };
+  }
+  if (!retry && attempted(workDir, state)) return { ok: false, message: 'This launcher update was already attempted. Retry explicitly from the update panel.', log: logPath(workDir) };
   if (!fs.existsSync(path.join(targetDir, 'app.asar'))) {
     return { ok: false, message: `app.asar not found in ${targetDir}` };
   }
 
   const helper = writeHelper(workDir);
   const configFile = path.join(workDir, 'apply.json');
+  const token = crypto.randomUUID();
+  const readyFile = path.join(workDir, `helper-ready-${token}`);
   fs.writeFileSync(
     configFile,
     JSON.stringify(
@@ -279,6 +325,10 @@ export function applyOnQuit({ workDir, targetDir, exe, args = [], relaunch = fal
         files: state.files,
         targetDir,
         exe,
+        readyFile,
+        token,
+        attemptFile: path.join(workDir, ATTEMPT),
+        attemptKey: attemptKey(state),
         args,
         relaunch,
         logFile: logPath(workDir)
@@ -291,11 +341,21 @@ export function applyOnQuit({ workDir, targetDir, exe, args = [], relaunch = fal
 
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
   const child = spawn(process.execPath, [helper, configFile], {
+    cwd: workDir,
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
     env
   });
+  let failure;
+  child.once('error', error => {
+    failure = error;
+    try { fs.appendFileSync(logPath(workDir), `Could not start update helper: ${error.message}\n`); } catch { /* read-only data */ }
+  });
   child.unref();
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline && !failure && !fs.existsSync(readyFile)) await delay(50);
+  if (failure || !fs.existsSync(readyFile) || fs.readFileSync(readyFile, 'utf8') !== token) return { ok: false, message: 'Update helper did not start. The staged update is retained; see the update log.', log: logPath(workDir) };
+  fs.rmSync(readyFile, { force: true });
   return { ok: true, version: state.version, log: logPath(workDir) };
 }

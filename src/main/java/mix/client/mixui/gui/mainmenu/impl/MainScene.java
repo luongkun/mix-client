@@ -9,6 +9,7 @@ import java.util.List;
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
+import org.lwjgl.system.MemoryStack;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.mainmenu.AcrylicGlass;
@@ -81,6 +82,7 @@ public class MainScene extends MainMenuScene {
     private static final String ICON_MORE = "\ue8d4";     // Icons.SWAP_HORIZ
     /* Same Material Symbols set, the glyph Mix already ships for the wardrobe row. */
     private static final String ICON_CHECKROOM = "\uf19e"; // checkroom (wardrobe)
+    private static final String ICON_WALLPAPER = "\ue3f4"; // image / wallpaper
 
     /* Colours straight out of AdaptMainMenuScreen / Glass. */
     private static final Color ROW_ICON = new Color(255, 255, 255, 153);        // 0x99FFFFFF
@@ -109,6 +111,7 @@ public class MainScene extends MainMenuScene {
     private final Spring highlightYSpring = new Spring(0.0F, 6400.0F, 160.0F);
     private final Spring highlightAlphaSpring = Spring.snappy(0.0F);
     private final Spring accountPillHoverSpring = new Spring(0.0F, 500.0F, 45.0F);
+    private final Spring wallpaperHoverSpring = new Spring(0.0F, 500.0F, 45.0F);
 
     private int lastHoveredIndex = -1;
     /** Card slide used by the last frame, so clicks hit what is on screen. */
@@ -116,6 +119,9 @@ public class MainScene extends MainMenuScene {
     private float accountPillX;
     private float accountPillY;
     private float accountPillWidth;
+    private float wallpaperBtnX;
+    private float wallpaperBtnY;
+    private float lastScaledHeight = 360.0F;
 
     public MainScene(GuiMixMainMenu parent) {
         super(parent);
@@ -208,6 +214,7 @@ public class MainScene extends MainMenuScene {
         ScaledResolution sr = new ScaledResolution(mc);
         float width = sr.getScaledWidth();
         float height = sr.getScaledHeight();
+        lastScaledHeight = height;
         float enter = Math.max(0.0F, Math.min(1.0F, enterSpring.update()));
 
         drawWordmark(nvg, width, enter, sr);
@@ -231,8 +238,9 @@ public class MainScene extends MainMenuScene {
         for (int i = 0; i < items.size(); i++) {
             /* Rows are drawn at rowY + cardOffset, so the hover test has to use
                the same shifted box while the card is still sliding in. */
+            float activeRowH = effectiveRowHeight(height);
             if (MouseUtils.isInside(mouseX, mouseY, cardX + CARD_PAD, rowY(cardY, i) + cardOffset,
-                    CARD_WIDTH - CARD_PAD * 2.0F, ROW_HEIGHT)) {
+                    CARD_WIDTH - CARD_PAD * 2.0F, activeRowH)) {
                 hovered = i;
             }
         }
@@ -247,9 +255,17 @@ public class MainScene extends MainMenuScene {
 
         float highlightAlpha = clamp(highlightAlphaSpring.target(hovered >= 0 ? 1.0F : 0.0F).update());
         float highlightY = highlightYSpring.update() + cardOffset;
+        float activeRowH = effectiveRowHeight(height);
         if (highlightAlpha > 0.01F) {
-            nvg.drawRoundedRect(cardX + CARD_PAD, highlightY, CARD_WIDTH - CARD_PAD * 2.0F, ROW_HEIGHT,
-                    6.0F, scaleAlpha(ROW_HIGHLIGHT, stagger2 * highlightAlpha));
+            boolean highlightQuit = lastHoveredIndex == items.size() - 1;
+            Color barColor = highlightQuit ? QUIT_HOVER : accent();
+            Color pillTint = blend(ROW_HIGHLIGHT, new Color(barColor.getRed(), barColor.getGreen(), barColor.getBlue(), 44), 0.45F);
+            nvg.drawRoundedRect(cardX + CARD_PAD, highlightY, CARD_WIDTH - CARD_PAD * 2.0F, activeRowH,
+                    6.5F, scaleAlpha(pillTint, stagger2 * highlightAlpha));
+            nvg.drawOutlineRoundedRect(cardX + CARD_PAD, highlightY, CARD_WIDTH - CARD_PAD * 2.0F, activeRowH,
+                    6.5F, 0.85F, scaleAlpha(new Color(barColor.getRed(), barColor.getGreen(), barColor.getBlue(), 92), stagger2 * highlightAlpha));
+            nvg.drawRoundedRect(cardX + CARD_PAD + 2.0F, highlightY + 5.0F, 2.0F, activeRowH - 10.0F,
+                    1.0F, scaleAlpha(barColor, stagger2 * highlightAlpha));
         } else {
             lastHoveredIndex = -1;
         }
@@ -265,12 +281,12 @@ public class MainScene extends MainMenuScene {
             boolean quit = i == items.size() - 1;
 
             if (quit) {
-                nvg.drawRect(cardX + CARD_PAD + 8.0F, rowY - QUIT_DIVIDER_GAP / 2.0F,
+                nvg.drawRect(cardX + CARD_PAD + 8.0F, rowY - effectiveQuitGap(height) / 2.0F,
                         CARD_WIDTH - CARD_PAD * 2.0F - 8.0F * 2.0F, 0.5F,
                         scaleAlpha(ROW_DIVIDER, rowAlpha));
             }
 
-            float rowCenter = rowY + ROW_HEIGHT / 2.0F;
+            float rowCenter = rowY + activeRowH / 2.0F;
             Color iconColor = quit
                     ? blend(ROW_ICON, QUIT_HOVER, hover)
                     : blend(ROW_ICON, accent(), hover);
@@ -303,36 +319,49 @@ public class MainScene extends MainMenuScene {
 
     private void drawWordmark(NanoVGManager nvg, float width, float enter, ScaledResolution sr) {
         float alpha = staggerAlpha(enter, 0);
+        float displaySize = effectiveDisplaySize(sr.getScaledHeight());
+        float wordGap = effectiveWordmarkGap(sr.getScaledHeight());
+        float cardY = contentTopY(sr) + wordmarkBlockHeight();
         String name = "Mix Client";
         String tag = "v" + Mix.getInstance().getVersion();
-        float nameWidth = nvg.getTextWidth(name, DISPLAY_SIZE, Fonts.DEMIBOLD);
+        float nameWidth = nvg.getTextWidth(name, displaySize, Fonts.DEMIBOLD);
         float tagWidth = nvg.getTextWidth(tag, SEMIBOLD_SIZE, Fonts.DEMIBOLD) + TAG_PAD_X * 2.0F;
         float groupWidth = nameWidth + TAG_GAP + tagWidth;
         float startX = width / 2.0F - groupWidth / 2.0F;
-        float centerY = contentTopY(sr) + DISPLAY_SIZE / 2.0F + (1.0F - alpha) * 6.0F;
+        float centerY = cardY - wordGap - displaySize / 2.0F + (1.0F - alpha) * 6.0F;
         float wordCenterX = startX + nameWidth / 2.0F;
 
-        drawBlob(nvg, wordCenterX - nameWidth * 0.85F, centerY - DISPLAY_SIZE * 0.85F,
-                nameWidth * 1.7F, DISPLAY_SIZE * 1.7F, scaleAlpha(WORDMARK_BLOB, alpha));
+        drawBlob(nvg, wordCenterX - nameWidth * 0.85F, centerY - displaySize * 0.85F,
+                nameWidth * 1.7F, displaySize * 1.7F, scaleAlpha(WORDMARK_BLOB, alpha));
+        Color accentGlow = accentSecondary();
+        drawBlob(nvg, wordCenterX - nameWidth * 0.65F, centerY - displaySize * 0.65F,
+                nameWidth * 1.3F, displaySize * 1.3F,
+                scaleAlpha(new Color(accentGlow.getRed(), accentGlow.getGreen(), accentGlow.getBlue(), 42), alpha));
 
         nvg.save();
         nvg.setAlpha(alpha);
-        nvg.drawText(name, startX, centerY - DISPLAY_SIZE / 2.0F, Color.WHITE,
-                DISPLAY_SIZE, Fonts.DEMIBOLD);
+        nvg.drawText(name, startX, centerY - displaySize / 2.0F, Color.WHITE,
+                displaySize, Fonts.DEMIBOLD);
         nvg.restore();
 
         float tagAlpha = staggerAlpha(enter, 1);
         float tagX = wordCenterX + nameWidth / 2.0F + TAG_GAP;
-        float tagY = centerY - DISPLAY_SIZE * 0.36F - TAG_HEIGHT / 2.0F + (1.0F - tagAlpha) * 3.0F;
+        float tagY = centerY - displaySize * 0.34F - TAG_HEIGHT / 2.0F + (1.0F - tagAlpha) * 3.0F;
         if (tagAlpha <= 0.01F) {
             return;
         }
 
+        Color primary = accent();
+        Color secondary = accentSecondary();
+        Color tagFrom = new Color(primary.getRed(), primary.getGreen(), primary.getBlue(), 112);
+        Color tagTo = new Color(secondary.getRed(), secondary.getGreen(), secondary.getBlue(), 96);
         nvg.save();
         nvg.setAlpha(tagAlpha);
         AcrylicGlass.draw(nvg, tagX, tagY, tagWidth, TAG_HEIGHT, TAG_RADIUS, 0.0F, 0.0F);
         drawHorizontalGradientRoundedRect(nvg, tagX, tagY, tagWidth, TAG_HEIGHT, TAG_RADIUS,
-                TAG_START, TAG_END);
+                tagFrom, tagTo);
+        nvg.drawOutlineRoundedRect(tagX, tagY, tagWidth, TAG_HEIGHT, TAG_RADIUS, 0.8F,
+                new Color(primary.getRed(), primary.getGreen(), primary.getBlue(), 145));
         nvg.drawCenteredText(tag, tagX + tagWidth / 2.0F, tagY + TAG_HEIGHT / 2.0F - SEMIBOLD_SIZE / 2.0F,
                 TAG_TEXT, SEMIBOLD_SIZE, Fonts.DEMIBOLD);
         nvg.restore();
@@ -395,6 +424,29 @@ public class MainScene extends MainMenuScene {
         nvg.restore();
         nvg.restore();
         nvg.restore();
+
+        /* Compact glass wallpaper button sitting neatly to the left of the account pill. */
+        wallpaperBtnX = pillX - ACCOUNT_PILL_HEIGHT - 6.0F;
+        wallpaperBtnY = 12.0F;
+        float wpHover = clamp(wallpaperHoverSpring.target(
+                MouseUtils.isInside(mouseX, mouseY, wallpaperBtnX, wallpaperBtnY,
+                        ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT) ? 1.0F : 0.0F).update());
+        nvg.save();
+        nvg.setAlpha(alpha);
+        AcrylicGlass.draw(nvg, wallpaperBtnX, wallpaperBtnY, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT,
+                ACCOUNT_PILL_RADIUS, wpHover, 0.0F);
+        if (wpHover > 0.01F) {
+            nvg.drawRoundedRect(wallpaperBtnX, wallpaperBtnY, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT,
+                    ACCOUNT_PILL_RADIUS, scaleAlpha(ROW_HIGHLIGHT, wpHover));
+            Color ac = accent();
+            nvg.drawOutlineRoundedRect(wallpaperBtnX, wallpaperBtnY, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT,
+                    ACCOUNT_PILL_RADIUS, 0.9F, scaleAlpha(new Color(ac.getRed(), ac.getGreen(), ac.getBlue(), 130), wpHover));
+        }
+        nvg.drawCenteredTextMid(ICON_WALLPAPER,
+                wallpaperBtnX + ACCOUNT_PILL_HEIGHT / 2.0F,
+                wallpaperBtnY + ACCOUNT_PILL_HEIGHT / 2.0F,
+                blend(ROW_ICON, accent(), wpHover), ICON_SIZE * 1.05F, Fonts.MATERIAL);
+        nvg.restore();
     }
 
     private void drawGreeting(NanoVGManager nvg, float enter) {
@@ -451,18 +503,48 @@ public class MainScene extends MainMenuScene {
         return DISPLAY_SIZE + WORDMARK_GAP;
     }
 
+    private static float effectiveRowHeight(float screenHeight) {
+        return screenHeight < 285.0F ? 22.0F : ROW_HEIGHT;
+    }
+
+    private static float effectiveQuitGap(float screenHeight) {
+        return screenHeight < 285.0F ? 6.0F : QUIT_DIVIDER_GAP;
+    }
+
+    private static float effectiveDisplaySize(float screenHeight) {
+        if (screenHeight >= 310.0F) {
+            return DISPLAY_SIZE;
+        }
+        float t = clamp((screenHeight - 230.0F) / 80.0F);
+        return 20.0F + (DISPLAY_SIZE - 20.0F) * t;
+    }
+
+    private static float effectiveWordmarkGap(float screenHeight) {
+        return screenHeight < 285.0F ? 8.0F : WORDMARK_GAP;
+    }
+
     private float cardHeight() {
-        return 12.0F + items.size() * ROW_HEIGHT + 9.0F;
+        return CARD_PAD * 2.0F + items.size() * effectiveRowHeight(lastScaledHeight)
+                + effectiveQuitGap(lastScaledHeight);
     }
 
     private float contentTopY(ScaledResolution sr) {
-        return sr.getScaledHeight() / 2.0F - (wordmarkBlockHeight() + cardHeight()) / 2.0F;
+        float h = sr.getScaledHeight();
+        lastScaledHeight = h;
+        float displaySize = effectiveDisplaySize(h);
+        float wordGap = effectiveWordmarkGap(h);
+        float realBlockH = displaySize + wordGap + cardHeight();
+        float safeTop = 46.0F;
+        float safeBottom = h - 22.0F;
+        float centeredTop = safeTop + Math.max(0.0F, (safeBottom - safeTop - realBlockH) / 2.0F);
+        float cardY = centeredTop + displaySize + wordGap;
+        return cardY - wordmarkBlockHeight();
     }
 
     private float rowY(float cardY, int index) {
-        float y = cardY + CARD_PAD + index * ROW_HEIGHT;
+        float y = cardY + CARD_PAD + index * effectiveRowHeight(lastScaledHeight);
         if (index >= items.size() - 1) {
-            y += QUIT_DIVIDER_GAP;
+            y += effectiveQuitGap(lastScaledHeight);
         }
         return y;
     }
@@ -516,13 +598,19 @@ public class MainScene extends MainMenuScene {
             return;
         }
 
+        if (MouseUtils.isInside(mouseX, mouseY, wallpaperBtnX, wallpaperBtnY,
+                ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT)) {
+            setCurrentScene(getSceneByClass(BackgroundScene.class));
+            return;
+        }
+
         ScaledResolution sr = new ScaledResolution(mc);
         float cardX = sr.getScaledWidth() / 2.0F - CARD_WIDTH / 2.0F;
         float cardY = contentTopY(sr) + wordmarkBlockHeight();
         for (int i = 0; i < items.size(); i++) {
             /* Same box the frame drew: rowY plus the entrance slide. */
             if (MouseUtils.isInside(mouseX, mouseY, cardX + CARD_PAD,
-                    rowY(cardY, i) + cardOffsetY, CARD_WIDTH - CARD_PAD * 2.0F, ROW_HEIGHT)) {
+                    rowY(cardY, i) + cardOffsetY, CARD_WIDTH - CARD_PAD * 2.0F, effectiveRowHeight(sr.getScaledHeight()))) {
                 items.get(i).action.run();
                 return;
             }
@@ -536,10 +624,10 @@ public class MainScene extends MainMenuScene {
                                                           float width, float height, float radius,
                                                           Color from, Color to) {
         long context = nvg.getContext();
-        NVGPaint paint = NVGPaint.calloc();
-        NVGColor start = NVGColor.calloc();
-        NVGColor end = NVGColor.calloc();
-        try {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            NVGPaint paint = NVGPaint.calloc(stack);
+            NVGColor start = NVGColor.calloc(stack);
+            NVGColor end = NVGColor.calloc(stack);
             rgba(start, from);
             rgba(end, to);
             NanoVG.nvgBeginPath(context);
@@ -547,17 +635,11 @@ public class MainScene extends MainMenuScene {
             NanoVG.nvgFillPaint(context,
                     NanoVG.nvgLinearGradient(context, x, y, x + width, y, start, end, paint));
             NanoVG.nvgFill(context);
-        } finally {
-            paint.free();
-            start.free();
-            end.free();
         }
     }
 
     /**
-     * Render2D.drawBlob: a radial soft blob. Adapt blits a 128x128 blob texture;
-     * NanoVG has no such texture here, so this is the same soft halo as a two
-     * stop radial gradient.
+     * Render2D.drawBlob: a radial soft blob rendered with stack-allocated NanoVG structs.
      */
     private static void drawBlob(NanoVGManager nvg, float x, float y, float width, float height,
                                  Color color) {
@@ -570,10 +652,10 @@ public class MainScene extends MainMenuScene {
         float centerY = y + height / 2.0F;
         float outer = Math.max(width, height) / 2.0F;
         float inner = Math.max(1.0F, Math.min(width, height) * 0.5F * 0.35F);
-        NVGPaint paint = NVGPaint.calloc();
-        NVGColor centre = NVGColor.calloc();
-        NVGColor edge = NVGColor.calloc();
-        try {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            NVGPaint paint = NVGPaint.calloc(stack);
+            NVGColor centre = NVGColor.calloc(stack);
+            NVGColor edge = NVGColor.calloc(stack);
             rgba(centre, color);
             rgba(edge, new Color(color.getRed(), color.getGreen(), color.getBlue(), 0));
             NanoVG.nvgBeginPath(context);
@@ -583,10 +665,6 @@ public class MainScene extends MainMenuScene {
                     NanoVG.nvgRadialGradient(context, centerX, centerY, inner, outer,
                             centre, edge, paint));
             NanoVG.nvgFill(context);
-        } finally {
-            paint.free();
-            centre.free();
-            edge.free();
         }
     }
 
@@ -597,6 +675,10 @@ public class MainScene extends MainMenuScene {
 
     private static Color accent() {
         return mix.client.mixui.gui.modmenu.ModMenuTheme.primary();
+    }
+
+    private static Color accentSecondary() {
+        return mix.client.mixui.gui.modmenu.ModMenuTheme.secondary();
     }
 
     private static Color scaleAlpha(Color color, float factor) {

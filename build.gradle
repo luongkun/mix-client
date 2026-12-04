@@ -17,7 +17,7 @@ apply plugin: 'java'
 /* client build version — this is what the launcher's updater compares, and what
    ends up in build/dist/version.json (the launcher shell has its own version in
    launcher-desktop/package.json) */
-version = '1.8.12'
+version = '1.8.13'
 group = 'mix.client'
 archivesBaseName = 'MixClient'
 
@@ -32,8 +32,11 @@ minecraft {
 }
 
 sourceSets {
+    main {
+        java.srcDir 'src/shared/java'
+    }
     launcher {
-        java.srcDirs = ['src/launcher/java']
+        java.srcDirs = ['src/launcher/java', 'src/shared/java']
         resources.srcDirs = ['src/launcher/resources']
     }
 }
@@ -62,6 +65,7 @@ dependencies {
     compile 'org.ow2.asm:asm-all:5.0.3'
 
     launcherCompile 'com.google.code.gson:gson:2.8.9'
+    testCompile sourceSets.launcher.output
 
     launcherLibs 'net.minecraft:launchwrapper:1.12'
     launcherLibs 'org.spongepowered:mixin:0.7.11-SNAPSHOT'
@@ -264,7 +268,22 @@ task smokeForge(type: JavaExec, dependsOn: 'dist') {
     args '--forge-smoke'
 }
 
-task regressionTest(type: JavaExec, dependsOn: 'testClasses') {
+task credentialRegressionTest(type: JavaExec, dependsOn: 'testClasses') {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'mix.client.mixui.management.security.AccountTokenStoreRegression'
+}
+
+task profileRegressionTest(type: JavaExec, dependsOn: 'testClasses') {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'mix.client.shared.ProfileNamesRegression'
+}
+
+task hardeningRegressionTest(type: JavaExec, dependsOn: ['testClasses', 'launcherClasses']) {
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.launcher.runtimeClasspath
+    main = 'mix.client.mixui.ClientHardeningRegression'
+}
+
+task regressionTest(type: JavaExec, dependsOn: ['testClasses', 'credentialRegressionTest', 'profileRegressionTest', 'hardeningRegressionTest']) {
     classpath = sourceSets.test.runtimeClasspath
     main = 'mix.client.mixui.management.event.EventManagerRegression'
 }

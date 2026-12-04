@@ -304,7 +304,7 @@ public class ModuleCategory extends Category {
 			if(selected) {
 				AccentColor accent = Mix.getInstance().getColorManager().getCurrentColor();
 				nvg.drawGradientRoundedRect(chipX, chipY, chipWidth, CHIP_HEIGHT, CHIP_HEIGHT / 2F, accent.getColor1(), accent.getColor2());
-				nvg.drawText(name, chipX + 13, chipY + 8, Color.WHITE, 10.5F, Fonts.MEDIUM);
+				nvg.drawTextMid(name, chipX + 13, chipY + (CHIP_HEIGHT / 2F), ModMenuTheme.onPrimary(), 10.5F, Fonts.DEMIBOLD);
 			}else {
 				GlassSurface.drawNested(nvg, chipX, chipY, chipWidth, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
 						hovered ? 1F : 0F, 0F);
@@ -411,27 +411,26 @@ public class ModuleCategory extends Category {
 		// 1px accent line an enabled mod keeps.
 		if(hover > 0.01F) {
 
-			float flow = 0.80F + 0.20F * (float) Math.sin((now / 260.0) + index * 0.7F);
+			float flow = 0.84F + 0.16F * (float) Math.sin((now / 300.0) + index * 0.7F);
 
-			for(int layer = 5; layer >= 1; layer--) {
+			for(int layer = 3; layer >= 1; layer--) {
 
-				float grow = layer * 1.9F;
-				float wave = 0.74F + 0.26F * (float) Math.sin((now / 220.0) - (layer * 0.85F) + index * 0.7F);
-				float falloff = 1F - ((layer - 1) * 0.15F);
-				int alpha = (int) (78F * hover * flow * wave * falloff);
+				float grow = layer * 2.2F;
+				float falloff = 1F - ((layer - 1) * 0.28F);
+				int alpha = (int) (42F * hover * flow * falloff);
 
-				if(alpha <= 3) {
+				if(alpha <= 2) {
 					continue;
 				}
 
 				Color layerColor = (layer % 2 == 0) ? accent.getColor2() : accent.getColor1();
 
-				nvg.drawRoundedRect(x - grow, y - grow, width + (grow * 2F), CARD_HEIGHT + (grow * 2F),
-						12F + grow, ModMenuTheme.applyAlpha(layerColor, Math.min(alpha, 120)));
+				nvg.drawOutlineRoundedRect(x - grow, y - grow, width + (grow * 2F), CARD_HEIGHT + (grow * 2F),
+						12F + grow, 1.8F, ModMenuTheme.applyAlpha(layerColor, Math.min(alpha, 75)));
 			}
 
-			nvg.drawOutlineRoundedRect(x - 1F, y - 1F, width + 2F, CARD_HEIGHT + 2F, 13F, 1.4F,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (150F * hover)));
+			nvg.drawOutlineRoundedRect(x - 0.8F, y - 0.8F, width + 1.6F, CARD_HEIGHT + 1.6F, 12.8F, 1.3F,
+					ColorUtils.applyAlpha(accent.getColor1(), (int) (155F * hover)));
 		}
 
 		// 开关切换时从卡片边缘扩散出去的一圈环。
@@ -473,12 +472,14 @@ public class ModuleCategory extends Category {
 		// distinguishable from the thick hover halo.
 		if(animation > 0.01F) {
 			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (24 * animation)),
-					ColorUtils.applyAlpha(accent.getColor2(), (int) (24 * animation)));
-			// 描边也乘 animation：原来是常数 110，于是卡片底色还在 20% 灰的时候
-			// 外框已经整条亮紫了 —— 这是「生硬」观感的另一半来源。
+					ColorUtils.applyAlpha(accent.getColor1(), (int) (22 * animation)),
+					ColorUtils.applyAlpha(accent.getColor2(), (int) (22 * animation)));
 			nvg.drawOutlineRoundedRect(x, y, width, CARD_HEIGHT, 12, 1F,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (110 * animation)));
+					ColorUtils.applyAlpha(accent.getColor1(), (int) (115 * animation)));
+			float barW = Math.max(18F, width * 0.28F) * animation;
+			nvg.drawGradientRoundedRect(x + (width - barW) / 2F, y + 1F, barW, 2.2F, 1.1F,
+					ColorUtils.applyAlpha(accent.getColor1(), (int) (230 * animation)),
+					ColorUtils.applyAlpha(accent.getColor2(), (int) (230 * animation)));
 		}else if(hover > 0.01F) {
 			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
 					ColorUtils.applyAlpha(accent.getColor1(), (int) (10 * hover)),
@@ -588,7 +589,10 @@ public class ModuleCategory extends Category {
 
 		nvg.drawRoundedRect(switchX, switchY, 34, 18, 9,
 				ModMenuTheme.mix(ModMenuTheme.surfaceContainerHighest(), ModMenuTheme.primary(), animation));
-		nvg.drawRoundedRect(switchX + 2 + (animation * 16), switchY + 2, 14, 14, 7, Color.WHITE);
+		nvg.drawOutlineRoundedRect(switchX, switchY, 34, 18, 9, 0.85F,
+				ModMenuTheme.mix(ModMenuTheme.outline(), ModMenuTheme.primaryBorder(165), animation));
+		nvg.drawRoundedRect(switchX + 2 + (animation * 16), switchY + 2, 14, 14, 7,
+				ModMenuTheme.mix(new Color(210, 218, 230), Color.WHITE, animation));
 	}
 	private String trimText(NanoVGManager nvg, String text, float maxWidth, float size, mix.client.mixui.management.nanovg.font.Font font) {
 

@@ -3,6 +3,7 @@ package mix.client.mixui.ui.comp.impl;
 import java.awt.Color;
 
 import mix.client.mixui.Mix;
+import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.color.palette.ColorPalette;
@@ -66,9 +67,19 @@ public class CompToggleButton extends Comp {
 		opacityAnimation.setAnimation(toggled ? 1.0F : 0.0F, 14);
 		toggleAnimation.setAnimation(toggled ? 20.5F : 2.5F, 14);
 		
-		nvg.drawRoundedRect(x, y, width, height, (7 * scale), palette.getBackgroundColor(ColorType.NORMAL));
-		nvg.drawGradientRoundedRect(x, y, width, height, (7 * scale), ColorUtils.applyAlpha(accentColor.getColor1(), (int) (opacityAnimation.getValue() * 255)), ColorUtils.applyAlpha(accentColor.getColor2(), (int) (opacityAnimation.getValue() * 255)));
-		nvg.drawRoundedRect(x + (toggleAnimation.getValue() * scale), y + (2.5F * scale), circle, circle, circle / 2, circleAnimation.getColor(toggled ? Color.WHITE : palette.getBackgroundColor(ColorType.DARK), 16));
+		float radius = height / 2F;
+		float op = opacityAnimation.getValue();
+		nvg.drawRoundedRect(x, y, width, height, radius, ModMenuTheme.surfaceContainerHighest());
+		if(op > 0.01F) {
+			nvg.drawGradientRoundedRect(x, y, width, height, radius,
+					ColorUtils.applyAlpha(accentColor.getColor1(), (int) (op * 255)),
+					ColorUtils.applyAlpha(accentColor.getColor2(), (int) (op * 255)));
+		}
+		nvg.drawOutlineRoundedRect(x, y, width, height, radius, 0.85F,
+				ModMenuTheme.mix(ModMenuTheme.outline(), ModMenuTheme.primaryBorder(165), op));
+		Color offThumb = ModMenuTheme.isDark() ? new Color(204, 212, 224) : new Color(120, 126, 138);
+		nvg.drawRoundedRect(x + (toggleAnimation.getValue() * scale), y + (2.5F * scale), circle, circle, circle / 2F,
+				circleAnimation.getColor(toggled ? Color.WHITE : offThumb, 16));
 	}
 	
 	@Override

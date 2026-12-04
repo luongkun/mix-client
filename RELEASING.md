@@ -25,6 +25,8 @@ Pipeline xóa `build/dist` cũ, chạy Gradle `dist`, kiểm tra phiên bản cl
 các JAR chính và OptiFine, rồi build renderer trước khi chạy electron-builder.
 Nếu một bước lỗi, pipeline dừng và không chạy bước đóng gói tiếp theo.
 Không chạy pipeline đồng thời với một lần build hay khởi chạy game khác.
+Pipeline luôn dùng `--no-parallel --max-workers=1` để không chạy nhiều JVM remap
+ngốn bộ nhớ cùng lúc, kể cả khi `gradle.properties` cho phép parallel.
 
 `build/release-receipt.json` ghi phiên bản client/launcher và SHA-256 của các
 tệp game, renderer vừa chuẩn bị. Mỗi lần đóng gói dùng thư mục riêng
@@ -43,7 +45,7 @@ khóa riêng không được đưa vào repo.
 # một lần cho cả dự án: tạo cặp khóa (từ chối ghi đè nếu đã có)
 node tools/make-update-key.mjs
 
-# đóng gói kèm nguồn cập nhật; bản không có URL sẽ không tự cập nhật
+# Không bắt buộc: ghi đè nguồn mặc định bằng CDN riêng
 $env:MIXCLIENT_UPDATE_URL='https://cdn.example.com/mixclient/update.json'
 npm run dist:win -- --offline
 
@@ -60,11 +62,16 @@ khóa này**: mất khóa thì mọi launcher đã cài không còn chấp nhậ
 nào, phải phát hành bản cài mới mang khóa khác. Để xoay khóa: phát hành trước một
 bản launcher mang khóa mới, rồi mới ký bằng khóa mới.
 
+Từ launcher **1.9.19**, mọi lệnh release mặc định nhúng nguồn GitHub bên dưới;
+để trống `MIXCLIENT_UPDATE_URL` không còn vô tình tạo bản không có feed.
+`--offline` chỉ áp dụng cho Gradle, **không tắt cập nhật**. Muốn một gói test
+không có nguồn cập nhật thì truyền `--no-updates` rõ ràng.
+
 `MIXCLIENT_UPDATE_URL` chỉ có tác dụng lúc đóng gói: pipeline ghi nó vào
 `launcher-desktop/electron/update-config.json`, file này đi vào `app.asar` và
 còn được ghi vào `build/release-receipt.json`. Bản đã đóng gói không đọc biến môi
-trường này khi chạy; người dùng vẫn có thể nhập URL khác trong Settings, nhưng
-manifest ở đó cũng phải có chữ ký. `tools/make-update-manifest.mjs` dừng với lỗi
+trường này khi chạy. Override `updateUrl` đã lưu trong `launcher.json` vẫn được
+giữ, nhưng manifest ở đó cũng phải có chữ ký. `tools/make-update-manifest.mjs` dừng với lỗi
 nếu không tìm thấy khóa, nên không thể tạo ra manifest không chữ ký.
 
 Sau khi đóng gói, kiểm tra bản đã đóng gói nhận được cập nhật từ URL đã ghim:
@@ -83,17 +90,18 @@ Các lệnh trên không tự upload hoặc công bố bản phát hành.
 
 Repo release hiện tại: `luongkun/mix-client`. URL ổn định cho launcher là
 `https://github.com/luongkun/mix-client/releases/latest/download/update.json`.
-Mỗi release phải tăng version trong `build.gradle` và `launcher-desktop/package.json`.
+Tăng version phần thực sự thay đổi: client trong `build.gradle`, launcher trong
+`launcher-desktop/package.json` và root version trong `package-lock.json`.
 
 ```powershell
-# Build launcher với URL update đã nhúng
-$env:MIXCLIENT_UPDATE_URL='https://github.com/luongkun/mix-client/releases/latest/download/update.json'
+# Build launcher; nguồn GitHub mặc định đã được nhúng
 npm run dist:win -- --offline
 
 # Ký manifest; --github-release làm phẳng tên asset cho GitHub Releases
 node ../tools/make-update-manifest.mjs `
-  --base https://github.com/luongkun/mix-client/releases/latest/download `
+  --base https://github.com/luongkun/mix-client/releases/download/v<launcher-version> `
   --launcher release/<version-uuid>/win-unpacked/resources `
+  --installer release/<version-uuid>/MixClient-Setup-<launcher-version>.exe `
   --github-release --changelog "..."
 
 # Tạo release nháp và upload asset (không publish)
@@ -108,8 +116,72 @@ node ../tools/publish-github-release.mjs --tag v<launcher-version> `
 ```
 
 Private key chỉ nằm ở `%APPDATA%\.mixclient\signing\`; không upload key lên repo.
-Launcher kiểm tra manifest khi mở, tải client ngay và staging `app.asar` để thay
-khi ứng dụng thoát.
+Manifest nằm ở URL `latest/download/update.json`, nhưng URL của từng artifact
+nên ghim vào tag như ví dụ để một lượt tải không bị đổi sang bytes của release
+khác khi Latest thay đổi. Tool publish kiểm tra chữ ký, hash/size, URL và trùng
+tên asset trước khi gọi GitHub; chỉ sửa release nháp, từ chối ghi đè release đã
+public. Các artifact upload trước, `update.json` upload cuối rồi mới publish.
+
+### Hai đường cập nhật launcher
+
+- `--installer <setup.exe>` đưa URL, size và SHA-256 của NSIS EXE vào payload đã
+  ký; mặc định `launcher.mode = "installer"`. Khi thoát ứng dụng, helper đợi PID
+  launcher kết thúc, kiểm tra bytes lần nữa rồi chạy NSIS `/S --updated
+  /currentuser --keep-shortcuts /D=<thư mục đang cài>`; tự restart hoặc nút
+  **Restart & update** thêm `--force-run`. Đây là tham số electron-builder, không dùng `/UPDATE /R`
+  của Tauri. Không tự chạy bộ cài trong lúc game/maintenance đang hoạt động.
+- `--launcher-mode asar` chọn gói nhỏ khi runtime khớp. `release-runtime.json`
+  của pipeline được đóng vào `resources/update-runtime.json`, ghi phiên bản
+  Electron, hash cây JRE và hash `MixClient-Launcher.jar`. Bản cũ thiếu receipt
+  được đo trực tiếp hash bridge/JRE một lần mỗi phiên, không mặc định ép cài lại
+  runtime giống hệt. Nếu runtime không khớp manifest thì chuyển sang installer;
+  không có installer thì báo cập nhật thủ
+  công thay vì ghép app mới với runtime cũ.
+- Bản portable tuyệt đối không chạy NSIS. Nó chỉ nhận ASAR khi runtime tương
+  thích; nếu không thì báo cần thư mục portable mới, không di chuyển dữ liệu.
+- Trạng thái ở `<userData>/update/`: file pending, `launcher-attempt.json`, `installer-attempt.json`,
+  `apply-installer.log`, `installer-helper-output.log`. Bản đã thử mà chưa xác
+  nhận không tự chạy lại; người chơi bấm **Restart & update** để retry. Launcher
+  mới xác nhận version và dọn pending sau khi cài thành công. Installer không có
+  rollback toàn bộ ứng dụng; log/ledger chỉ ghi nhận kết quả. ASAR và file client
+  vẫn giữ đường rollback riêng.
+
+### Manifest và kiểm tra trước Play
+
+Manifest mới có `sequence` tăng dần, mặc định theo epoch milliseconds (có thể
+truyền `--sequence`). Generator từ chối sequence không tăng so với output đã ký
+trước đó. Launcher cache nguyên envelope theo URL + key ID, xác minh lại chữ ký,
+không nhận sequence thấp hơn hoặc payload khác cùng sequence. Manifest cũ dùng
+`generatedAt` làm mốc tương thích. Khi lỗi mạng, cache dưới 24 giờ có thể được
+dùng; chữ ký sai/manifest lỗi/replay trực tuyến không được che bằng cache.
+
+Từ launcher 1.9.20, renderer đăng ký event trước rồi gửi `update:ready`; main
+giữ snapshot trạng thái/progress có revision để reload hoặc IPC ban đầu trả chậm
+không làm mất panel. Phát hiện bản mới tự mở panel có %, bytes và tốc độ; xác
+minh xong đếm ngược 5 giây rồi tự đóng/mở launcher. Ưu tiên launcher trước client;
+không khởi chạy Minecraft qua một bản launcher đang chuẩn bị restart. Khi game
+hoặc maintenance đang chạy, hoãn cập nhật/restart đến khi nhả khóa. Kiểm tra lại
+mỗi 60 giây và khi cửa sổ lấy focus (chặn gọi dồn trong 15 giây). ASAR/installer
+đã thử thất bại không tự restart lặp; nút retry là thao tác rõ ràng của người chơi.
+Các quy tắc đối chiếu với repo tham khảo được ghi tại `tools/update-test/REFERENCE-FLOW.md`.
+
+Mặc định bấm Play kiểm tra lại bằng cùng khóa launch,
+và nếu cùng version thì kiểm tra hash file client managed để sửa file hỏng. Tắt
+client auto-update không còn tự sửa client ở bước này. Có thể tắt riêng kiểm tra
+trước Play và cập nhật launcher. Lỗi feed giữ build đã cài; Cancel hủy fetch/tải
+trong lượt chuẩn bị và không khởi chạy Java.
+
+```powershell
+# Feed loopback có ký, manifest generator và helper ASAR/installer với fixture
+npm run test:updater
+npm run test:regression
+```
+
+`launcher-handoff.mjs` chạy Electron thật từ ASAR fixture, tự đếm ngược, thay
+archive sau khi parent thoát rồi tự mở lại version mới; không sửa bản Programs.
+Test installer chỉ biên dịch/chạy một EXE fixture trong thư mục tạm, không chạy
+NSIS thật, không sửa bản cài/registry/shortcut. Trước phát hành vẫn phải kiểm tra
+NSIS upgrade trên một máy/VM thử nghiệm riêng.
 
 ## Kiểm tra runtime
 

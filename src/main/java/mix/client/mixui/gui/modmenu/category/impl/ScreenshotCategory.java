@@ -127,7 +127,7 @@ public class ScreenshotCategory extends Category {
 			boolean hovered = MouseUtils.isInside(mouseX, mouseY, x + scroll.getValue(), thumbViewportY, THUMB_SIZE, THUMB_SIZE);
 
 			nvg.save();
-			nvg.scissor(x, thumbViewportY, THUMB_SIZE, THUMB_SIZE);
+			nvg.intersectScissor(x, thumbViewportY, THUMB_SIZE, THUMB_SIZE);
 			nvg.drawImage(screenshot.getImage(), x - 13F, thumbViewportY, 60F, THUMB_SIZE);
 			nvg.restore();
 

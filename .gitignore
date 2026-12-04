@@ -67,3 +67,4 @@ Thumbs.db
 /home
 /launcher-home.png
 /.tmp/
+/launcher-desktop/electron/update-config.json

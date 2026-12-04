@@ -37,7 +37,8 @@ const repo = argument('repo', 'luongkun/mix-client');
 const tag = argument('tag');
 const dist = path.resolve(argument('dist', path.join(repoRoot, 'build/dist')));
 const manifestFile = path.resolve(argument('manifest', path.join(dist, 'update.json')));
-const launcherRoot = path.resolve(argument('launcher', ''));
+const launcherInput = argument('launcher', '');
+const launcherRoot = launcherInput ? path.resolve(launcherInput) : '';
 const installer = argument('installer', '');
 const title = argument('title', '');
 const notes = argument('notes', 'Binary release with signed automatic updates.');
@@ -54,36 +55,37 @@ if (!fs.existsSync(manifestFile)) {
 
 const updater = await import(pathToFileURL(path.join(repoRoot, 'launcher-desktop/electron/update.js')).href);
 const envelope = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-const manifest = updater.verifyManifest(envelope);
+const manifest = updater.parseManifest(envelope);
 const launcherVersion = manifest.launcher?.version ?? 'unchanged';
 const releaseTitle = title || `Mix Client ${launcherVersion} · client ${manifest.version}`;
 
-const existing = spawnSync('gh', ['release', 'view', tag, '--repo', repo, '--json', 'isDraft,url'], {
-  cwd: repoRoot,
-  encoding: 'utf8'
-});
-let releaseUrl = '';
-if (existing.status === 0) {
-  const info = JSON.parse(existing.stdout);
-  releaseUrl = info.url;
-} else {
-  const createArgs = ['release', 'create', tag, '--repo', repo, '--target', 'master',
-    '--title', releaseTitle, '--notes', notes, '--draft'];
-  run('gh', createArgs);
-  releaseUrl = run('gh', ['release', 'view', tag, '--repo', repo, '--json', 'url', '--jq', '.url'], true);
-}
-
-const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'mixclient-release-'));
+const temp = path.join(os.tmpdir(), 'opencode');
+fs.mkdirSync(temp, { recursive: true });
+const staging = fs.mkdtempSync(path.join(temp, 'mixclient-release-'));
 const uploads = [];
+const assetNames = new Set(['update.json']);
+function addAsset(file, source) {
+  if (!fs.statSync(source).isFile() || sha256(source) !== file.sha256
+      || (file.size && fs.statSync(source).size !== file.size)) throw new Error(`Release asset hash or size mismatch: ${source}`);
+  const assetName = decodeURIComponent(new URL(file.url).pathname.split('/').pop());
+  if (!assetName || /[\\/:<>"|?*\x00-\x1f]/.test(assetName) || assetNames.has(assetName.toLowerCase())) {
+    throw new Error(`Invalid or duplicate release asset name: ${assetName}`);
+  }
+  const url = new URL(file.url);
+  const allowed = [`/${repo}/releases/latest/download/`, `/${repo}/releases/download/${tag}/`];
+  if (url.hostname !== 'github.com' || !allowed.some(prefix => url.pathname.startsWith(prefix))) {
+    throw new Error(`Asset URL does not belong to this GitHub release: ${file.url}`);
+  }
+  assetNames.add(assetName.toLowerCase());
+  const target = path.join(staging, assetName);
+  fs.copyFileSync(source, target);
+  uploads.push(target);
+}
 try {
   for (const file of manifest.files) {
     const source = path.join(dist, file.path);
     if (!fs.existsSync(source)) throw new Error(`Missing game asset: ${source}`);
-    if (sha256(source) !== file.sha256) throw new Error(`Game asset hash mismatch: ${file.path}`);
-    const assetName = decodeURIComponent(new URL(file.url).pathname.split('/').pop());
-    const target = path.join(staging, assetName);
-    fs.copyFileSync(source, target);
-    uploads.push(target);
+    addAsset(file, source);
   }
   if (manifest.launcher?.files?.length) {
     if (!launcherRoot || !fs.existsSync(launcherRoot)) {
@@ -92,34 +94,41 @@ try {
     for (const file of manifest.launcher.files) {
       const source = path.join(launcherRoot, file.path);
       if (!fs.existsSync(source)) throw new Error(`Missing launcher asset: ${source}`);
-      if (sha256(source) !== file.sha256) throw new Error(`Launcher asset hash mismatch: ${file.path}`);
-      const assetName = decodeURIComponent(new URL(file.url).pathname.split('/').pop());
-      const target = path.join(staging, assetName);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.copyFileSync(source, target);
-      uploads.push(target);
+      addAsset(file, source);
     }
+  }
+  if (manifest.launcher?.installer) {
+    if (!installer) throw new Error('The signed manifest requires an installer; pass --installer <setup.exe>.');
+    addAsset(manifest.launcher.installer, path.resolve(installer));
+  } else if (installer) {
+    throw new Error('Generate the signed manifest with --installer before publishing an installer release.');
   }
   const manifestTarget = path.join(staging, 'update.json');
   fs.copyFileSync(manifestFile, manifestTarget);
-  uploads.push(manifestTarget);
-  if (installer) {
-    const installerPath = path.resolve(installer);
-    if (!fs.existsSync(installerPath)) throw new Error(`Missing installer: ${installerPath}`);
-    const installerTarget = path.join(staging, path.basename(installerPath));
-    fs.copyFileSync(installerPath, installerTarget);
-    uploads.push(installerTarget);
+
+  // Validate every byte locally before creating a draft or changing release assets.
+  const existing = spawnSync('gh', ['release', 'view', tag, '--repo', repo, '--json', 'isDraft,url'], { cwd: repoRoot, encoding: 'utf8' });
+  let releaseUrl;
+  if (existing.status === 0) {
+    const info = JSON.parse(existing.stdout);
+    if (!info.isDraft) throw new Error('Refusing to overwrite an already published release. Create a new tag instead.');
+    releaseUrl = info.url;
+  } else {
+    run('gh', ['release', 'create', tag, '--repo', repo, '--target', 'master', '--title', releaseTitle, '--notes', notes, '--draft']);
+    releaseUrl = run('gh', ['release', 'view', tag, '--repo', repo, '--json', 'url', '--jq', '.url'], true);
   }
 
   for (let index = 0; index < uploads.length; index += 8) {
     run('gh', ['release', 'upload', tag, ...uploads.slice(index, index + 8), '--repo', repo, '--clobber']);
   }
+  // The feed becomes visible only after all referenced artifacts have uploaded.
+  run('gh', ['release', 'upload', tag, manifestTarget, '--repo', repo, '--clobber']);
   if (publish) {
     run('gh', ['release', 'edit', tag, '--repo', repo, '--draft=false', '--latest']);
     releaseUrl = run('gh', ['release', 'view', tag, '--repo', repo, '--json', 'url', '--jq', '.url'], true);
   }
   console.log(`${publish ? 'Published' : 'Draft ready'}: ${releaseUrl}`);
-  console.log(`Client ${manifest.version}, launcher ${launcherVersion}, ${uploads.length} assets.`);
+  console.log(`Client ${manifest.version}, launcher ${launcherVersion}, ${uploads.length + 1} assets.`);
 } finally {
   fs.rmSync(staging, { recursive: true, force: true });
 }

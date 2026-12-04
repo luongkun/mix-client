@@ -2,25 +2,23 @@
    and the asset objects. Everything lands in the normal .minecraft layout, so
    the Java launcher and other launchers keep working with it. */
 
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
+import { downloadFile, fetchBytes, fetchJson as requestJson, fileMatches } from './downloads.js';
 
 export const MC_VERSION = '1.8.9';
 const VERSION_MANIFEST = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const ASSET_BASE = 'https://resources.download.minecraft.net';
-const USER_AGENT = 'MixClient/1.0';
 
 export function appDataDir() {
-  return process.env.APPDATA || os.homedir();
+  return process.env.MIXCLIENT_DATA_HOME || process.env.APPDATA || os.homedir();
 }
 
 export function minecraftDir() {
   const appdata = path.join(appDataDir(), '.minecraft');
+  if (process.env.MIXCLIENT_DATA_HOME) return appdata;
   return fs.existsSync(appdata) ? appdata : path.join(os.homedir(), '.minecraft');
 }
 
@@ -77,45 +75,21 @@ function allowed(library) {
 }
 
 export function mavenPath(name, classifier) {
+  if (typeof name !== 'string') throw new Error('Invalid library coordinates.');
   const [group, artifact, version, extra] = name.split(':');
   const suffix = classifier ?? extra;
+  if ([group, artifact, version].some(value => !value || !/^[A-Za-z0-9_.+\-]+$/.test(value) || value.includes('..'))
+      || (suffix && (!/^[A-Za-z0-9_.+\-]+$/.test(suffix) || suffix.includes('..')))) throw new Error('Invalid library coordinates.');
   const file = `${artifact}-${version}${suffix ? `-${suffix}` : ''}.jar`;
   return path.join(...group.split('.'), artifact, version, file);
 }
 
-function sha1Of(file) {
-  const hash = crypto.createHash('sha1');
-  hash.update(fs.readFileSync(file));
-  return hash.digest('hex');
-}
-
 async function fetchJson(url, signal) {
-  const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} for ${url}`);
-  }
-  return response.json();
+  return requestJson(url, { signal });
 }
 
-export async function download(url, target, { sha1, signal } = {}) {
-  if (fs.existsSync(target)) {
-    if (!sha1 || sha1Of(target) === sha1.toLowerCase()) {
-      return false;
-    }
-  }
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  const temp = `${target}.part`;
-  const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} for ${url}`);
-  }
-  await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(temp));
-  if (sha1 && sha1Of(temp) !== sha1.toLowerCase()) {
-    fs.rmSync(temp, { force: true });
-    throw new Error(`Checksum mismatch for ${path.basename(target)}`);
-  }
-  fs.renameSync(temp, target);
-  return true;
+export async function download(url, target, options = {}) {
+  return downloadFile(url, target, options);
 }
 
 /* Minimal zip reader: the natives jars only use stored/deflated entries and
@@ -169,11 +143,11 @@ function extractZip(zipPath, destination) {
 /* One entry out of a zip, read through the central directory. The Forge
    installer keeps its version profile and universal jar inside itself, and
    pulling those two entries out is cheaper than unzipping 4 MB to disk. */
-export function readZipEntry(zipPath, entryName) {
+export function readZipEntry(zipPath, entryName, { maxBytes = 64 * 1024 * 1024 } = {}) {
   const buffer = fs.readFileSync(zipPath);
   let eocd = -1;
-  for (let i = buffer.length - 22; i >= 0; i -= 1) {
-    if (buffer.readUInt32LE(i) === 0x06054b50) {
+  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 65557); i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50 && i + 22 + buffer.readUInt16LE(i + 20) === buffer.length) {
       eocd = i;
       break;
     }
@@ -184,11 +158,12 @@ export function readZipEntry(zipPath, entryName) {
   const count = buffer.readUInt16LE(eocd + 10);
   let offset = buffer.readUInt32LE(eocd + 16);
   for (let index = 0; index < count; index += 1) {
-    if (buffer.readUInt32LE(offset) !== 0x02014b50) {
-      return null;
+    if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== 0x02014b50) {
+      throw new Error('Invalid ZIP central directory.');
     }
     const method = buffer.readUInt16LE(offset + 10);
     const compressedSize = buffer.readUInt32LE(offset + 20);
+    const expandedSize = buffer.readUInt32LE(offset + 24);
     const nameLength = buffer.readUInt16LE(offset + 28);
     const extraLength = buffer.readUInt16LE(offset + 30);
     const commentLength = buffer.readUInt16LE(offset + 32);
@@ -198,21 +173,26 @@ export function readZipEntry(zipPath, entryName) {
     if (name !== entryName) {
       continue;
     }
+    if (expandedSize > maxBytes || compressedSize > buffer.length || ![0, 8].includes(method)
+        || localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('ZIP entry is invalid or exceeds its size limit.');
     const localNameLength = buffer.readUInt16LE(localOffset + 26);
     const localExtraLength = buffer.readUInt16LE(localOffset + 28);
     const start = localOffset + 30 + localNameLength + localExtraLength;
+    if (start + compressedSize > buffer.length) throw new Error('Truncated ZIP entry.');
     const raw = buffer.subarray(start, start + compressedSize);
-    return method === 0 ? Buffer.from(raw) : zlib.inflateRawSync(raw);
+    const content = method === 0 ? Buffer.from(raw) : zlib.inflateRawSync(raw, { maxOutputLength: maxBytes });
+    if (content.length > maxBytes || content.length !== expandedSize) throw new Error('ZIP entry size mismatch.');
+    return content;
   }
   return null;
 }
 
 /* Version metadata, cached next to the game. */
-export async function versionMeta(signal) {
+export async function versionMeta(signal, { refresh = false } = {}) {
   const cached = path.join(versionDir(), `${MC_VERSION}.json`);
-  if (fs.existsSync(cached)) {
+  if (!refresh && fs.existsSync(cached)) {
     try {
-      return JSON.parse(fs.readFileSync(cached, 'utf8'));
+      return validateMeta(JSON.parse(fs.readFileSync(cached, 'utf8')));
     } catch {
       /* refetch below */
     }
@@ -222,16 +202,27 @@ export async function versionMeta(signal) {
   if (!entry) {
     throw new Error(`Minecraft ${MC_VERSION} is missing from the version manifest.`);
   }
-  const meta = await fetchJson(entry.url, signal);
+  const bytes = await fetchBytes(entry.url, { signal, sha1: entry.sha1 });
+  const meta = validateMeta(JSON.parse(bytes.toString('utf8')));
   fs.mkdirSync(versionDir(), { recursive: true });
-  fs.writeFileSync(cached, JSON.stringify(meta, null, 2), 'utf8');
+  const temp = cached + '.mixmeta';
+  fs.writeFileSync(temp, bytes);
+  fs.renameSync(temp, cached);
+  return meta;
+}
+
+function validateMeta(meta) {
+  if (!meta || !meta.downloads?.client?.url || !Array.isArray(meta.libraries)
+      || !/^[A-Za-z0-9_.\-]+$/.test(meta.assetIndex?.id ?? '') || meta.assetIndex.id.includes('..')
+      || !meta.assetIndex.url) throw new Error('Invalid Minecraft installation metadata.');
+  for (const library of meta.libraries) mavenPath(library.name);
   return meta;
 }
 
 function distProblems(distDir) {
   const required = ['MixClient.jar', 'minecraft-1.8.9-mcp.jar', 'MixClient-Launcher.jar'];
   return required
-    .filter((name) => !fs.existsSync(path.join(distDir, name)))
+    .filter((name) => !fs.existsSync(path.join(distDir, name)) || fs.statSync(path.join(distDir, name)).size === 0)
     .map((name) => path.join(distDir, name));
 }
 
@@ -245,7 +236,10 @@ export async function ensureInstalled({ distDir, onProgress = () => {}, signal }
   onProgress({ phase: 'client', done: 0, total: 1, label: 'Checking the game files…' });
 
   const jar = path.join(versionDir(), `${MC_VERSION}.jar`);
-  await download(meta.downloads.client.url, jar, { sha1: meta.downloads.client.sha1, signal });
+  const transfer = phase => value => onProgress({ phase, label: `${value.stage === 'retrying' ? 'Retrying' : value.stage === 'verifying' ? 'Verifying' : 'Downloading'} ${value.file}`,
+    bytes: value.current, totalBytes: value.total, rate: value.rate, attempt: value.attempt, stage: value.stage });
+  await download(meta.downloads.client.url, jar, { sha1: meta.downloads.client.sha1,
+    size: meta.downloads.client.size, signal, onProgress: transfer('client') });
   onProgress({ phase: 'client', done: 1, total: 1, label: 'Game jar ready' });
 
   const libraries = (meta.libraries ?? []).filter(allowed);
@@ -255,8 +249,10 @@ export async function ensureInstalled({ distDir, onProgress = () => {}, signal }
     const artifact = library.downloads?.artifact;
     if (!artifact) continue;
     await download(artifact.url, path.join(librariesDir(), mavenPath(library.name)), {
-      sha1: artifact.sha1,
-      signal
+       sha1: artifact.sha1,
+      size: artifact.size,
+      signal,
+      onProgress: transfer('libraries')
     });
     done += 1;
     onProgress({
@@ -276,7 +272,7 @@ export async function ensureInstalled({ distDir, onProgress = () => {}, signal }
     const target = path.join(librariesDir(), mavenPath(library.name, resolved));
     const artifact = library.downloads?.classifiers?.[resolved];
     if (artifact?.url) {
-      await download(artifact.url, target, { sha1: artifact.sha1, signal });
+      await download(artifact.url, target, { sha1: artifact.sha1, size: artifact.size, signal, onProgress: transfer('libraries') });
     }
     if (fs.existsSync(target)) {
       extractZip(target, natives);
@@ -288,27 +284,26 @@ export async function ensureInstalled({ distDir, onProgress = () => {}, signal }
 
   const assetIndex = meta.assetIndex;
   const indexFile = path.join(assetsDir(), 'indexes', `${assetIndex.id}.json`);
-  let index;
-  if (fs.existsSync(indexFile)) {
-    index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
-  } else {
-    index = await fetchJson(assetIndex.url, signal);
-    fs.mkdirSync(path.dirname(indexFile), { recursive: true });
-    fs.writeFileSync(indexFile, JSON.stringify(index), 'utf8');
-  }
+  await download(assetIndex.url, indexFile, { sha1: assetIndex.sha1, size: assetIndex.size, signal,
+    onProgress: transfer('assets') });
+  const index = JSON.parse(fs.readFileSync(indexFile, 'utf8'));
 
   const entries = Object.entries(index.objects ?? {});
+  const assetController = new AbortController();
+  const assetSignal = AbortSignal.any([...(signal ? [signal] : []), assetController.signal]);
   let downloaded = 0;
   let cursor = 0;
   const worker = async () => {
     while (cursor < entries.length) {
-      if (signal?.aborted) return;
+      assetSignal.throwIfAborted();
       const [, object] = entries[cursor];
       cursor += 1;
       const hash = object.hash;
+      if (!/^[a-f0-9]{40}$/i.test(hash) || !Number.isSafeInteger(object.size) || object.size < 0) throw new Error('Invalid asset metadata.');
       const target = path.join(assetsDir(), 'objects', hash.slice(0, 2), hash);
-      if (!fs.existsSync(target) || fs.statSync(target).size !== object.size) {
-        await download(`${ASSET_BASE}/${hash.slice(0, 2)}/${hash}`, target, { sha1: hash, signal });
+      if (!await fileMatches(target, { sha1: hash, size: object.size, signal: assetSignal })) {
+        await download(`${ASSET_BASE}/${hash.slice(0, 2)}/${hash}`, target, { sha1: hash, size: object.size,
+          signal: assetSignal, onProgress: transfer('assets') });
       }
       downloaded += 1;
       if (downloaded % 25 === 0 || downloaded === entries.length) {
@@ -321,7 +316,11 @@ export async function ensureInstalled({ distDir, onProgress = () => {}, signal }
       }
     }
   };
-  await Promise.all(Array.from({ length: 8 }, worker));
+  const workers = await Promise.allSettled(Array.from({ length: 8 }, async () => {
+    try { await worker(); } catch (error) { assetController.abort(error); throw error; }
+  }));
+  const failed = workers.find(result => result.status === 'rejected');
+  if (failed) throw failed.reason;
   if (signal?.aborted) throw new Error('Download cancelled.');
   onProgress({ phase: 'assets', done: entries.length, total: entries.length, label: 'Assets ready' });
 
@@ -339,4 +338,78 @@ export function installationStatus(distDir) {
     libraries: fs.existsSync(librariesDir()),
     missingBuild: distProblems(distDir)
   };
+}
+
+/** Hashes managed Minecraft files; user configs, mods and saves are never enumerated. */
+export async function verifyInstallation({ distDir, repair = false, onProgress = () => {}, signal } = {}) {
+  const meta = await versionMeta(signal, { refresh: repair });
+  const indexFile = path.join(assetsDir(), 'indexes', `${meta.assetIndex.id}.json`);
+  let index;
+  if (await fileMatches(indexFile, { sha1: meta.assetIndex.sha1, size: meta.assetIndex.size, signal })) {
+    try { index = JSON.parse(await fs.promises.readFile(indexFile, 'utf8')); } catch { /* canonical metadata below */ }
+  }
+  index ??= await requestJson(meta.assetIndex.url, { sha1: meta.assetIndex.sha1, signal });
+  const files = [];
+  const targets = new Set();
+  const add = (phase, target, artifact, native = false) => {
+    if (artifact?.url && !targets.has(target)) {
+      targets.add(target);
+      files.push({ phase, target, ...artifact, native });
+    }
+  };
+  add('client', path.join(versionDir(), MC_VERSION + '.jar'), meta.downloads.client);
+  add('assets', indexFile, meta.assetIndex);
+  for (const library of (meta.libraries ?? []).filter(allowed)) {
+    add('libraries', path.join(librariesDir(), mavenPath(library.name)), library.downloads?.artifact);
+    const classifier = library.natives?.[platformOs()]?.replace('${arch}', archBits());
+    if (classifier) add('libraries', path.join(librariesDir(), mavenPath(library.name, classifier)),
+      library.downloads?.classifiers?.[classifier], true);
+  }
+  for (const object of Object.values(index.objects ?? {})) {
+    if (!/^[a-f0-9]{40}$/i.test(object.hash) || !Number.isSafeInteger(object.size) || object.size < 0) {
+      throw new Error('Invalid asset metadata.');
+    }
+    add('assets', path.join(assetsDir(), 'objects', object.hash.slice(0, 2), object.hash), {
+      url: `${ASSET_BASE}/${object.hash.slice(0, 2)}/${object.hash}`, sha1: object.hash, size: object.size
+    });
+  }
+  const report = { scope: 'Minecraft files', checked: 0, total: files.length, repaired: 0, remaining: 0,
+    unverified: 0, issues: [], at: Date.now() };
+  for (const missing of distProblems(distDir)) {
+    report.remaining++;
+    report.issues.push({ path: `Mix Client/${path.basename(missing)}`, reason: 'Missing client build file; rebuild or update Mix Client.', repairable: false, fixed: false });
+  }
+  for (const file of files) {
+    signal?.throwIfAborted();
+    if (!await fileMatches(file.target, { sha1: file.sha1, size: file.size, signal })) {
+      const issue = { path: path.relative(minecraftDir(), file.target).split(path.sep).join('/'),
+        reason: 'Missing file or checksum/size mismatch.', repairable: true, fixed: false };
+      if (repair) {
+        try {
+          await download(file.url, file.target, { sha1: file.sha1, size: file.size, signal,
+            onProgress: value => onProgress({ phase: file.phase, stage: value.stage, bytes: value.current,
+              totalBytes: value.total, rate: value.rate, done: report.checked, total: report.total,
+              label: `Repairing ${path.basename(file.target)}` }) });
+          report.repaired++;
+          issue.fixed = true;
+        } catch (error) {
+          report.remaining++;
+          if (report.issues.length < 100) report.issues.push(issue);
+          error.report = report;
+          throw error;
+        }
+      }
+      if (!issue.fixed) report.remaining++;
+      if (report.issues.length < 100) report.issues.push(issue);
+    }
+    if (!file.sha1) report.unverified++;
+    report.checked++;
+    if (report.checked % 20 === 0 || report.checked === report.total) onProgress({ phase: file.phase,
+      stage: 'verifying', done: report.checked, total: report.total, label: `Verified ${report.checked}/${report.total} game files` });
+  }
+  if (repair && report.remaining === 0) {
+    onProgress({ phase: 'libraries', stage: 'extracting', label: 'Restoring native libraries' });
+    for (const file of files.filter(file => file.native)) extractZip(file.target, nativesDir());
+  }
+  return report;
 }

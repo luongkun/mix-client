@@ -126,6 +126,11 @@ public class UiCapture {
     /** 由 MixHandler.onTick 每 tick 调用一次。 */
     public static void tick() {
 
+        if (MenuPerformance.ENABLED) {
+            MenuPerformance.tick(Minecraft.getMinecraft());
+            return;
+        }
+
         if (!ENABLED) {
             return;
         }
@@ -1669,4 +1674,3 @@ public class UiCapture {
         }
     }
 }
-

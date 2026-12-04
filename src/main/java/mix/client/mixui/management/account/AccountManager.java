@@ -2,7 +2,11 @@ package mix.client.mixui.management.account;
 
 import java.io.File;
 import java.io.FileReader;
-import java.io.FileWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Iterator;
 
@@ -16,6 +20,8 @@ import mix.client.mixui.injection.interfaces.IMixinMinecraft;
 import mix.client.mixui.logger.MixLogger;
 import mix.client.mixui.management.account.microsoft.MicrosoftAuthentication;
 import mix.client.mixui.management.file.FileManager;
+import mix.client.mixui.management.security.AccountTokenStore;
+import mix.client.mixui.management.notification.NotificationType;
 import mix.client.mixui.utils.JsonUtils;
 import mix.client.mixui.utils.Multithreading;
 import net.minecraft.client.Minecraft;
@@ -32,6 +38,8 @@ public class AccountManager {
 	/* Accounts panel toggle (Adapt's "Sign in on launch"); true keeps the old
 	   behaviour of restoring the last saved account when the client starts. */
 	private boolean autoLogin = true;
+	private final AccountTokenStore tokenStore = new AccountTokenStore(MixLogger::error);
+	private boolean credentialWarningShown;
 	
 	public AccountManager() {
 		
@@ -63,7 +71,8 @@ public class AccountManager {
 		
 		if(autoLogin && getAccountByName(currentAccount) != null) {
 			
-			if(getAccountByName(currentAccount).getType().equals(AccountType.MICROSOFT)) {
+			if(getAccountByName(currentAccount).getType().equals(AccountType.MICROSOFT)
+					&& !getAccountByName(currentAccount).getRefreshToken().isEmpty()) {
 				Multithreading.runAsync(()-> {
 					authenticator.loginWithRefreshToken(getAccountByName(currentAccount).getRefreshToken());
 				});
@@ -78,7 +87,8 @@ public class AccountManager {
 					launcherAcc.setSkinFile(launcherSkin);
 				}
 
-			}else if(AccountType.TOKEN.equals(getAccountByName(currentAccount).getType())) {
+			}else if(AccountType.TOKEN.equals(getAccountByName(currentAccount).getType())
+					&& !getAccountByName(currentAccount).getRefreshToken().isEmpty()) {
 
 				Account tokenAcc = getAccountByName(currentAccount);
 				File tokenSkin = new File(skinDir, tokenAcc.getName() + ".png");
@@ -89,7 +99,7 @@ public class AccountManager {
 					tokenAcc.setSkinFile(tokenSkin);
 				}
 
-			}else {
+			}else if(AccountType.OFFLINE.equals(getAccountByName(currentAccount).getType())) {
 				
 				Account acc = getAccountByName(currentAccount);
 				File f = new File(skinDir, acc.getName() + ".png");
@@ -139,7 +149,8 @@ public class AccountManager {
 		
 		FileManager fileManager = Mix.getInstance().getFileManager();
 		
-		try (FileWriter writer = new FileWriter(new File(fileManager.getMixDir(), "Account.json"))) {
+		Path temp = null;
+		try {
 			 
 			Gson gson = new Gson();
 			JsonObject jsonObject = new JsonObject();
@@ -157,7 +168,14 @@ public class AccountManager {
 				
 				accJsonObject.addProperty("Name", acc.getName());
 				accJsonObject.addProperty("UUID", acc.getUuid());
-				accJsonObject.addProperty("Refresh Token", acc.getRefreshToken());
+				if (!AccountType.OFFLINE.equals(acc.getType())) {
+					String protectedToken = acc.getRefreshToken().isEmpty()
+							? acc.getProtectedToken() : tokenStore.protect(acc.getRefreshToken());
+					if (protectedToken != null && !protectedToken.isEmpty()) {
+						accJsonObject.addProperty("Protected Token", protectedToken);
+						acc.setProtectedToken(protectedToken);
+					}
+				}
 				accJsonObject.addProperty("Account Type", acc.getType().getId());
 				
 				jsonArray.add(accJsonObject);
@@ -165,9 +183,27 @@ public class AccountManager {
 			
 			jsonObject.add("Accounts", jsonArray);
 			
-			gson.toJson(jsonObject, writer);
+			Path target = new File(fileManager.getMixDir(), "Account.json").toPath();
+			temp = Files.createTempFile(target.getParent(), "accounts-", ".tmp");
+			try (java.io.Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+				gson.toJson(jsonObject, writer);
+			}
+			try {
+				Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			} catch (AtomicMoveNotSupportedException exception) {
+				Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+			}
+			if (tokenStore.hasWarning() && !credentialWarningShown && Mix.getInstance().getNotificationManager() != null) {
+				credentialWarningShown = true;
+				Mix.getInstance().getNotificationManager().post("Account storage",
+						"Windows credential protection is unavailable. New sign-ins last for this game session only.", NotificationType.ERROR);
+			}
 		} catch (Exception e) {
 			MixLogger.error("Failed to save account", e);
+		} finally {
+			if (temp != null) {
+				try { Files.deleteIfExists(temp); } catch (Exception ignored) { }
+			}
 		}
 	}
 	
@@ -176,7 +212,7 @@ public class AccountManager {
 		
 		FileManager fileManager = Mix.getInstance().getFileManager();
 		
-		try (FileReader reader = new FileReader(new File(fileManager.getMixDir(), "Account.json"))) {
+		try (java.io.Reader reader = Files.newBufferedReader(new File(fileManager.getMixDir(), "Account.json").toPath(), StandardCharsets.UTF_8)) {
 			
 			Gson gson = new Gson();
 			JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
@@ -198,13 +234,24 @@ public class AccountManager {
 						JsonObject accJsonObject = gson.fromJson(jsonElement, JsonObject.class);
 						
 						AccountType type = AccountType.getAccountTypeById(JsonUtils.getIntProperty(accJsonObject, "Account Type", 0));
+						if (type == null) continue;
 						if(AccountType.LAUNCHER.equals(type)) {
 							/* older builds persisted the launcher session's token here */
 							dropped = true;
 							continue;
 						}
-						accounts.add(new Account(JsonUtils.getStringProperty(accJsonObject, "Name", "null"), JsonUtils.getStringProperty(accJsonObject, "UUID", "null"),
-								JsonUtils.getStringProperty(accJsonObject, "Refresh Token", "0"), type));
+						String protectedToken = JsonUtils.getStringProperty(accJsonObject, "Protected Token", "");
+						String token = AccountType.OFFLINE.equals(type) ? "0" : tokenStore.unprotect(protectedToken);
+						if (accJsonObject.has("Refresh Token")) {
+							dropped = true;
+							if (protectedToken.isEmpty() && !AccountType.OFFLINE.equals(type)) {
+								token = JsonUtils.getStringProperty(accJsonObject, "Refresh Token", "");
+							}
+						}
+						Account account = new Account(JsonUtils.getStringProperty(accJsonObject, "Name", "null"),
+								JsonUtils.getStringProperty(accJsonObject, "UUID", "null"), token, type);
+						account.setProtectedToken(protectedToken);
+						accounts.add(account);
 					}
 				}
 			}

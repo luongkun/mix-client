@@ -1,7 +1,7 @@
 {
   "name": "mixclient-launcher",
   "private": true,
-  "version": "1.9.18",
+  "version": "1.9.21",
   "description": "Mix Client desktop launcher",
   "author": "Mix Client",
   "type": "module",
@@ -13,12 +13,17 @@
     "app": "vite build && electron .",
     "icon": "powershell -NoProfile -ExecutionPolicy Bypass -File build/make-icon.ps1",
     "pack": "node ../tools/release.mjs --dir",
+    "pack:portable": "node ../tools/release.mjs --portable",
     "dist:win": "node ../tools/release.mjs",
     "release:prepare": "node ../tools/release.mjs --prepare-only",
     "release:github": "node ../tools/publish-github-release.mjs",
     "smoke:matrix": "node ../tools/smoke-matrix.mjs",
     "smoke:mainmenu": "node ../tools/smoke-matrix.mjs --mainmenu",
-    "test:regression": "node --experimental-vm-modules --test ../tools/regression/launcher.test.mjs",
+    "test:servers": "node --test ../tools/regression/servers.test.mjs",
+    "test:packaged": "node ../tools/regression/packaged.mjs",
+    "test:performance": "node ../tools/menu-performance.mjs",
+    "test:updater": "node ../tools/update-test/run.mjs && node ../tools/update-test/launcher-handoff.mjs && node ../tools/update-test/installer-handoff.mjs",
+    "test:regression": "node --experimental-vm-modules --test ../tools/regression/launcher.test.mjs ../tools/regression/storage.test.mjs ../tools/regression/profiles.test.mjs ../tools/regression/updates.test.mjs ../tools/regression/update-session.test.mjs ../tools/regression/runtime.test.mjs ../tools/regression/downloads.test.mjs ../tools/regression/installation.test.mjs ../tools/regression/backups.test.mjs ../tools/regression/profile-service.test.mjs ../tools/regression/compatibility.test.mjs ../tools/regression/portable.test.mjs ../tools/regression/servers.test.mjs ../tools/regression/modrinth.test.mjs ../tools/regression/fabric-vulkan.test.mjs",
     "manifest": "node ../tools/make-update-manifest.mjs"
   },
   "dependencies": {},
@@ -57,6 +62,10 @@
       {
         "from": "jre",
         "to": "jre"
+      },
+      {
+        "from": "../build/release-runtime.json",
+        "to": "update-runtime.json"
       }
     ],
     "win": {

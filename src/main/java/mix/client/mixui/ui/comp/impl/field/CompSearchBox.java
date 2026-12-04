@@ -4,6 +4,7 @@ import java.awt.Color;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.modmenu.HeaderGlow;
+import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.color.palette.ColorPalette;
 import mix.client.mixui.management.color.palette.ColorType;
@@ -51,7 +52,7 @@ public class CompSearchBox extends CompTextBoxBase {
 		// Left gutter reserved for the magnifier glyph. The text/caret used to sit
 		// at +16 while the glyph already reached +18, so they overlapped.
 		float textX = this.getX() + 26F;
-		float rightPad = 6F;
+		float rightPad = text.isEmpty() ? 8F : 22F;
 		
 		int outTextSize = 0;
 		String resultText = "";
@@ -91,14 +92,16 @@ public class CompSearchBox extends CompTextBoxBase {
 		// Only the capsule itself animates: no shadow, no wrapper, no second
 		// shape with its own bounds. The motion is a stroked halo that hugs the
 		// capsule outline exactly, so the field keeps reading as one capsule.
-		Color capsuleFill = mix(palette.getBackgroundColor(ColorType.NORMAL), palette.getBackgroundColor(ColorType.DARK), 0.40F * emphasis);
-		capsuleFill = mix(capsuleFill, accent, 0.10F * focus);
+		Color capsuleFill = mix(ModMenuTheme.surfaceContainerLow(), ModMenuTheme.surfaceContainerHigh(), 0.45F * emphasis);
+		capsuleFill = mix(capsuleFill, accent, 0.12F * focus);
+		Color borderColor = mix(ModMenuTheme.outline(), ModMenuTheme.primaryBorder(165), Math.max(hover * 0.45F, focus));
 		
-		float glowIntensity = 0.22F + HeaderGlow.breath() * 0.18F + hover * 0.30F + focus * 0.50F;
+		float glowIntensity = 0.16F + HeaderGlow.breath() * 0.14F + hover * 0.26F + focus * 0.48F;
 		
 		HeaderGlow.draw(nvg, this.getX(), this.getY(), this.getWidth(), this.getHeight(), radius, glowIntensity, accent);
 		
 		nvg.drawRoundedRect(this.getX(), this.getY(), this.getWidth(), this.getHeight(), radius, capsuleFill);
+		nvg.drawOutlineRoundedRect(this.getX(), this.getY(), this.getWidth(), this.getHeight(), radius, 1.0F, borderColor);
 		
 		nvg.save();
 		nvg.scissor(this.getX() + 1, this.getY(), this.getWidth() - 2, this.getHeight());
@@ -118,25 +121,28 @@ public class CompSearchBox extends CompTextBoxBase {
 		
 		searchAnimation.setAnimation(!focused && this.getText().isEmpty() ? 1.0F : 0.0F, 16);
 		
-		nvg.drawText(Icon.SEARCH, this.getX() + 8, this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2), mix(palette.getFontColor(ColorType.NORMAL), accent, 0.75F * Math.max(focus, hover * 0.5F)), halfHeight, Fonts.ICON);
+		float midY = this.getY() + (this.getHeight() / 2F);
+		float fontSize = Math.min(11.5F, halfHeight * 0.82F);
+		nvg.drawCenteredTextMid(Icon.SEARCH, this.getX() + 14F, midY,
+				mix(ModMenuTheme.onSurfaceVariant(), accent, 0.78F * Math.max(focus, hover * 0.5F)), 12F, Fonts.ICON);
 		
 		if(this.getText().isEmpty()) {
 			nvg.save();
-			nvg.translate((searchAnimation.getValue() * 8) - 8, 0);
-			nvg.drawText(TranslateText.SEARCH.getText(), textX, this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2) + 1, palette.getFontColor(ColorType.NORMAL, (int) (searchAnimation.getValue() * 255)), halfHeight, Fonts.REGULAR);
+			nvg.translate((searchAnimation.getValue() * 6) - 6, 0);
+			nvg.drawTextMid(TranslateText.SEARCH.getText(), textX, midY,
+					ModMenuTheme.applyAlpha(ModMenuTheme.onSurfaceVariant(), (int) (searchAnimation.getValue() * 215)),
+					fontSize, Fonts.REGULAR);
 			nvg.restore();
 		}
 		
-		nvg.drawText(this.getText(), textX + addX, this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2) + 1, palette.getFontColor(ColorType.DARK), halfHeight, Fonts.REGULAR);
+		nvg.drawTextMid(this.getText(), textX + addX, midY, ModMenuTheme.onSurface(), fontSize, Fonts.REGULAR);
 		
 		if(timer.delay(600)) {
 			
-			float position = nvg.getTextWidth(this.getText(), halfHeight, Fonts.REGULAR) - nvg.getTextWidth(this.getText().substring(cursorPosition), halfHeight, Fonts.REGULAR);
+			float position = nvg.getTextWidth(this.getText(), fontSize, Fonts.REGULAR) - nvg.getTextWidth(this.getText().substring(cursorPosition), fontSize, Fonts.REGULAR);
 			
 			if(focused && cursorPosition == selectionEnd) {
-				nvg.drawRect(textX + addX + position, 
-						this.getY() + (this.getHeight() / 2) - (nvg.getTextHeight(text, halfHeight, Fonts.REGULAR) / 2) - 0.5F, 
-						0.7F, 10, palette.getFontColor(ColorType.DARK));
+				nvg.drawRect(textX + addX + position, midY - 6F, 1.0F, 12F, accent);
 			}
 			
 			if(timer.delay(1200)) {
@@ -145,6 +151,17 @@ public class CompSearchBox extends CompTextBoxBase {
 		}
 		
 		nvg.restore();
+
+		if(!text.isEmpty()) {
+			float clearX = this.getX() + this.getWidth() - 18F;
+			float clearY = this.getY() + (this.getHeight() - 14F) / 2F;
+			boolean clearHovered = MouseUtils.isInside(mouseX, mouseY, clearX - 2F, clearY - 2F, 18F, 18F);
+			if(clearHovered) {
+				nvg.drawRoundedRect(clearX, clearY, 14F, 14F, 7F, ModMenuTheme.surfaceContainerHighest());
+			}
+			nvg.drawCenteredTextMid(Icon.X, clearX + 7F, clearY + 7F,
+					clearHovered ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.ICON);
+		}
 	}
 	
 	private static Color mix(Color a, Color b, float amount) {
@@ -158,6 +175,15 @@ public class CompSearchBox extends CompTextBoxBase {
 	
 	@Override
 	public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
+		if(mouseButton == 0 && !this.getText().isEmpty()) {
+			float clearX = this.getX() + this.getWidth() - 18F;
+			float clearY = this.getY() + (this.getHeight() - 14F) / 2F;
+			if(MouseUtils.isInside(mouseX, mouseY, clearX - 2F, clearY - 2F, 18F, 18F)) {
+				this.setText("");
+				this.setFocused(true);
+				return;
+			}
+		}
 		super.mouseClicked(mouseX, mouseY, mouseButton);
 	}
 	

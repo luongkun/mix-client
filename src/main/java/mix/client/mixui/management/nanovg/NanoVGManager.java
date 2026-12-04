@@ -2,12 +2,15 @@ package mix.client.mixui.management.nanovg;
 
 import java.awt.Color;
 import java.io.File;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.ToDoubleFunction;
 
 import org.lwjgl.nanovg.NVGColor;
 import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
 import org.lwjgl.nanovg.NanoVGGL2;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL15;
@@ -32,7 +35,20 @@ public class NanoVGManager {
 
 	private Minecraft mc = Minecraft.getMinecraft();
 	
-	private HashMap<Integer, NVGColor> colorCache = new HashMap<Integer, NVGColor>();
+	public static final int MAX_COLOR_CACHE = 512;
+
+	public static <V> Map<Integer, V> createBoundedColorCache() {
+		return new LinkedHashMap<Integer, V>(256, 0.75F, true) {
+			@Override
+			protected boolean removeEldestEntry(Map.Entry<Integer, V> eldest) {
+				/* NVGColor.create() is GC-managed direct memory (BufferUtils), so evicting
+				   an entry must never call .free() (which would corrupt the native heap). */
+				return size() > MAX_COLOR_CACHE;
+			}
+		};
+	}
+
+	private final Map<Integer, NVGColor> colorCache = createBoundedColorCache();
 
 	private static final boolean LOG_TARGET = Boolean.getBoolean("mixclient.uicapture.target");
 	private static int targetLogCount;
@@ -183,39 +199,38 @@ public class NanoVGManager {
     }
     
     public void drawAlphaBar(float x, float y, float width, float height, float radius, Color color) {
-    	
-        NVGPaint bg = NVGPaint.create();
-        
-        NanoVG.nvgBeginPath(nvg);
-        NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-        NVGColor nvgColor = getColor(color);
-        NVGColor nvgColor2 = getColor(new Color(0, 0, 0, 0));
-        NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x + width, y, nvgColor2, nvgColor, bg));
-        NanoVG.nvgFill(nvg);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            NVGPaint bg = NVGPaint.calloc(stack);
+            NanoVG.nvgBeginPath(nvg);
+            NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+            NVGColor nvgColor = getColor(color);
+            NVGColor nvgColor2 = getColor(new Color(0, 0, 0, 0));
+            NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x + width, y, nvgColor2, nvgColor, bg));
+            NanoVG.nvgFill(nvg);
+        }
     }
-    
+
     public void drawHSBBox(float x, float y, float width, float height, float radius, Color color) {
-    	
         drawRoundedRect(x, y, width, height, radius, color);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            NVGPaint bg = NVGPaint.calloc(stack);
+            NanoVG.nvgBeginPath(nvg);
+            NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+            NVGColor nvgColor = getColor(Color.WHITE);
+            NVGColor nvgColor2 = getColor(new Color(0, 0, 0, 0));
+            NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + 8, y + 8, x + width, y, nvgColor, nvgColor2, bg));
+            NanoVG.nvgFill(nvg);
 
-        NVGPaint bg = NVGPaint.create();
-        NanoVG.nvgBeginPath(nvg);
-        NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-        NVGColor nvgColor = getColor(Color.WHITE);
-        NVGColor nvgColor2 = getColor(new Color(0, 0, 0, 0));
-        NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + 8, y + 8, x + width, y, nvgColor, nvgColor2, bg));
-        NanoVG.nvgFill(nvg);
-
-        NVGPaint bg2 = NVGPaint.create();
-        NanoVG.nvgBeginPath(nvg);
-        NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-        NVGColor nvgColor3 = getColor(new Color(0, 0, 0, 0));
-        NVGColor nvgColor4 = getColor(Color.BLACK);
-        
-        NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + 8, y + 8, x, y + height, nvgColor3, nvgColor4, bg2));
-        NanoVG.nvgFill(nvg);
+            NVGPaint bg2 = NVGPaint.calloc(stack);
+            NanoVG.nvgBeginPath(nvg);
+            NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+            NVGColor nvgColor3 = getColor(new Color(0, 0, 0, 0));
+            NVGColor nvgColor4 = getColor(Color.BLACK);
+            NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + 8, y + 8, x, y + height, nvgColor3, nvgColor4, bg2));
+            NanoVG.nvgFill(nvg);
+        }
     }
-    
+
 	public void drawRect(float x, float y, float width, float height, Color color) {
 		
 		NanoVG.nvgBeginPath(nvg);
@@ -250,143 +265,106 @@ public class NanoVGManager {
 	}
 	
 	public void drawGradientRect(float x, float y, float width, float height, Color color1, Color color2) {
-		
-		NVGPaint bg = NVGPaint.create();
-		
 		float tick = ((System.currentTimeMillis() % 3600) / 570F);
 		float max = Math.max(width, height);
-		
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgRect(nvg, x, y, width, height);
-		
 		NVGColor nvgColor1 = getColor(color1);
 		NVGColor nvgColor2 = getColor(color2);
-		
-		NanoVG.nvgFillColor(nvg, nvgColor1);
-		NanoVG.nvgFillColor(nvg, nvgColor2);
-		
-		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
-		NanoVG.nvgFill(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint bg = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgRect(nvg, x, y, width, height);
+			NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
+			NanoVG.nvgFill(nvg);
+		}
 	}
-	
-	/**
-	 * 真正的竖直渐变（从 top 色过渡到 bottom 色），不随 tick 旋转。
-	 *
-	 * <p>和 {@link #drawGradientRect} 的区别：那个的渐变方向每帧都在转，只适合做
-	 * 强调色块；做「内容渐隐 / 顶部柔和过渡」必须方向固定，否则整块会闪烁。</p>
-	 */
+
 	public void drawVerticalGradientRect(float x, float y, float width, float height, Color colorTop, Color colorBottom) {
-
-		NVGPaint paint = NVGPaint.create();
-
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgRect(nvg, x, y, width, height);
-		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x, y + height,
-				getColor(colorTop), getColor(colorBottom), paint));
-		NanoVG.nvgFill(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint paint = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgRect(nvg, x, y, width, height);
+			NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x, y + height,
+					getColor(colorTop), getColor(colorBottom), paint));
+			NanoVG.nvgFill(nvg);
+		}
 	}
 
-	/**
-	 * 竖直渐变 + 四角独立圆角。用来做「面板顶部渐隐」：只让贴着面板外缘的那个角
-	 * 跟着面板圆角收边，靠内侧的角保持直角，避免在面板内部露出多余的圆角弧。
-	 */
 	public void drawVerticalGradientRoundedRectVarying(float x, float y, float width, float height,
 			float topLeftRadius, float topRightRadius, float bottomRightRadius, float bottomLeftRadius,
 			Color colorTop, Color colorBottom) {
-
-		NVGPaint paint = NVGPaint.create();
-
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgRoundedRectVarying(nvg, x, y, width, height, topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
-		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x, y + height,
-				getColor(colorTop), getColor(colorBottom), paint));
-		NanoVG.nvgFill(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint paint = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgRoundedRectVarying(nvg, x, y, width, height, topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
+			NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x, y + height,
+					getColor(colorTop), getColor(colorBottom), paint));
+			NanoVG.nvgFill(nvg);
+		}
 	}
 
-	/** 与 {@link #drawVerticalGradientRect} 相同，但按圆角矩形裁形——做玻璃高光、内阴影用。 */
 	public void drawVerticalGradientRoundedRect(float x, float y, float width, float height, float radius, Color colorTop, Color colorBottom) {
-
-		NVGPaint paint = NVGPaint.create();
-
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x, y + height,
-				getColor(colorTop), getColor(colorBottom), paint));
-		NanoVG.nvgFill(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint paint = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+			NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, x, y + height,
+					getColor(colorTop), getColor(colorBottom), paint));
+			NanoVG.nvgFill(nvg);
+		}
 	}
 
 	public void drawGradientRoundedRect(float x, float y, float width, float height, float radius, Color color1, Color color2) {
-		
-		NVGPaint bg = NVGPaint.create();
-		
 		float tick = ((System.currentTimeMillis() % 3600) / 570F);
 		float max = Math.max(width, height);
-		
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-		
 		NVGColor nvgColor1 = getColor(color1);
 		NVGColor nvgColor2 = getColor(color2);
-		
-		NanoVG.nvgFillColor(nvg, nvgColor1);
-		NanoVG.nvgFillColor(nvg, nvgColor2);
-		
-		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
-		NanoVG.nvgFill(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint bg = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+			NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
+			NanoVG.nvgFill(nvg);
+		}
 	}
-	
+
 	public void drawGradientRoundedRectVarying(float x, float y, float width, float height, float topLeftRadius, float topRightRadius, float bottomLeftRadius, float bottomRightRadius, Color color1, Color color2) {
-		
-		NVGPaint bg = NVGPaint.create();
-		
 		float tick = ((System.currentTimeMillis() % 3600) / 570F);
 		float max = Math.max(width, height);
-		
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgRoundedRectVarying(nvg, x, y, width, height, topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
-		
 		NVGColor nvgColor1 = getColor(color1);
 		NVGColor nvgColor2 = getColor(color2);
-		
-		NanoVG.nvgFillColor(nvg, nvgColor1);
-		NanoVG.nvgFillColor(nvg, nvgColor2);
-		
-		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
-		NanoVG.nvgFill(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint bg = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgRoundedRectVarying(nvg, x, y, width, height, topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
+			NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
+			NanoVG.nvgFill(nvg);
+		}
 	}
-	
+
 	public void drawOutlineRoundedRect(float x, float y, float width, float height, float radius, float strokeWidth, Color color) {
-		
 		NVGColor nvgColor = getColor(color);
-		
 		NanoVG.nvgBeginPath(nvg);
 		NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
 		NanoVG.nvgStrokeWidth(nvg, strokeWidth);
 		NanoVG.nvgStrokeColor(nvg, nvgColor);
 		NanoVG.nvgStroke(nvg);
 	}
-	
+
 	public void drawGradientOutlineRoundedRect(float x, float y, float width, float height, float radius, float strokeWidth, Color color1, Color color2) {
-		
-		NVGPaint bg = NVGPaint.create();
-		
 		float tick = ((System.currentTimeMillis() % 3600) / 570F);
 		float max = Math.max(width, height);
-		
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-		
 		NVGColor nvgColor1 = getColor(color1);
 		NVGColor nvgColor2 = getColor(color2);
-		
-		NanoVG.nvgFillColor(nvg, nvgColor1);
-		NanoVG.nvgFillColor(nvg, nvgColor2);
-		
-		NanoVG.nvgStrokeWidth(nvg, strokeWidth);
-		NanoVG.nvgStrokePaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
-		NanoVG.nvgStroke(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint bg = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+			NanoVG.nvgStrokeWidth(nvg, strokeWidth);
+			NanoVG.nvgStrokePaint(nvg, NanoVG.nvgLinearGradient(nvg, x + width / 2 - (max / 2) * MathUtils.cos(tick), y + height / 2 - (max / 2) * MathUtils.sin(tick), x + width / 2 + (max / 2) * MathUtils.cos(tick), y + height / 2 + (max + 2f) * MathUtils.sin(tick), nvgColor1, nvgColor2, bg));
+			NanoVG.nvgStroke(nvg);
+		}
 	}
-	
+
 	public void drawArrow(float x, float y, float size, float angle, Color color) {
 
 	    save();
@@ -463,22 +441,17 @@ public class NanoVGManager {
 	}
 	
 	public void drawGradientCircle(float x, float y, float radius, Color color1, Color color2) {
-		
-		NVGPaint bg = NVGPaint.create();
-		
-		NanoVG.nvgBeginPath(nvg);
-		NanoVG.nvgCircle(nvg, x, y, radius);
-		
 		NVGColor nvgColor1 = getColor(color1);
 		NVGColor nvgColor2 = getColor(color2);
-		
-		NanoVG.nvgFillColor(nvg, nvgColor1);
-		NanoVG.nvgFillColor(nvg, nvgColor2);
-		
-		NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, radius, radius, nvgColor1, nvgColor2, bg));
-		NanoVG.nvgFill(nvg);
+		try (MemoryStack stack = MemoryStack.stackPush()) {
+			NVGPaint bg = NVGPaint.calloc(stack);
+			NanoVG.nvgBeginPath(nvg);
+			NanoVG.nvgCircle(nvg, x, y, radius);
+			NanoVG.nvgFillPaint(nvg, NanoVG.nvgLinearGradient(nvg, x, y, radius, radius, nvgColor1, nvgColor2, bg));
+			NanoVG.nvgFill(nvg);
+		}
 	}
-	
+
 	public void drawText(String text, float x, float y, Color color, float size, Font font) {
 
 		y+=size / 2;
@@ -636,241 +609,181 @@ public class NanoVGManager {
 		NanoVG.nvgScissor(nvg, x, y, width, height);
 	}
 	
-	public void drawSvg(ResourceLocation location, float x, float y, float width, float height, Color color) {
-		
-        if (assetManager.loadSvg(nvg, location, width, height)) {
-        	
-            NVGPaint imagePaint = NVGPaint.calloc();
-            
-            int image = assetManager.getSvg(location, width, height);
-            
-            NanoVG.nvgBeginPath(nvg);
-            NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, 1, imagePaint);
-            
-            imagePaint.innerColor(getColor(color));
-            imagePaint.outerColor(getColor(color));
-            
-            NanoVG.nvgRect(nvg, x, y, width, height);
-            NanoVG.nvgFillPaint(nvg, imagePaint);
-            NanoVG.nvgFill(nvg);            
-
-            imagePaint.free();
-        }
+	public void intersectScissor(float x, float y, float width, float height) {
+		NanoVG.nvgIntersectScissor(nvg, x, y, width, height);
 	}
 	
-	public void drawImage(ResourceLocation location, float x, float y, float width, float height) {
-		
-		if(assetManager.loadImage(nvg, location)) {
-			
-			NVGPaint imagePaint = NVGPaint.calloc();
-			
-			int image = assetManager.getImage(location);
-			
-			NanoVG.nvgBeginPath(nvg);
-			NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, 1, imagePaint);
-			
-			NanoVG.nvgRect(nvg, x, y, width, height);
-			NanoVG.nvgFillPaint(nvg, imagePaint);
-			NanoVG.nvgFill(nvg);
-			
-			imagePaint.free();
+	public void drawSvg(ResourceLocation location, float x, float y, float width, float height, Color color) {
+		if (assetManager.loadSvg(nvg, location, width, height)) {
+			int image = assetManager.getSvg(location, width, height);
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint imagePaint = NVGPaint.calloc(stack);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, 1, imagePaint);
+				imagePaint.innerColor(getColor(color));
+				imagePaint.outerColor(getColor(color));
+				NanoVG.nvgRect(nvg, x, y, width, height);
+				NanoVG.nvgFillPaint(nvg, imagePaint);
+				NanoVG.nvgFill(nvg);
+			}
 		}
 	}
-	
+
+	public void drawImage(ResourceLocation location, float x, float y, float width, float height) {
+		if (assetManager.loadImage(nvg, location)) {
+			int image = assetManager.getImage(location);
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint imagePaint = NVGPaint.calloc(stack);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, 1, imagePaint);
+				NanoVG.nvgRect(nvg, x, y, width, height);
+				NanoVG.nvgFillPaint(nvg, imagePaint);
+				NanoVG.nvgFill(nvg);
+			}
+		}
+	}
+
 	public void drawImage(File file, float x, float y, float width, float height) {
-		
-		if(assetManager.loadImage(nvg, file)) {
-			
-			NVGPaint imagePaint = NVGPaint.calloc();
-			
+		if (assetManager.loadImage(nvg, file)) {
 			int image = assetManager.getImage(file);
-			
-			NanoVG.nvgBeginPath(nvg);
-			NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, 1, imagePaint);
-			
-			NanoVG.nvgRect(nvg, x, y, width, height);
-			NanoVG.nvgFillPaint(nvg, imagePaint);
-			NanoVG.nvgFill(nvg);
-			
-			imagePaint.free();
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint imagePaint = NVGPaint.calloc(stack);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, 1, imagePaint);
+				NanoVG.nvgRect(nvg, x, y, width, height);
+				NanoVG.nvgFillPaint(nvg, imagePaint);
+				NanoVG.nvgFill(nvg);
+			}
 		}
 	}
 
 	public void drawImage(int texture, float x, float y, float width, float height, float alpha) {
-		
-		if(assetManager.loadImage(nvg, texture, width, height)) {
-			
+		if (assetManager.loadImage(nvg, texture, width, height)) {
 			int image = assetManager.getImage(texture);
-			
-			NanoVG.nvgImageSize(nvg, image, new int[]{(int) width}, new int[]{-(int) height});
-	        NVGPaint p = NVGPaint.calloc();
-	        
-	        NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, p);
-	        NanoVG.nvgBeginPath(nvg);
-	        NanoVG.nvgRect(nvg, x, y, width, height);
-	        NanoVG.nvgFillPaint(nvg, p);
-	        NanoVG.nvgFill(nvg);
-	        NanoVG.nvgClosePath(nvg);
-	        
-	        p.free();
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint p = NVGPaint.calloc(stack);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, p);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgRect(nvg, x, y, width, height);
+				NanoVG.nvgFillPaint(nvg, p);
+				NanoVG.nvgFill(nvg);
+				NanoVG.nvgClosePath(nvg);
+			}
 		}
 	}
-	
+
 	public void drawImage(int texture, float x, float y, float width, float height) {
 		drawImage(texture, x, y, width, height, 1.0F);
 	}
-	
+
 	public void drawRoundedImage(int texture, float x, float y, float width, float height, float radius, float alpha) {
-		
-		if(assetManager.loadImage(nvg, texture, width, height)) {
-			
+		if (assetManager.loadImage(nvg, texture, width, height)) {
 			int image = assetManager.getImage(texture);
-			
-			NanoVG.nvgImageSize(nvg, image, new int[]{(int) width}, new int[]{-(int) height});
-	        NVGPaint p = NVGPaint.calloc();
-	        
-	        NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, p);
-	        NanoVG.nvgBeginPath(nvg);
-	        NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-	        NanoVG.nvgFillPaint(nvg, p);
-	        NanoVG.nvgFill(nvg);
-	        NanoVG.nvgClosePath(nvg);
-	        
-	        p.free();
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint p = NVGPaint.calloc(stack);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, p);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+				NanoVG.nvgFillPaint(nvg, p);
+				NanoVG.nvgFill(nvg);
+				NanoVG.nvgClosePath(nvg);
+			}
 		}
 	}
-	
+
 	public void drawRoundedImage(int texture, float x, float y, float width, float height, float radius) {
 		drawRoundedImage(texture, x, y, width, height, radius, 1.0F);
 	}
-	
+
 	public void drawPlayerHead(ResourceLocation location, float x, float y, float width, float height, float radius, float alpha) {
-		
-		if(location == null || mc.getTextureManager().getTexture(location) == null) {
+		if (location == null || mc.getTextureManager().getTexture(location) == null) {
 			return;
 		}
-		
 		int texture = mc.getTextureManager().getTexture(location).getGlTextureId();
-		
-		if(assetManager.loadImage(nvg, texture, width, height)) {
-			
+		if (assetManager.loadImage(nvg, texture, width, height)) {
 			int image = assetManager.getImage(texture);
-			
-			NanoVG.nvgImageSize(nvg, image, new int[]{(int) width}, new int[]{-(int) height});
-	        NVGPaint p = NVGPaint.calloc();
-	        
-	        float sizeMultiplier = 8;
-	        
-	        NanoVG.nvgImagePattern(nvg, x - width / 4 * sizeMultiplier / 2, y - height / 4 * sizeMultiplier / 2, width * sizeMultiplier, height * sizeMultiplier, 0, image, alpha, p);
-	        NanoVG.nvgBeginPath(nvg);
-	        NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-	        NanoVG.nvgFillPaint(nvg, p);
-	        NanoVG.nvgFill(nvg);
-	        NanoVG.nvgClosePath(nvg);
-	        
-	        NanoVG.nvgImagePattern(nvg, x - width * 3.25F * sizeMultiplier / 2, y - height / 4 * sizeMultiplier / 2, width * sizeMultiplier, height * sizeMultiplier, 0, image, alpha, p);
-	        NanoVG.nvgBeginPath(nvg);
-	        NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-	        NanoVG.nvgFillPaint(nvg, p);
-	        NanoVG.nvgFill(nvg);
-	        NanoVG.nvgClosePath(nvg);
-	        
-	        p.free();
+			float sizeMultiplier = 8;
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint p = NVGPaint.calloc(stack);
+				NanoVG.nvgImagePattern(nvg, x - width / 4 * sizeMultiplier / 2, y - height / 4 * sizeMultiplier / 2, width * sizeMultiplier, height * sizeMultiplier, 0, image, alpha, p);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+				NanoVG.nvgFillPaint(nvg, p);
+				NanoVG.nvgFill(nvg);
+				NanoVG.nvgClosePath(nvg);
+
+				NanoVG.nvgImagePattern(nvg, x - width * 3.25F * sizeMultiplier / 2, y - height / 4 * sizeMultiplier / 2, width * sizeMultiplier, height * sizeMultiplier, 0, image, alpha, p);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+				NanoVG.nvgFillPaint(nvg, p);
+				NanoVG.nvgFill(nvg);
+				NanoVG.nvgClosePath(nvg);
+			}
 		}
 	}
-	
+
 	public void drawPlayerHead(ResourceLocation location, float x, float y, float width, float height, float radius) {
 		drawPlayerHead(location, x, y, width, height, radius, 1.0F);
 	}
-	
-	/**
-	 * 画一张已经注册在 TextureManager 里的「整张」动态纹理（封面、头像等）。
-	 *
-	 * <p>为什么不能直接用 drawRoundedImage(ResourceLocation,...)：那条路走
-	 * AssetManager.loadImage(nvg, location)，底层是 IOUtils.resourceToByteBuffer，只认资源包里的文件。
-	 * 封面是运行期上传到 TextureManager 的动态纹理，资源包里没有对应文件，
-	 * 所以走那条路永远拿不到图像。这里和 drawPlayerHead 一样，
-	 * 直接取 getGlTextureId() 交给 AssetManager.loadImage(nvg, int texture, ...)。
-	 *
-	 * <p>与 drawPlayerHead 的差别只有一个：不套 skin 的 8 倍图集偏移，
-	 * 整张纹理铺满目标矩形。</p>
-	 */
+
 	public void drawRoundedTexture(ResourceLocation location, float x, float y, float width, float height, float radius, float alpha) {
-		
-		if(location == null || mc.getTextureManager().getTexture(location) == null) {
+		if (location == null || mc.getTextureManager().getTexture(location) == null) {
 			return;
 		}
-		
 		int texture = mc.getTextureManager().getTexture(location).getGlTextureId();
-		
-		if(texture <= 0) {
+		if (texture <= 0) {
 			return;
 		}
-		
-		if(assetManager.loadImage(nvg, texture, width, height)) {
-			
+		if (assetManager.loadImage(nvg, texture, width, height)) {
 			int image = assetManager.getImage(texture);
-			
-			NanoVG.nvgImageSize(nvg, image, new int[]{(int) width}, new int[]{-(int) height});
-			NVGPaint p = NVGPaint.calloc();
-			
-			NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, p);
-			NanoVG.nvgBeginPath(nvg);
-			NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-			NanoVG.nvgFillPaint(nvg, p);
-			NanoVG.nvgFill(nvg);
-			NanoVG.nvgClosePath(nvg);
-			
-			p.free();
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint p = NVGPaint.calloc(stack);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, p);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+				NanoVG.nvgFillPaint(nvg, p);
+				NanoVG.nvgFill(nvg);
+				NanoVG.nvgClosePath(nvg);
+			}
 		}
 	}
-	
+
 	public void drawRoundedTexture(ResourceLocation location, float x, float y, float width, float height, float radius) {
 		drawRoundedTexture(location, x, y, width, height, radius, 1.0F);
 	}
-	
+
 	public void drawRoundedImage(ResourceLocation location, float x, float y, float width, float height, float radius, float alpha) {
-		
-		if(assetManager.loadImage(nvg, location)) {
-			
-			NVGPaint imagePaint = NVGPaint.calloc();
-			
+		if (assetManager.loadImage(nvg, location)) {
 			int image = assetManager.getImage(location);
-			
-			NanoVG.nvgBeginPath(nvg);
-			NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, imagePaint);
-			
-			NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-			NanoVG.nvgFillPaint(nvg, imagePaint);
-			NanoVG.nvgFill(nvg);
-			
-			imagePaint.free();
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint imagePaint = NVGPaint.calloc(stack);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, imagePaint);
+				NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+				NanoVG.nvgFillPaint(nvg, imagePaint);
+				NanoVG.nvgFill(nvg);
+			}
 		}
 	}
-	
+
 	public void drawRoundedImage(ResourceLocation location, float x, float y, float width, float height, float radius) {
 		drawRoundedImage(location, x, y, width, height, radius, 1.0F);
 	}
-	
+
 	public void drawRoundedImage(File file, float x, float y, float width, float height, float radius, float alpha) {
-		
-		if(assetManager.loadImage(nvg, file)) {
-			
-			NVGPaint imagePaint = NVGPaint.calloc();
-			
+		if (assetManager.loadImage(nvg, file)) {
 			int image = assetManager.getImage(file);
-			
-			NanoVG.nvgBeginPath(nvg);
-			NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, imagePaint);
-			
-			NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
-			NanoVG.nvgFillPaint(nvg, imagePaint);
-			NanoVG.nvgFill(nvg);
-			
-			imagePaint.free();
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				NVGPaint imagePaint = NVGPaint.calloc(stack);
+				NanoVG.nvgBeginPath(nvg);
+				NanoVG.nvgImagePattern(nvg, x, y, width, height, 0, image, alpha, imagePaint);
+				NanoVG.nvgRoundedRect(nvg, x, y, width, height, radius);
+				NanoVG.nvgFillPaint(nvg, imagePaint);
+				NanoVG.nvgFill(nvg);
+			}
 		}
 	}
-	
+
 	public void drawRoundedImage(File file, float x, float y, float width, float height, float radius) {
 		drawRoundedImage(file, x, y, width, height, radius, 1.0F);
 	}
@@ -915,25 +828,37 @@ public class NanoVGManager {
 	}
 	
 	public String getLimitText(String inputText, float fontSize, Font font, float width) {
-		
-		String text = inputText;
-		boolean isInRange = false;
-		boolean isRemoved = false;
-		
-		while(!isInRange) {
-			
-			if(getTextWidth(text, fontSize, font) > width) {
-				text = text.substring(0, text.length() - 1);
-				isRemoved = true;
+		return limitText(inputText, width, candidate -> getTextWidth(candidate, fontSize, font));
+	}
+
+	/** Truncates text with "..." so the measured result never exceeds {@code maxWidth}. */
+	public static String limitText(String inputText, float maxWidth, ToDoubleFunction<String> measure) {
+		if (inputText == null || inputText.isEmpty() || maxWidth <= 0F || Float.isNaN(maxWidth)) {
+			return "";
+		}
+		if (measure.applyAsDouble(inputText) <= maxWidth) {
+			return inputText;
+		}
+		final String ellipsis = "...";
+		if (measure.applyAsDouble(ellipsis) > maxWidth) {
+			return "";
+		}
+		int low = 0;
+		int high = inputText.length();
+		while (low < high) {
+			int mid = (low + high + 1) >>> 1;
+			if (measure.applyAsDouble(inputText.substring(0, mid) + ellipsis) <= maxWidth) {
+				low = mid;
 			} else {
-				isInRange = true;
+				high = mid - 1;
 			}
 		}
-		
-		return text + (isRemoved ? "..." : "");
+		return inputText.substring(0, low) + ellipsis;
 	}
 	
 	public long getContext() {
 		return nvg;
 	}
+
+	public int getColorCacheSize() { return colorCache.size(); }
 }

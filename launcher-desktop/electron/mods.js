@@ -9,20 +9,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, gameDir, readZipEntry } from './minecraft.js';
+import { localFile } from './safe-files.js';
+import { modFileName } from './profiles.js';
+import { dependencies } from './mod-compatibility.js';
 
 const DISABLED = '.disabled';
 const MAX_META_BYTES = 96 * 1024 * 1024;
 const metaCache = new Map();
 
-/* FML reads `<gameDir>/mods`, and the game folder belongs to Mix Client, so a
-   jar here is never picked up by another launcher (and theirs is never shown
-   here). */
-export function modsDir() {
-  return path.join(gameDir(), 'mods');
+/* FML reads `<gameDir>/mods`, while Fabric (Vulkan) reads `<gameDir>/mods-fabric`
+   via `-Dfabric.modsFolder`, keeping Forge and Fabric mods cleanly separated. */
+export function modsDir(game = gameDir(), loader = 'forge') {
+  return localFile(game, loader === 'fabric' ? 'mods-fabric' : 'mods');
 }
 
-function ensureDir() {
-  const dir = modsDir();
+function ensureDir(game, loader = 'forge') {
+  const dir = modsDir(game, loader);
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -31,23 +33,24 @@ function ensureDir() {
    ordinary mod in mods/. The jar ships inside the build (dist/optifine), so
    picking the Forge loader silently drops it in: the player never has to
    download or install OptiFine by hand. An existing copy — any OptiFine
-   build, not just the bundled one — is left alone. */
-export function ensureOptiFine(distDir) {
-  const dir = ensureDir();
+   build, not just the bundled one — is left alone, including a disabled copy. */
+export function ensureOptiFine(distDir, game) {
+  const dir = ensureDir(game);
   let existing = null;
   try {
-    existing = fs.readdirSync(dir).find((file) => {
-      if (!file.toLowerCase().endsWith('.jar')) {
+    const copies = fs.readdirSync(dir).filter((file) => {
+      if (!/\.jar(?:\.disabled)?$/i.test(file)) {
         return false;
       }
       const base = file.toLowerCase();
       return base.startsWith('optifine') && base.includes('1.8.9');
     });
+    existing = copies.find(file => file.toLowerCase().endsWith('.jar')) ?? copies[0] ?? null;
   } catch {
     existing = null;
   }
   if (existing) {
-    return path.join(dir, existing);
+    return existing.toLowerCase().endsWith(DISABLED) ? null : path.join(dir, existing);
   }
 
   const source = path.join(distDir, 'optifine');
@@ -66,7 +69,7 @@ export function ensureOptiFine(distDir) {
 }
 
 function enabledName(file) {
-  return file.endsWith(DISABLED) ? file.slice(0, -DISABLED.length) : file;
+  return file.toLowerCase().endsWith(DISABLED) ? file.slice(0, -DISABLED.length) : file;
 }
 
 function isModFile(file) {
@@ -81,51 +84,108 @@ function firstString(value) {
   return typeof value === 'string' ? value : '';
 }
 
-/* mcmod.info is what 1.8.9 mods use for a display name; the manifest is the
-   fallback for mods that ship without one. Both are optional. */
+function formatFabricAuthors(authors) {
+  if (!Array.isArray(authors)) return firstString(authors);
+  return authors
+    .map(entry => (typeof entry === 'string' ? entry : typeof entry?.name === 'string' ? entry.name : ''))
+    .filter(Boolean)
+    .join(', ');
+}
+
+function parseFabricDepends(depends) {
+  if (!depends || typeof depends !== 'object') return [];
+  const result = [];
+  for (const [rawId, rawRange] of Object.entries(depends).slice(0, 60)) {
+    const id = String(rawId).trim().toLowerCase();
+    if (!id || id === 'minecraft' || id === 'java' || id === 'fabricloader') continue;
+    const range = Array.isArray(rawRange) ? rawRange.join(' || ') : String(rawRange ?? '');
+    result.push({ id, range: range.slice(0, 128), required: true, raw: `${id}@${range}`.slice(0, 200) });
+  }
+  return result;
+}
+
+/* Read Fabric (fabric.mod.json), Forge (mcmod.info), or manifest metadata. */
 function readMeta(fullPath, size) {
   if (size > MAX_META_BYTES) {
-    return {};
+    return { metadataStatus: 'error', metadataError: 'JAR exceeds metadata scan size limit' };
+  }
+  let metadataError;
+  try {
+    const fabricRaw = readZipEntry(fullPath, 'fabric.mod.json', { maxBytes: 512 * 1024 });
+    if (fabricRaw) {
+      const parsed = JSON.parse(fabricRaw.toString('utf8'));
+      const modId = typeof parsed?.id === 'string' && /^[a-z0-9][a-z0-9_-]*$/i.test(parsed.id)
+        ? parsed.id.toLowerCase()
+        : '';
+      if (modId) {
+        const mcDep = parsed?.depends?.minecraft;
+        const minecraft = Array.isArray(mcDep) ? mcDep.join(' || ') : firstString(mcDep);
+        return {
+          records: [{
+            id: modId,
+            version: firstString(parsed.version).slice(0, 128),
+            minecraft,
+            dependencies: parseFabricDepends(parsed.depends)
+          }],
+          modLoader: 'fabric',
+          metadataStatus: 'parsed',
+          title: firstString(parsed.name) || modId,
+          version: firstString(parsed.version),
+          author: formatFabricAuthors(parsed.authors)
+        };
+      }
+      metadataError = 'fabric.mod.json has no usable mod ID';
+    }
+  } catch (error) {
+    metadataError = String(error.message).slice(0, 200);
   }
   try {
-    const raw = readZipEntry(fullPath, 'mcmod.info');
+    const raw = readZipEntry(fullPath, 'mcmod.info', { maxBytes: 512 * 1024 });
     if (raw) {
       const parsed = JSON.parse(raw.toString('utf8'));
       /* 1.8.9 mods ship either a bare array or an object with modList/mods */
-      const entry = Array.isArray(parsed)
-        ? parsed[0]
-        : parsed?.modList?.[0] ?? parsed?.mods?.[0] ?? parsed;
-      if (entry && typeof entry === 'object') {
+      const entries = Array.isArray(parsed) ? parsed : parsed?.modList ?? parsed?.mods ?? [parsed];
+      const records = (Array.isArray(entries) ? entries : []).slice(0, 100)
+        .filter(entry => entry && typeof entry === 'object' && typeof entry.modid === 'string')
+        .map(entry => ({ id: /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(entry.modid) ? entry.modid.toLowerCase() : '',
+          version: firstString(entry.version).slice(0, 128),
+          minecraft: firstString(entry.acceptedMinecraftVersions) || firstString(entry.mcversion),
+          dependencies: dependencies(entry) }));
+      const entry = entries[0];
+      if (records.length) {
         return {
+          records, modLoader: 'forge', metadataStatus: 'parsed',
           title: firstString(entry.name) || firstString(entry.modid),
           version: firstString(entry.version),
           author: firstString(entry.authorList) || firstString(entry.author)
         };
       }
+      metadataError = 'mcmod.info has no usable mod IDs';
     }
-  } catch {
-    /* a broken or unusual archive is not worth a failed listing */
+  } catch (error) {
+    metadataError = String(error.message).slice(0, 200);
   }
   try {
-    const manifest = readZipEntry(fullPath, 'META-INF/MANIFEST.MF');
+    const manifest = readZipEntry(fullPath, 'META-INF/MANIFEST.MF', { maxBytes: 128 * 1024 });
     if (manifest) {
       const text = manifest.toString('utf8');
       const pick = (key) => {
         const match = text.match(new RegExp(`^${key}:\\s*(.+)$`, 'mi'));
         return match ? match[1].trim() : '';
       };
-      return { title: pick('Implementation-Title'), version: pick('Implementation-Version') };
+      return { title: pick('Implementation-Title'), version: pick('Implementation-Version'), records: [],
+        metadataStatus: metadataError ? 'error' : 'manifest', metadataError };
     }
-  } catch {
-    /* same */
+  } catch (error) {
+    metadataError ??= String(error.message).slice(0, 200);
   }
-  return {};
+  return { records: [], metadataStatus: metadataError ? 'error' : 'unavailable', metadataError };
 }
 
-function describe(file) {
-  const fullPath = path.join(modsDir(), file);
+function describe(file, game, loader = 'forge') {
+  const fullPath = localFile(modsDir(game, loader), file);
   const stat = fs.statSync(fullPath);
-  const key = `${fullPath}:${stat.size}:${stat.mtimeMs}`;
+  const key = `${fullPath}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
   let meta = metaCache.get(key);
   if (!meta) {
     meta = readMeta(fullPath, stat.size);
@@ -138,17 +198,21 @@ function describe(file) {
   return {
     file,
     name: enabledName(file),
-    enabled: !file.endsWith(DISABLED),
+    enabled: !file.toLowerCase().endsWith(DISABLED),
     size: stat.size,
     modified: stat.mtimeMs,
     title: meta.title || '',
     version: meta.version || '',
-    author: meta.author || ''
+    author: meta.author || '',
+    modLoader: meta.modLoader || '',
+    records: meta.records ?? [],
+    metadataStatus: meta.metadataStatus,
+    metadataError: meta.metadataError
   };
 }
 
-export function list() {
-  const dir = ensureDir();
+export function list(game, loader = 'forge') {
+  const dir = ensureDir(game, loader);
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -159,7 +223,7 @@ export function list() {
     .filter((entry) => entry.isFile() && isModFile(entry.name))
     .map((entry) => {
       try {
-        return describe(entry.name);
+        return describe(entry.name, game, loader);
       } catch {
         return null;
       }
@@ -179,9 +243,10 @@ function explain(error) {
   return message;
 }
 
-export function setEnabled(file, enabled) {
-  const dir = modsDir();
-  const current = path.join(dir, path.basename(file));
+export function setEnabled(file, enabled, game, loader = 'forge') {
+  const dir = modsDir(game, loader);
+  modFileName(enabledName(file));
+  const current = localFile(dir, file);
   if (!fs.existsSync(current)) {
     return { ok: false, message: 'That mod is no longer in the folder.' };
   }
@@ -200,9 +265,38 @@ export function setEnabled(file, enabled) {
   }
 }
 
-export function remove(file) {
-  const dir = modsDir();
-  const current = path.join(dir, path.basename(file));
+/** Restore a pack's enabled set without deleting jars or enabling new downloads. */
+export function applySelection(files, game, loader = 'forge') {
+  if (!Array.isArray(files) || files.some(file => typeof file !== 'string'
+      || path.basename(file) !== file || !file.toLowerCase().endsWith('.jar'))) {
+    throw new Error('This profile contains an invalid mod file name.');
+  }
+  const installed = list(game, loader);
+  if (installed.error) throw new Error(installed.error);
+  const wanted = new Set(files.map(file => file.toLowerCase()));
+  const present = new Set(installed.mods.map(entry => entry.name.toLowerCase()));
+  const missing = files.filter(file => !present.has(file.toLowerCase()));
+  if (missing.length) throw new Error(`This profile is missing mods: ${missing.slice(0, 3).join(', ')}. Add them or save the profile again.`);
+  const changed = [];
+  try {
+    for (const entry of installed.mods) {
+      const enabled = wanted.has(entry.name.toLowerCase());
+      if (entry.enabled === enabled) continue;
+      const result = setEnabled(entry.file, enabled, game, loader);
+      if (!result.ok) throw new Error(result.message);
+      changed.push({ file: result.file, enabled: entry.enabled });
+    }
+  } catch (error) {
+    const failures = changed.reverse().filter(entry => !setEnabled(entry.file, entry.enabled, game, loader).ok);
+    throw new Error(`${error.message}${failures.length ? ' Some mod states could not be restored; check the mods folder.' : ''}`);
+  }
+  return list(game, loader);
+}
+
+export function remove(file, game, loader = 'forge') {
+  const dir = modsDir(game, loader);
+  modFileName(enabledName(file));
+  const current = localFile(dir, file);
   if (!fs.existsSync(current)) {
     return { ok: false, message: 'That mod is no longer in the folder.' };
   }
@@ -211,7 +305,13 @@ export function remove(file) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const target = path.join(trash, `${stamp}-${path.basename(file)}`);
   try {
-    fs.renameSync(current, target);
+    try {
+      fs.renameSync(current, target);
+    } catch (renameError) {
+      if (renameError?.code !== 'EXDEV') throw renameError;
+      fs.copyFileSync(current, target);
+      fs.unlinkSync(current);
+    }
     return { ok: true, message: `Moved to ${trash}`, trash: target };
   } catch (error) {
     return { ok: false, message: explain(error) };
@@ -230,8 +330,8 @@ function freeName(dir, name) {
   return candidate;
 }
 
-export function add(paths) {
-  const dir = ensureDir();
+export function add(paths, game, loader = 'forge') {
+  const dir = ensureDir(game, loader);
   const added = [];
   const skipped = [];
   for (const source of paths ?? []) {
@@ -241,12 +341,12 @@ export function add(paths) {
         skipped.push(path.basename(source));
         continue;
       }
-      const target = path.join(dir, freeName(dir, path.basename(source)));
+      const target = localFile(dir, freeName(dir, modFileName(path.basename(source))));
       fs.copyFileSync(source, target);
       added.push(path.basename(target));
     } catch (error) {
       skipped.push(`${path.basename(source)}: ${String(error.message ?? error)}`);
     }
   }
-  return { ok: added.length > 0, added, skipped, ...list() };
+  return { ok: added.length > 0, added, skipped, ...list(game, loader) };
 }

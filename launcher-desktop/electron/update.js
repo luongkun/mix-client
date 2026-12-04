@@ -17,10 +17,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pipeline } from 'node:stream/promises';
-import { Readable } from 'node:stream';
-
-const USER_AGENT = 'MixClient/1.0';
+import { downloadFile, fileDigest, fileMatches, fetchJson } from './downloads.js';
+import { assertRelativePath, atomicBytes, localFile, readBounded } from './safe-files.js';
 
 /* The release signing key. The private half stays on the release machine
    (tools/make-update-key.mjs); a manifest is trusted only when it carries an
@@ -53,7 +51,13 @@ export function validateUrl(url) {
 }
 
 function validatePath(entry) {
-  if (typeof entry !== 'string' || entry === '' || entry.includes('..') || entry.startsWith('/') || entry.startsWith('\\') || /^[A-Za-z]:/.test(entry)) {
+  try {
+    /* Pure lexical validation: inside a packaged Electron app, fs.lstatSync
+       is ASAR-patched and throws "Invalid package" on any non-existent path
+       containing an app.asar segment, so manifest parsing must never probe
+       the filesystem. Real disk writes still enforce localFile() on target. */
+    assertRelativePath(entry);
+  } catch {
     throw new Error(`Invalid update path: ${entry}`);
   }
 }
@@ -68,13 +72,9 @@ function validateLauncherPath(entry) {
   }
 }
 
-async function readJson(url) {
+async function readJson(url, options) {
   validateUrl(url);
-  const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT } });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} for ${url}`);
-  }
-  return response.json();
+  return fetchJson(url, { maxBytes: 2 * 1024 * 1024, ...options });
 }
 
 /** Checks the envelope's signature and returns the manifest inside it.
@@ -108,6 +108,9 @@ function readFiles(list, validate) {
     if (path.basename(file.path) === 'MixClient-Launcher.jar') {
       throw new Error('The manifest must not replace the running launcher jar.');
     }
+    if (validate === validatePath && file.path.toLowerCase() === 'version.json') {
+      throw new Error('version.json is managed by the updater, not the manifest file list.');
+    }
     return {
       path: file.path,
       url: file.url,
@@ -117,23 +120,95 @@ function readFiles(list, validate) {
   });
 }
 
-export async function check(manifestUrl, { trusted } = {}) {
-  const root = await readJson(manifestUrl);
-  const signed = verifyManifest(root, trusted ?? TRUSTED_UPDATE_KEY);
-  if (!signed?.version) {
+function validVersion(value) {
+  return typeof value === 'string' && /^\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/.test(value);
+}
+
+function readInstaller(value) {
+  if (!value) return null;
+  validateUrl(value.url);
+  if (!/^[0-9a-f]{64}$/i.test(value.sha256 ?? '') || !Number.isSafeInteger(value.size) || value.size <= 0) {
+    throw new Error('The launcher installer needs a sha256 and a positive file size.');
+  }
+  if (!new URL(value.url).pathname.toLowerCase().endsWith('.exe')) throw new Error('The launcher installer must be an EXE.');
+  return { url: value.url, sha256: value.sha256.toLowerCase(), size: value.size };
+}
+
+function readRuntime(value) {
+  if (!value) return null;
+  if (typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length) throw new Error('Invalid launcher runtime identity.');
+  for (const [key, entry] of Object.entries(value)) {
+    if (!['electron', 'jreSha256', 'bridgeSha256'].includes(key)
+        || !(key === 'electron' ? validVersion(entry) : /^[0-9a-f]{64}$/.test(entry ?? ''))) {
+      throw new Error('Invalid launcher runtime identity.');
+    }
+  }
+  return value;
+}
+
+export function parseManifest(root, trusted = TRUSTED_UPDATE_KEY) {
+  const signed = verifyManifest(root, trusted);
+  if (!validVersion(signed?.version)) {
     throw new Error('The update manifest has no version.');
   }
+  const sequence = signed.sequence ?? signed.generatedAt ?? 0;
+  if (!Number.isSafeInteger(sequence) || sequence < 0) throw new Error('The update sequence must be a non-negative safe integer.');
   const files = readFiles(signed.files, validatePath);
   const launcher = signed.launcher
     ? {
         version: String(signed.launcher.version ?? signed.version),
-        files: readFiles(signed.launcher.files, validateLauncherPath)
+        files: readFiles(signed.launcher.files ?? [], validateLauncherPath),
+        installer: readInstaller(signed.launcher.installer),
+        runtime: readRuntime(signed.launcher.runtime),
+        mode: signed.launcher.mode ?? 'asar'
       }
     : null;
-  if (launcher && launcher.files.length === 0) {
+  if (launcher && (!validVersion(launcher.version) || !['asar', 'installer'].includes(launcher.mode))) {
+    throw new Error('Invalid launcher version or delivery mode.');
+  }
+  if (launcher && launcher.files.length === 0 && !launcher.installer) {
     throw new Error('The manifest has an empty launcher section.');
   }
-  return { version: String(signed.version), changelog: signed.changelog ?? '', files, launcher };
+  const unique = list => new Set(list.map(file => file.path.toLowerCase())).size === list.length;
+  if (!unique(files) || (launcher && !unique(launcher.files))) throw new Error('The update manifest has duplicate file paths.');
+  return { version: String(signed.version), sequence, changelog: String(signed.changelog ?? ''), files, launcher };
+}
+
+function offlineError(error) {
+  return ['TypeError', 'TimeoutError', 'AbortError'].includes(error?.name) || error?.status >= 500
+    || [408, 429].includes(error?.status) || /fetch failed|ENOTFOUND|ECONN|ETIMEDOUT/i.test(String(error?.message ?? error));
+}
+
+/** The high-water mark is the signed cached payload, never an unsigned counter. */
+export async function check(manifestUrl, { trusted = TRUSTED_UPDATE_KEY, cacheDir, allowCached = false,
+  signal, timeoutMs = 8000, attempts = 1, now = Date.now(), maxCacheAgeMs = 24 * 60 * 60 * 1000 } = {}) {
+  validateUrl(manifestUrl);
+  const cacheFile = cacheDir ? localFile(cacheDir, crypto.createHash('sha256').update(manifestUrl + '\0' + trusted.keyId).digest('hex') + '.json') : null;
+  let saved;
+  try {
+    const cached = JSON.parse(readBounded(cacheFile, 3 * 1024 * 1024));
+    if (cached.url === manifestUrl) saved = { ...cached, update: parseManifest(cached.envelope, trusted) };
+  } catch { /* An absent or invalid cache is never a trusted fallback. */ }
+
+  let root;
+  try { root = await readJson(manifestUrl, { signal, timeoutMs, attempts }); }
+  catch (error) {
+    signal?.throwIfAborted();
+    if (allowCached && offlineError(error) && saved && Number.isSafeInteger(saved.fetchedAt)
+        && now >= saved.fetchedAt && now - saved.fetchedAt <= maxCacheAgeMs) {
+      return { ...saved.update, fromCache: true, checkedAt: saved.fetchedAt };
+    }
+    throw error;
+  }
+  // Never fall back on a bad signature, malformed manifest or replayed release.
+  const update = parseManifest(root, trusted);
+  if (saved && (update.sequence < saved.update.sequence
+      || (update.sequence > 0 && update.sequence === saved.update.sequence && root.payload !== saved.envelope.payload))) {
+    throw new Error('The update manifest is older than or conflicts with the last accepted release.');
+  }
+  signal?.throwIfAborted();
+  if (cacheFile) atomicBytes(cacheFile, JSON.stringify({ url: manifestUrl, fetchedAt: now, envelope: root }));
+  return { ...update, fromCache: false, checkedAt: now };
 }
 
 export function localVersion(distDir) {
@@ -152,8 +227,11 @@ export function isNewer(local, remote) {
   if (local === remote) {
     return false;
   }
-  const left = String(local).split('.');
-  const right = String(remote).split('.');
+  const parts = value => String(value).split('+')[0].split(/-(.*)/s);
+  const [localCore, localPre] = parts(local);
+  const [remoteCore, remotePre] = parts(remote);
+  const left = localCore.split('.');
+  const right = remoteCore.split('.');
   const length = Math.max(left.length, right.length);
   for (let index = 0; index < length; index += 1) {
     const a = Number((left[index] ?? '0').replace(/\D/g, '')) || 0;
@@ -162,25 +240,44 @@ export function isNewer(local, remote) {
       return b > a;
     }
   }
-  return local !== remote;
-}
-
-function sha256(file) {
-  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-}
-
-async function download(url, target, signal) {
-  validateUrl(url);
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status} for ${url}`);
+  if (localPre === remotePre) return false;
+  if (localPre === undefined) return false;
+  if (remotePre === undefined) return true;
+  const a = localPre.split('.');
+  const b = remotePre.split('.');
+  for (let index = 0; index < Math.max(a.length, b.length); index++) {
+    if (a[index] === b[index]) continue;
+    if (a[index] === undefined) return true;
+    if (b[index] === undefined) return false;
+    const numericA = /^\d+$/.test(a[index]);
+    const numericB = /^\d+$/.test(b[index]);
+    if (numericA && numericB) return Number(b[index]) > Number(a[index]);
+    if (numericA !== numericB) return numericA;
+    return b[index] > a[index];
   }
-  await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(target));
+  return false;
 }
 
-function verify(file, target) {
-  if (sha256(target) !== file.sha256) {
+export async function filesCurrent(update, distDir, signal) {
+  for (const file of update.files) {
+    if (!await fileMatches(localFile(distDir, file.path), { sha256: file.sha256, size: file.size, signal })) return false;
+  }
+  return true;
+}
+
+async function download(file, target, signal, onProgress) {
+  const url = file.url;
+  validateUrl(url);
+  try {
+    await downloadFile(url, target, { sha256: file.sha256, size: file.size, signal, onProgress });
+  } catch (error) {
+    if (error.code === 'INTEGRITY') throw new Error(`SHA-256 or size mismatch for ${file.path}`);
+    throw error;
+  }
+}
+
+async function verify(file, target) {
+  if (await fileDigest(target, 'sha256') !== file.sha256) {
     throw new Error(`SHA-256 mismatch for ${file.path}`);
   }
   if (file.size && fs.statSync(target).size !== file.size) {
@@ -190,9 +287,9 @@ function verify(file, target) {
 
 /* A second check on the same build is the common case (every start), so a file
    that already matches is not downloaded again. */
-function matches(file, target) {
+async function matches(file, target) {
   try {
-    return fs.existsSync(target) && sha256(target) === file.sha256;
+    return await fileMatches(target, { sha256: file.sha256, size: file.size });
   } catch {
     return false;
   }
@@ -201,8 +298,12 @@ function matches(file, target) {
 export async function apply(update, distDir, onProgress = () => {}, signal) {
   const staging = path.join(distDir, '.update');
   const backups = path.join(staging, 'backup');
+  if (fs.existsSync(backups) && fs.readdirSync(backups).length) {
+    throw new Error(`An unfinished update has recovery files in ${backups}. Restore them before retrying.`);
+  }
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
+  let preserveBackups = false;
 
   try {
     const staged = [];
@@ -211,56 +312,62 @@ export async function apply(update, distDir, onProgress = () => {}, signal) {
       if (signal?.aborted) {
         throw new Error('Update cancelled.');
       }
-      const target = path.join(distDir, file.path);
+      const target = localFile(distDir, file.path);
       index += 1;
-      if (matches(file, target)) {
+      signal?.throwIfAborted();
+      if (await matches(file, target)) {
         onProgress({ done: index, total: update.files.length, label: `${file.path} is current` });
         continue;
       }
       onProgress({ done: index - 1, total: update.files.length, label: `Downloading ${file.path}` });
-      const temp = path.join(staging, file.path);
-      await download(file.url, temp, signal);
-      verify(file, temp);
+      const temp = localFile(staging, file.path);
+      await download(file, temp, signal, value => onProgress({ done: index - 1, total: update.files.length,
+        label: `${value.stage === 'verifying' ? 'Verifying' : 'Downloading'} ${file.path}`, bytes: value.current,
+        totalBytes: value.total, rate: value.rate, stage: value.stage }));
+      await verify(file, temp);
       staged.push({ file, temp, target });
       onProgress({ done: index, total: update.files.length, label: `Downloaded ${file.path}` });
     }
 
-    /* Swap only after every file is downloaded and verified. The old file is
-       kept under .update/backup until the whole set is in place. */
+    signal?.throwIfAborted();
+    const metadata = path.join(staging, 'version.json');
+    fs.writeFileSync(metadata, JSON.stringify({ version: update.version, updatedAt: Date.now() }, null, 2), 'utf8');
+    staged.push({ file: { path: 'version.json' }, temp: metadata, target: path.join(distDir, 'version.json') });
+
+    /* Metadata commits last and rolls back with the jars. Record a backup before
+       attempting its replacement, including the file whose rename might fail. */
     const swapped = [];
     try {
       for (const item of staged) {
         fs.mkdirSync(path.dirname(item.target), { recursive: true });
+        const change = { ...item, backup: null, installed: false };
         if (fs.existsSync(item.target)) {
           const backup = path.join(backups, item.file.path);
           fs.mkdirSync(path.dirname(backup), { recursive: true });
           fs.renameSync(item.target, backup);
+          change.backup = backup;
         }
+        swapped.push(change);
         fs.renameSync(item.temp, item.target);
-        swapped.push(item);
+        change.installed = true;
       }
     } catch (error) {
+      const failures = [];
       for (const item of swapped.reverse()) {
         try {
-          fs.rmSync(item.target, { force: true });
-          const backup = path.join(backups, item.file.path);
-          if (fs.existsSync(backup)) {
-            fs.renameSync(backup, item.target);
-          }
+          if (item.installed) fs.rmSync(item.target, { force: true });
+          if (item.backup) fs.renameSync(item.backup, item.target);
         } catch {
-          /* restoring is best effort; the error below is what the player sees */
+          failures.push(item.file.path);
         }
       }
-      throw new Error(`Could not replace the game files: ${String(error.message ?? error)}`);
+      preserveBackups = failures.length > 0;
+      throw new Error(`Could not replace the game files: ${String(error.message ?? error)}${preserveBackups
+        ? `. Recovery files retained in ${backups} (${failures.join(', ')})` : ''}`);
     }
 
-    fs.writeFileSync(
-      path.join(distDir, 'version.json'),
-      JSON.stringify({ version: update.version, updatedAt: Date.now() }, null, 2),
-      'utf8'
-    );
     onProgress({ done: update.files.length, total: update.files.length, label: `Updated to ${update.version}` });
   } finally {
-    fs.rmSync(staging, { recursive: true, force: true });
+    if (!preserveBackups) fs.rmSync(staging, { recursive: true, force: true });
   }
 }

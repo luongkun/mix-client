@@ -110,6 +110,26 @@ public class ModMenuTheme {
 				: mix(accent().getColor2(), Color.BLACK, 0.35F);
 	}
 
+	/** Readable ink colour on top of a filled primary accent chip/button. */
+	public static Color onPrimary() {
+		return onColor(primary());
+	}
+
+	/** Picks dark ink for bright accents (Silver/Amber/Mint) and white for deep accents. */
+	public static Color onColor(Color background) {
+		if (background == null) {
+			return Color.WHITE;
+		}
+		double luminance = 0.299D * background.getRed()
+				+ 0.587D * background.getGreen()
+				+ 0.114D * background.getBlue();
+		return luminance > 165.0D ? new Color(14, 17, 23) : Color.WHITE;
+	}
+
+	public static Color primaryBorder(int alpha) {
+		return applyAlpha(primary(), alpha);
+	}
+
 	public static Color error() {
 		return new Color(236, 72, 79);
 	}

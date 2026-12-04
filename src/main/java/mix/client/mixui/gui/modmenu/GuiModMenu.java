@@ -446,14 +446,26 @@ public class GuiModMenu extends GuiScreen {
 			nvg.restore();
 		}
 
-		// Navigation rail items
+		// Subtle rail/content hairline below the header frost band
+		nvg.drawRect(x + railWidth - 0.5F, y + headerFade, 0.8F, Math.max(0F, height - headerFade - 18F),
+				ModMenuTheme.outlineVariant());
+
+		// Navigation rail items (Liquid Glass active pill + smooth sliding left accent bar)
 		float navStart = y + 92;
 		float navPitch = Math.max(43F, Math.min(56F, (height - 196F) / Math.max(1F, categories.size())));
 
 		moveAnimation.setAnimation(categories.indexOf(currentCategory) * navPitch, 18);
 
+		String hoveredTooltip = null;
+		float hoveredTooltipY = 0F;
+
 		nvg.save();
 		nvg.scissor(x, y + 76, railWidth, height - 178);
+
+		// Sliding accent indicator bar on the left edge of the rail
+		float indicatorY = navStart + moveAnimation.getValue() + 4F;
+		nvg.drawGradientRoundedRect(x + 4F, indicatorY, 3F, 22F, 1.5F,
+				currentColor.getColor1(), currentColor.getColor2());
 
 		for(int i = 0; i < categories.size(); i++) {
 
@@ -462,26 +474,33 @@ public class GuiModMenu extends GuiScreen {
 			boolean selected = c.equals(currentCategory);
 			boolean hovered = MouseUtils.isInside(mouseX, mouseY, x + (railWidth - 58) / 2F, itemY - 2, 58, 38);
 
+			if(hovered) {
+				hoveredTooltip = c.getName();
+				hoveredTooltipY = itemY + 15F;
+			}
+
 			c.getCategoryAnimation().setAnimation(selected ? 1.0F : 0.0F, 16);
+			float anim = c.getCategoryAnimation().getValue();
+
+			float pillX = x + (railWidth - 50F) / 2F;
+			float pillY = itemY - 2F;
 
 			if(hovered && !selected) {
-				GlassSurface.drawNested(nvg, x + (railWidth - 58) / 2F, itemY - 2, 58, 34, 17,
-						1F, 0F);
+				GlassSurface.drawNested(nvg, pillX, pillY, 50F, 34F, 11F, 1F, 0F);
 			}
 
-			if(c.getCategoryAnimation().getValue() > 0.01F) {
-				nvg.drawRoundedRect(x + (railWidth - 58) / 2F, itemY - 2, 58, 34, 17,
-						ModMenuTheme.applyAlpha(ModMenuTheme.primary(), (int) (c.getCategoryAnimation().getValue() * 46)));
-				nvg.drawGradientRoundedRect(x + (railWidth - 58) / 2F, itemY - 2, 58, 34, 17,
-						ColorUtils.applyAlpha(currentColor.getColor1(), (int) (c.getCategoryAnimation().getValue() * 235)),
-						ColorUtils.applyAlpha(currentColor.getColor2(), (int) (c.getCategoryAnimation().getValue() * 235)));
+			if(anim > 0.01F) {
+				nvg.drawRoundedRect(pillX, pillY, 50F, 34F, 11F,
+						ModMenuTheme.applyAlpha(ModMenuTheme.primary(), (int) (anim * 44F)));
+				nvg.drawOutlineRoundedRect(pillX, pillY, 50F, 34F, 11F, 1.0F,
+						ModMenuTheme.applyAlpha(ModMenuTheme.primary(), (int) (anim * 135F)));
 			}
 
-			Color iconColor = selected ? Color.WHITE : ModMenuTheme.onSurfaceVariant();
+			Color iconColor = selected
+					? ModMenuTheme.mix(ModMenuTheme.primary(), ModMenuTheme.onSurface(), 0.25F)
+					: (hovered ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant());
 
-			// Icons only - the category name under the glyph was removed on request.
-			// 命中/选中底块是 itemY-2 起、34 高，中心线就是 itemY+15
-			nvg.drawCenteredTextMid(c.getIcon(), x + (railWidth / 2F), itemY + 15, iconColor, 19, Fonts.ICON);
+			nvg.drawCenteredTextMid(c.getIcon(), x + (railWidth / 2F), itemY + 15F, iconColor, 18.5F, Fonts.ICON);
 		}
 
 		nvg.restore();
@@ -489,10 +508,20 @@ public class GuiModMenu extends GuiScreen {
 		// HUD editor shortcut
 		float editY = y + height - 92;
 		boolean editHovered = MouseUtils.isInside(mouseX, mouseY, x + (railWidth - 40) / 2F, editY, 40, 40);
-		GlassSurface.drawNested(nvg, x + (railWidth - 40) / 2F, editY, 40, 40, 20,
+		if(editHovered) {
+			hoveredTooltip = "Edit HUD";
+			hoveredTooltipY = editY + 20F;
+		}
+		GlassSurface.drawNested(nvg, x + (railWidth - 40) / 2F, editY, 40, 40, 12F,
 				editHovered ? 1F : 0F, 0F);
-		nvg.drawCenteredTextMid(Icon.LAYOUT, x + (railWidth / 2F), editY + 20, ModMenuTheme.onSurface(), 18, Fonts.ICON);
-		nvg.drawCenteredText("HUD", x + (railWidth / 2F), editY + 41, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.MEDIUM);
+		if(editHovered) {
+			nvg.drawOutlineRoundedRect(x + (railWidth - 40) / 2F, editY, 40, 40, 12F, 1.0F,
+					ModMenuTheme.primaryBorder(130));
+		}
+		nvg.drawCenteredTextMid(Icon.LAYOUT, x + (railWidth / 2F), editY + 20,
+				editHovered ? ModMenuTheme.primary() : ModMenuTheme.onSurface(), 18, Fonts.ICON);
+		nvg.drawCenteredText("HUD", x + (railWidth / 2F), editY + 43,
+				editHovered ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.MEDIUM);
 
 		// Current category content
 		for(Category c : categories) {
@@ -520,6 +549,19 @@ public class GuiModMenu extends GuiScreen {
 			}else if(c.isInitialized()) {
 				c.setInitialized(false);
 			}
+		}
+
+		if(hoveredTooltip != null && !hoveredTooltip.isEmpty()) {
+			float tipPadX = 10F;
+			float tipH = 24F;
+			float tipW = nvg.getTextWidth(hoveredTooltip, 9.5F, Fonts.MEDIUM) + tipPadX * 2F;
+			float tipX = x + railWidth + 8F;
+			float tipY = hoveredTooltipY - (tipH / 2F);
+			nvg.drawShadow(tipX, tipY, tipW, tipH, 7F, 4);
+			nvg.drawRoundedRect(tipX, tipY, tipW, tipH, 7F, ModMenuTheme.surfaceContainerHigh());
+			nvg.drawOutlineRoundedRect(tipX, tipY, tipW, tipH, 7F, 1.0F, ModMenuTheme.primaryBorder(115));
+			nvg.drawCenteredTextMid(hoveredTooltip, tipX + (tipW / 2F), tipY + (tipH / 2F),
+					ModMenuTheme.onSurface(), 9.5F, Fonts.MEDIUM);
 		}
 
 		if(!currentCategory.isSubPageOpen() && MouseUtils.isInside(mouseX, mouseY, contentX, contentY, contentWidth, contentHeight)) {

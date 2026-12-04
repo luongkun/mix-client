@@ -36,6 +36,45 @@ public class HttpUtils {
         return gson.fromJson(readResponse(connection), JsonObject.class);
     }
 	
+    public static JsonObject postForm(String url, Map<String, String> params) {
+        HttpURLConnection connection = setupConnection(url, UserAgents.MOZILLA, 5000, false);
+        if (connection == null) {
+            return null;
+        }
+        connection.setDoOutput(true);
+        connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+        connection.setRequestProperty("Accept", ACCEPTED_RESPONSE);
+
+        StringBuilder body = new StringBuilder();
+        if (params != null) {
+            for (Map.Entry<String, String> entry : params.entrySet()) {
+                if (body.length() > 0) {
+                    body.append('&');
+                }
+                body.append(encode(entry.getKey())).append('=').append(encode(entry.getValue() == null ? "" : entry.getValue()));
+            }
+        }
+
+        try {
+            connection.setRequestMethod("POST");
+            byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            connection.setFixedLengthStreamingMode(payload.length);
+            try (java.io.OutputStream output = connection.getOutputStream()) {
+                output.write(payload);
+            }
+            InputStream is = connection.getResponseCode() >= 400 ? connection.getErrorStream() : connection.getInputStream();
+            if (is == null) {
+                return null;
+            }
+            try (BufferedReader rd = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                return gson.fromJson(readResponse(rd), JsonObject.class);
+            }
+        } catch (IOException e) {
+            MixLogger.error("Failed to post form", e);
+            return null;
+        }
+    }
+
     public static JsonObject postJson(String url, Object request) {
     	
         HttpURLConnection connection = setupConnection(url, UserAgents.MOZILLA, 5000, false);

@@ -43,6 +43,7 @@ import mix.client.mixui.ui.comp.impl.CompSlider;
 import mix.client.mixui.ui.comp.impl.CompToggleButton;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.SearchUtils;
+import mix.client.mixui.utils.animation.simple.SimpleAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.render.GlassSurface;
 import mix.client.mixui.visuals.furiah.core.FuriahRuntime;
@@ -73,6 +74,13 @@ public class CosmeticsCategory extends Category {
     private static final float MARGIN = 24F;
     private static final float CARD_GAP = 14F;
     private static final float CHIP_HEIGHT = 26F;
+    private static final float TAB_GAP = 14F;
+    private static final float TAB_FONT_SIZE = 10F;
+    private static final float TAB_ICON_SIZE = 10F;
+    private static final float TAB_HORIZONTAL_PAD = 34F;
+    private static final float ARROW_SIZE = 24F;
+    private static final float ARROW_GAP = 10F;
+    private static final float TAB_SCROLL_STEP = 260F;
     private static final float CAPE_FILTER_HEIGHT = 22F;
     private static final float CAPE_CARD_TARGET_WIDTH = 160F;
     private static final int MODULE_COLUMNS = 3;
@@ -82,10 +90,12 @@ public class CosmeticsCategory extends Category {
     private final CategoryIslandRenderer chipIsland = new CategoryIslandRenderer();
     private final FuriahSettingsPanel furiahSettings = new FuriahSettingsPanel();
     private final Map<Setting, Comp> settingComponents = new HashMap<Setting, Comp>();
+    private final SimpleAnimation tabScrollAnim = new SimpleAnimation();
     private CosmeticsTab currentTab = CosmeticsTab.CAPE;
     private CapeCategory currentCapeCategory = CapeCategory.ALL;
     private Mod settingsMod;
     private float tabScroll;
+    private boolean pendingEnsureTabVisible;
     private List<EffectEntry> effectCache;
     private CosmeticsTab effectCacheTab;
     private String effectCacheSearch;
@@ -97,7 +107,7 @@ public class CosmeticsCategory extends Category {
     @Override
     public void onShown() {
         chipIsland.reset();
-        tabScroll = 0F;
+        pendingEnsureTabVisible = true;
         closeSettings();
     }
 
@@ -115,7 +125,7 @@ public class CosmeticsCategory extends Category {
             return;
         }
         currentTab = tab;
-        tabScroll = 0F;
+        pendingEnsureTabVisible = true;
         closeSettings();
         scroll.setScrollPosition(0);
     }
@@ -164,29 +174,40 @@ public class CosmeticsCategory extends Category {
         float chipStartX = getX() + MARGIN;
         float chipY = getY() + 10F;
         float chipRowWidth = getTabRowWidth(nvg);
+        if (pendingEnsureTabVisible) {
+            ensureTabVisible(nvg, currentTab);
+            pendingEnsureTabVisible = false;
+        }
         tabScroll = Math.max(0F, Math.min(getMaxTabScroll(nvg), tabScroll));
         boolean capeTab = currentTab == CosmeticsTab.CAPE;
         float contentTop = CategoryIslandRenderer.contentTop(chipY, CHIP_HEIGHT);
         float filterY = contentTop;
-        float listTop = capeTab ? filterY + CAPE_FILTER_HEIGHT + 12F : contentTop;
-        float viewportHeight = getY() + getHeight() - 12F - listTop;
+        float cardsTop = capeTab ? filterY + CAPE_FILTER_HEIGHT + 12F : contentTop;
+        float viewportTop = capeTab ? cardsTop : CategoryIslandRenderer.viewportTop(chipY, CHIP_HEIGHT);
+        float listBottom = getY() + getHeight() - 12F;
+        float viewportHeight = Math.max(0F, listBottom - viewportTop);
 
         nvg.save();
-        nvg.scissor(getX(), listTop, getWidth(), viewportHeight);
+        nvg.intersectScissor(getX(), viewportTop, getWidth(), viewportHeight);
         if (capeTab) {
-            drawCapes(nvg, accent, mouseX, mouseY, listTop, chipStartX, chipY, chipRowWidth);
+            drawCapes(nvg, accent, mouseX, mouseY, cardsTop, chipStartX, chipY, chipRowWidth);
         } else {
-            drawEffects(nvg, accent, mouseX, mouseY, listTop, partialTicks);
+            drawEffects(nvg, accent, mouseX, mouseY, cardsTop, viewportTop,
+                    chipStartX, chipY, chipRowWidth, partialTicks);
         }
         nvg.restore();
 
         if (capeTab) {
+            if (scroll.getValue() < -1F) {
+                CategoryIslandRenderer.drawEdgeFade(nvg, getX(), cardsTop, getWidth(), 12F,
+                        ModMenuTheme.surface(), true);
+            }
             drawCapeFilters(nvg, accent, chipStartX, filterY, mouseX, mouseY);
         }
         CategoryIslandRenderer.drawScrollFade(nvg, getX(), getWidth(), chipY,
                 CHIP_HEIGHT, ModMenuTheme.surface());
         chipIsland.draw(nvg, chipStartX, chipY, chipRowWidth, CHIP_HEIGHT,
-                getX() + getWidth() - MARGIN);
+                getX() + getWidth() - MARGIN + CategoryIslandRenderer.PAD_X);
         drawTabs(nvg, accent, chipStartX, chipY, mouseX, mouseY);
 
         if (furiahSettings.isOpen()) {
@@ -222,35 +243,56 @@ public class CosmeticsCategory extends Category {
         }
         Mix instance = Mix.getInstance();
         NanoVGManager nvg = instance.getNanoVGManager();
-        float chipX = getX() + MARGIN;
+        float startX = getX() + MARGIN;
         float chipY = getY() + 10F;
         float rowWidth = getTabRowWidth(nvg);
-        if (getMaxTabScroll(nvg) > 0F) {
-            float leftX = chipX;
-            float rightX = chipX + rowWidth - CHIP_HEIGHT;
-            if (MouseUtils.isInside(mouseX, mouseY, leftX, chipY, CHIP_HEIGHT, CHIP_HEIGHT)) {
-                tabScroll = Math.max(0F, tabScroll - 96F);
-                return;
-            }
-            if (MouseUtils.isInside(mouseX, mouseY, rightX, chipY, CHIP_HEIGHT, CHIP_HEIGHT)) {
-                tabScroll = Math.min(getMaxTabScroll(nvg), tabScroll + 96F);
-                return;
-            }
-        }
-        chipX -= tabScroll;
-        for (CosmeticsTab tab : CosmeticsTab.values()) {
-            float chipWidth = getTabWidth(nvg, tab);
-            if (MouseUtils.isInside(mouseX, mouseY, chipX, chipY, chipWidth, CHIP_HEIGHT)
-                    && mouseX >= getX() + MARGIN && mouseX <= getX() + MARGIN + rowWidth) {
-                if (currentTab != tab) {
-                    currentTab = tab;
-                    tabScroll = 0F;
-                    closeSettings();
-                    scroll.setScrollPosition(0);
+        boolean needsArrows = needsTabArrows(nvg);
+        float maxScroll = getMaxTabScroll(nvg);
+        if (needsArrows) {
+            float arrowY = chipY + (CHIP_HEIGHT - ARROW_SIZE) / 2F;
+            float leftX = startX;
+            float rightX = startX + rowWidth - ARROW_SIZE;
+            if (MouseUtils.isInside(mouseX, mouseY, leftX, arrowY, ARROW_SIZE, ARROW_SIZE)) {
+                if (tabScroll > 0.5F) {
+                    float next = Math.max(0F, tabScroll - TAB_SCROLL_STEP);
+                    if (next < 40F) {
+                        next = 0F;
+                    }
+                    tabScroll = next;
                 }
                 return;
             }
-            chipX += chipWidth + 8F;
+            if (MouseUtils.isInside(mouseX, mouseY, rightX, arrowY, ARROW_SIZE, ARROW_SIZE)) {
+                if (tabScroll < maxScroll - 0.5F) {
+                    float next = Math.min(maxScroll, tabScroll + TAB_SCROLL_STEP);
+                    if (maxScroll - next < 40F) {
+                        next = maxScroll;
+                    }
+                    tabScroll = next;
+                }
+                return;
+            }
+        }
+        float viewX = getTabViewportX(startX, needsArrows);
+        float viewW = getTabViewportWidth(rowWidth, needsArrows);
+        if (mouseX >= viewX && mouseX <= viewX + viewW
+                && mouseY >= chipY && mouseY <= chipY + CHIP_HEIGHT) {
+            float scrollX = tabScrollAnim.getValue();
+            float chipX = viewX - scrollX;
+            for (CosmeticsTab tab : CosmeticsTab.values()) {
+                float chipWidth = getTabWidth(nvg, tab);
+                if (MouseUtils.isInside(mouseX, mouseY, chipX, chipY, chipWidth, CHIP_HEIGHT)) {
+                    if (currentTab != tab) {
+                        currentTab = tab;
+                        ensureTabVisible(nvg, tab);
+                        closeSettings();
+                        scroll.setScrollPosition(0);
+                    }
+                    return;
+                }
+                chipX += chipWidth + TAB_GAP;
+            }
+            return;
         }
         if (currentTab == CosmeticsTab.CAPE) {
             float filterX = getX() + MARGIN;
@@ -281,42 +323,64 @@ public class CosmeticsCategory extends Category {
     private void drawTabs(NanoVGManager nvg, AccentColor accent, float startX, float y,
                           int mouseX, int mouseY) {
         float rowWidth = getTabRowWidth(nvg);
+        boolean needsArrows = needsTabArrows(nvg);
         float maxScroll = getMaxTabScroll(nvg);
+        float viewX = getTabViewportX(startX, needsArrows);
+        float viewW = getTabViewportWidth(rowWidth, needsArrows);
+        tabScroll = Math.max(0F, Math.min(maxScroll, tabScroll));
+        tabScrollAnim.setAnimation(tabScroll, 16);
+        float scrollX = tabScrollAnim.getValue();
+        float centerY = y + CHIP_HEIGHT / 2F;
+
         nvg.save();
-        nvg.scissor(startX, y, rowWidth, CHIP_HEIGHT);
-        nvg.translate(-tabScroll, 0F);
-        float x = startX;
+        nvg.intersectScissor(viewX, y - 1F, viewW, CHIP_HEIGHT + 2F);
+        nvg.translate(-scrollX, 0F);
+        float x = viewX;
         for (CosmeticsTab tab : CosmeticsTab.values()) {
             float width = getTabWidth(nvg, tab);
             boolean selected = tab == currentTab;
-            boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, width, CHIP_HEIGHT);
+            boolean hovered = mouseX >= viewX && mouseX <= viewX + viewW
+                    && MouseUtils.isInside(mouseX, mouseY, x - scrollX, y, width, CHIP_HEIGHT);
             if (selected) {
                 nvg.drawGradientRoundedRect(x, y, width, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
                         accent.getColor1(), accent.getColor2());
-                nvg.drawText(tab.getIcon(), x + 10F, y + 8F, Color.WHITE, 10.5F, Fonts.ICON);
-                nvg.drawText(tab.getName(), x + 27F, y + 8F, Color.WHITE, 10.5F, Fonts.MEDIUM);
+                Color onPrimary = ModMenuTheme.onPrimary();
+                nvg.drawTextMid(tab.getIcon(), x + 10F, centerY, onPrimary, TAB_ICON_SIZE, Fonts.ICON);
+                nvg.drawTextMid(tab.getName(), x + 24F, centerY, onPrimary, TAB_FONT_SIZE, Fonts.MEDIUM);
             } else {
                 GlassSurface.drawNested(nvg, x, y, width, CHIP_HEIGHT, CHIP_HEIGHT / 2F,
                         hovered ? 1F : 0F, 0F);
-                nvg.drawText(tab.getIcon(), x + 10F, y + 8F, ModMenuTheme.onSurfaceVariant(),
-                        10.5F, Fonts.ICON);
-                nvg.drawText(tab.getName(), x + 27F, y + 8F, ModMenuTheme.onSurfaceVariant(),
-                        10.5F, Fonts.MEDIUM);
+                Color textColor = hovered ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant();
+                nvg.drawTextMid(tab.getIcon(), x + 10F, centerY, textColor, TAB_ICON_SIZE, Fonts.ICON);
+                nvg.drawTextMid(tab.getName(), x + 24F, centerY, textColor, TAB_FONT_SIZE, Fonts.MEDIUM);
             }
-            x += width + 8F;
+            x += width + TAB_GAP;
         }
         nvg.restore();
 
-        if (maxScroll > 0F) {
+        if (needsArrows) {
+            float arrowY = y + (CHIP_HEIGHT - ARROW_SIZE) / 2F;
             float leftX = startX;
-            float rightX = startX + rowWidth - CHIP_HEIGHT;
-            GlassSurface.drawNested(nvg, leftX, y, CHIP_HEIGHT, CHIP_HEIGHT, CHIP_HEIGHT / 2F, 0F, 0F);
-            nvg.drawCenteredText(Icon.ARROW_LEFT, leftX + CHIP_HEIGHT / 2F, y + 8F,
-                    ModMenuTheme.onSurfaceVariant(), 10F, Fonts.ICON);
-            GlassSurface.drawNested(nvg, rightX, y, CHIP_HEIGHT, CHIP_HEIGHT, CHIP_HEIGHT / 2F, 0F, 0F);
-            nvg.drawCenteredText(Icon.ARROW_RIGHT, rightX + CHIP_HEIGHT / 2F, y + 8F,
-                    ModMenuTheme.onSurfaceVariant(), 10F, Fonts.ICON);
+            float rightX = startX + rowWidth - ARROW_SIZE;
+            drawTabArrow(nvg, leftX, arrowY, Icon.ARROW_LEFT, tabScroll > 0.5F, mouseX, mouseY);
+            drawTabArrow(nvg, rightX, arrowY, Icon.ARROW_RIGHT, tabScroll < maxScroll - 0.5F, mouseX, mouseY);
         }
+    }
+
+    private void drawTabArrow(NanoVGManager nvg, float x, float y, String icon, boolean enabled,
+                              int mouseX, int mouseY) {
+        boolean hovered = enabled && MouseUtils.isInside(mouseX, mouseY, x, y, ARROW_SIZE, ARROW_SIZE);
+        GlassSurface.drawNested(nvg, x, y, ARROW_SIZE, ARROW_SIZE, ARROW_SIZE / 2F,
+                hovered ? 1F : 0F, enabled ? 0.25F : 0F);
+        if (enabled) {
+            nvg.drawOutlineRoundedRect(x, y, ARROW_SIZE, ARROW_SIZE, ARROW_SIZE / 2F, 1F,
+                    ModMenuTheme.primaryBorder(hovered ? 165 : 75));
+        }
+        Color iconColor = !enabled
+                ? ModMenuTheme.applyAlpha(ModMenuTheme.onSurfaceVariant(), 85)
+                : (hovered ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant());
+        nvg.drawCenteredTextMid(icon, x + ARROW_SIZE / 2F, y + ARROW_SIZE / 2F,
+                iconColor, 9.5F, Fonts.ICON);
     }
 
     private void drawCapeFilters(NanoVGManager nvg, AccentColor accent, float startX, float y,
@@ -367,8 +431,8 @@ public class CosmeticsCategory extends Category {
                 continue;
             }
             boolean selected = cape.equals(capeManager.getCurrentCape());
-            boolean hovered = MouseUtils.isInside(mouseX, mouseY, cardX, cardY,
-                    cardWidth, cardHeight)
+            boolean hovered = mouseY >= cardsTop && mouseY <= getY() + getHeight() - 12F
+                    && MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, cardHeight)
                     && !CategoryIslandRenderer.overIsland(mouseX, mouseY, chipStartX, chipY,
                     chipRowWidth, CHIP_HEIGHT);
             cape.getAnimation().setAnimation(selected ? 1F : 0F, 16);
@@ -398,15 +462,17 @@ public class CosmeticsCategory extends Category {
                 float checkX = cardX + cardWidth - 30F;
                 nvg.drawRoundedRect(checkX, cardY + 10F, 20F, 20F, 10F,
                         ModMenuTheme.applyAlpha(accent.getColor1(), (int) (selectedValue * 230)));
-                nvg.drawCenteredText(Icon.CHECK, checkX + 10F, cardY + 14F,
-                        new Color(255, 255, 255, (int) (selectedValue * 255)), 11, Fonts.ICON);
+                nvg.drawCenteredTextMid(Icon.CHECK, checkX + 10F, cardY + 20F,
+                        ModMenuTheme.applyAlpha(ModMenuTheme.onPrimary(), (int) (selectedValue * 255)),
+                        11, Fonts.ICON);
             }
             index++;
         }
     }
 
     private void drawEffects(NanoVGManager nvg, AccentColor accent, int mouseX, int mouseY,
-                             float cardsTop, float partialTicks) {
+                             float cardsTop, float viewportTop, float chipStartX, float chipY,
+                             float chipRowWidth, float partialTicks) {
         List<EffectEntry> effects = getEffects();
         int columns = MODULE_COLUMNS;
         float available = getWidth() - MARGIN * 2F;
@@ -415,7 +481,8 @@ public class CosmeticsCategory extends Category {
         int rows = (effects.size() + columns - 1) / columns;
         float contentHeight = rows == 0 ? 0F
                 : rows * (EFFECT_CARD_HEIGHT + CARD_GAP) - CARD_GAP;
-        float viewportHeight = getY() + getHeight() - 12F - cardsTop;
+        float listBottom = getY() + getHeight() - 12F;
+        float viewportHeight = listBottom - cardsTop;
         scroll.setMaxScroll(Math.max(0F, contentHeight - viewportHeight));
         double time = System.currentTimeMillis() / 1000.0D;
         for (int i = 0; i < effects.size(); i++) {
@@ -424,12 +491,13 @@ public class CosmeticsCategory extends Category {
             int row = i / columns;
             float cardX = startX + column * (cardWidth + CARD_GAP);
             float cardY = cardsTop + row * (EFFECT_CARD_HEIGHT + CARD_GAP) + scroll.getValue();
-            if (cardY + EFFECT_CARD_HEIGHT < cardsTop
-                    || cardY > getY() + getHeight() - 12F) {
+            if (cardY + EFFECT_CARD_HEIGHT < viewportTop || cardY > listBottom) {
                 continue;
             }
-            boolean hovered = MouseUtils.isInside(mouseX, mouseY, cardX,
-                    cardY, cardWidth, EFFECT_CARD_HEIGHT);
+            boolean hovered = mouseY >= cardsTop && mouseY <= listBottom
+                    && MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT)
+                    && !CategoryIslandRenderer.overIsland(mouseX, mouseY, chipStartX, chipY,
+                    chipRowWidth, CHIP_HEIGHT);
             boolean selected = effect.selected.getAsBoolean();
             GlassSurface.draw(nvg, cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT, DesignTokens.RADIUS_CARD,
                     hovered ? 1F : 0F, selected ? 0.65F : 0F);
@@ -446,8 +514,8 @@ public class CosmeticsCategory extends Category {
             if (selected) {
                 nvg.drawGradientRoundedRect(cardX + cardWidth - 30F, cardY + 16F, 18F, 18F, 9F,
                         accent.getColor1(), accent.getColor2());
-                nvg.drawCenteredText(Icon.CHECK, cardX + cardWidth - 21F, cardY + 20F,
-                        Color.WHITE, 9F, Fonts.ICON);
+                nvg.drawCenteredTextMid(Icon.CHECK, cardX + cardWidth - 21F, cardY + 25F,
+                        ModMenuTheme.onPrimary(), 9F, Fonts.ICON);
             }
             nvg.drawText(nvg.getLimitText(effect.name, 11F, Fonts.DEMIBOLD, cardWidth - 20F),
                     cardX + 10F, cardY + 105F, ModMenuTheme.onSurface(), 11F, Fonts.DEMIBOLD);
@@ -1122,24 +1190,67 @@ public class CosmeticsCategory extends Category {
         }
     }
 
-    private float getTabRowWidth(NanoVGManager nvg) {
+    private float getAvailableTabRowWidth() {
+        return Math.max(80F, getWidth() - MARGIN * 2F);
+    }
+
+    private float getTotalTabsWidth(NanoVGManager nvg) {
         float width = 0F;
         for (CosmeticsTab tab : CosmeticsTab.values()) {
-            width += getTabWidth(nvg, tab) + 8F;
+            width += getTabWidth(nvg, tab) + TAB_GAP;
         }
-        return Math.min(width - 8F, getWidth() - MARGIN * 2F);
+        return Math.max(0F, width - TAB_GAP);
+    }
+
+    private boolean needsTabArrows(NanoVGManager nvg) {
+        return getTotalTabsWidth(nvg) > getAvailableTabRowWidth() + 0.5F;
+    }
+
+    private float getTabRowWidth(NanoVGManager nvg) {
+        return Math.min(getTotalTabsWidth(nvg), getAvailableTabRowWidth());
+    }
+
+    private float getTabViewportX(float startX, boolean needsArrows) {
+        return needsArrows ? startX + ARROW_SIZE + ARROW_GAP : startX;
+    }
+
+    private float getTabViewportWidth(float rowWidth, boolean needsArrows) {
+        return needsArrows ? Math.max(40F, rowWidth - (ARROW_SIZE + ARROW_GAP) * 2F) : rowWidth;
     }
 
     private float getMaxTabScroll(NanoVGManager nvg) {
-        float width = 0F;
-        for (CosmeticsTab tab : CosmeticsTab.values()) {
-            width += getTabWidth(nvg, tab) + 8F;
+        if (!needsTabArrows(nvg)) {
+            return 0F;
         }
-        return Math.max(0F, width - 8F - (getWidth() - MARGIN * 2F));
+        float viewW = getTabViewportWidth(getTabRowWidth(nvg), true);
+        return Math.max(0F, getTotalTabsWidth(nvg) - viewW);
+    }
+
+    private void ensureTabVisible(NanoVGManager nvg, CosmeticsTab target) {
+        if (target == null || !needsTabArrows(nvg)) {
+            tabScroll = 0F;
+            return;
+        }
+        float viewW = getTabViewportWidth(getTabRowWidth(nvg), true);
+        float maxScroll = getMaxTabScroll(nvg);
+        float offset = 0F;
+        for (CosmeticsTab tab : CosmeticsTab.values()) {
+            float width = getTabWidth(nvg, tab);
+            if (tab == target) {
+                if (offset < tabScroll) {
+                    tabScroll = offset;
+                } else if (offset + width > tabScroll + viewW) {
+                    tabScroll = offset + width - viewW;
+                }
+                tabScroll = Math.max(0F, Math.min(maxScroll, tabScroll));
+                return;
+            }
+            offset += width + TAB_GAP;
+        }
     }
 
     private float getTabWidth(NanoVGManager nvg, CosmeticsTab tab) {
-        return nvg.getTextWidth(tab.getName(), 10.5F, Fonts.MEDIUM) + 40F;
+        return nvg.getTextWidth(tab.getName(), TAB_FONT_SIZE, Fonts.MEDIUM) + TAB_HORIZONTAL_PAD;
     }
 
     private int getCapeColumns() {

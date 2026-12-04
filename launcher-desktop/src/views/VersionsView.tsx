@@ -81,10 +81,10 @@ const VERSIONS: Version[] = [
   }
 ];
 
-/* Exactly one loader runs per launch. Forge owns the game, loads mods from
-   mods/, and takes OptiFine as one of those mods; OptiFine alone replaces the
-   render pipeline and loads nothing else. */
-type Loader = 'optifine' | 'forge';
+/* Exactly one loader runs per launch:
+   - Forge runs full Mix Client + OptiFine + 1.8.9 Forge mods on Java 8.
+   - Fabric runs Ornithe 1.8.9 + Luka's Vulkan renderer (Astatine) on Java 25. */
+type Loader = 'forge' | 'fabric';
 
 const BRANCHES = ['RELEASE 1.8.0', 'BETA 3.1', 'DEV BUILD'];
 
@@ -230,18 +230,23 @@ export default function VersionsView({
               Loader
             </span>
             <div className="grid grid-cols-2 gap-2">
-              <LoaderButton active={loader === 'forge'} onClick={() => onLoader('forge')} label="Forge" hint="Mods + OptiFine">
+              <LoaderButton active={loader === 'forge'} onClick={() => onLoader('forge')} label="Forge" hint="Mix Client + Mods">
                 <img src={LOGO('forge.svg')} alt="" className="h-6 w-6 object-contain" draggable={false} />
               </LoaderButton>
               <LoaderButton
-                active={loader === 'optifine'}
-                onClick={() => onLoader('optifine')}
-                label="OptiFine"
-                hint="OptiFine only"
+                active={loader === 'fabric'}
+                onClick={() => onLoader('fabric')}
+                label="Fabric"
+                hint="Vulkan · High FPS"
               >
-                <img src={LOGO('optifine.png')} alt="" className="h-6 w-6 object-contain" draggable={false} />
+                <img src={LOGO('fabric.png')} alt="" className="h-6 w-6 object-contain" draggable={false} />
               </LoaderButton>
             </div>
+            {loader === 'fabric' ? (
+              <p className="m-0 rounded-[10px] border border-accent/25 bg-accent-soft px-3 py-2 text-[11px] leading-relaxed text-ink-2">
+                Ornithe Fabric 0.20.1 + Luka Vulkan (Astatine) on dedicated Java 25. First launch downloads Java 25 and the Vulkan runtime automatically.
+              </p>
+            ) : null}
           </div>
         </div>
 

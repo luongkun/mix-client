@@ -231,7 +231,7 @@ public class HUDMod extends Mod {
 		float y = this.y + (addY * scale);
 
 		if (isLiquidGlass) {
-			GlassSurface.draw(nvg, x, y, lastWidth, lastHeight, radius * scale, 0F, 0F);
+			GlassSurface.drawHud(nvg, x, y, lastWidth, lastHeight, radius * scale, alpha);
 			return;
 		}
 
@@ -295,6 +295,16 @@ public class HUDMod extends Mod {
 	
 	public void drawText(String text, float addX, float addY, float size, Font font) {
 		drawText(text, addX, addY, size, font, getFontColor());
+	}
+
+	public void drawTextMid(String text, float addX, float centerY, float size, Font font, Color color) {
+		NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
+		float lastSize = size * scale;
+		nvg.drawTextMid(text, x + (addX * scale), y + (centerY * scale), color, lastSize, font);
+	}
+
+	public void drawTextMid(String text, float addX, float centerY, float size, Font font) {
+		drawTextMid(text, addX, centerY, size, font, getFontColor());
 	}
 	
 	public void drawCenteredText(String text, float addX, float addY, float size, Font font, Color color) {

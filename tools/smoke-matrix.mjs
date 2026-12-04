@@ -9,10 +9,11 @@ const dist = path.join(root, 'build/dist');
 const jar = path.join(dist, 'MixClient-Launcher.jar');
 if (!fs.existsSync(jar)) throw new Error('Run npm run release:prepare before smoke tests.');
 const options = process.argv.slice(2);
-const mainmenuOnly = options.length === 1 && options[0] === '--mainmenu';
-if (options.length > 0 && !mainmenuOnly) throw new Error('Usage: smoke-matrix.mjs [--mainmenu]');
+const mainmenuOnly = options.includes('--mainmenu');
+const isolated = options.includes('--isolated');
+if (options.some(option => !['--mainmenu', '--isolated'].includes(option))) throw new Error('Usage: smoke-matrix.mjs [--mainmenu] [--isolated]');
 const output = path.join(root, 'build/smoke', new Date().toISOString().replace(/[:.]/g, '-')
-  + (mainmenuOnly ? '-mainmenu' : ''));
+  + (mainmenuOnly ? '-mainmenu' : '') + (isolated ? '-isolated' : ''));
 const data = path.join(process.env.APPDATA || process.env.HOME || root, '.mixclient');
 fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(path.join(output, 'build.json'), JSON.stringify({
@@ -33,13 +34,24 @@ for (const [mode, flag, logName] of modes) {
   const started = Date.now();
   const folder = path.join(output, mode);
   fs.mkdirSync(folder);
+  const gameDir = isolated ? path.join(folder, 'game') : path.join(data, 'smoke');
+  const profileName = isolated ? `Smoke ${mode}` : 'Default';
+  const currentLogName = isolated ? `isolated-${path.basename(output)}-${mode}.log` : logName;
+  if (isolated) {
+    // This matrix tests menu/profile persistence, not the separate first-run wizard.
+    fs.mkdirSync(path.join(gameDir, 'mixclient/cache'), { recursive: true });
+    fs.writeFileSync(path.join(gameDir, 'mixclient/cache/first.tmp'), 'Smoke fixture: onboarding already completed.\n');
+  }
   console.log(`Smoke ${mode}: starting (180s timeout)`);
   let consoleLog = '';
   let timedOut = false;
   let spawnError = null;
   const child = spawn('java', ['-Dfile.encoding=UTF-8', `-Dmixclient.dist=${dist}`,
-    ...(mainmenuOnly ? ['-Dmixclient.uicapture.mainmenu=true'] : []), '-jar', jar, flag],
-    { cwd: root, windowsHide: true, detached: process.platform !== 'win32' });
+    ...(mainmenuOnly ? ['-Dmixclient.uicapture.mainmenu=true'] : []), '-jar', jar, isolated ? '--launch-stdin' : flag],
+     { cwd: root, windowsHide: true, detached: process.platform !== 'win32' });
+  if (isolated) child.stdin.end(JSON.stringify({ username: 'SmokeSuite', ramMb: 2048, width: 1280, height: 720,
+    gameDir, profile: profileName, isolated: true, smokeTest: true, forge: mode === 'forge', optifine: mode === 'optifine',
+    nativesDir: path.join(folder, 'natives'), logName: currentLogName }), 'utf8');
   child.stdout.on('data', chunk => { consoleLog += chunk.toString(); });
   child.stderr.on('data', chunk => { consoleLog += chunk.toString(); });
   const timer = setTimeout(() => {
@@ -56,7 +68,7 @@ for (const [mode, flag, logName] of modes) {
   });
   clearTimeout(timer);
   fs.writeFileSync(path.join(folder, 'launcher.log'), consoleLog);
-  const sourceLog = path.join(data, 'logs', logName);
+  const sourceLog = path.join(data, 'logs', currentLogName);
   let gameLog = '';
   if (fs.existsSync(sourceLog) && fs.statSync(sourceLog).mtimeMs >= started) {
     const fullLog = fs.readFileSync(sourceLog, 'utf8');
@@ -65,7 +77,7 @@ for (const [mode, flag, logName] of modes) {
   }
   const screenshots = [];
   const crashReports = [];
-  const smokeDir = path.join(data, 'smoke');
+  const smokeDir = gameDir;
   if (fs.existsSync(smokeDir)) {
     for (const name of fs.readdirSync(smokeDir)) {
       const source = path.join(smokeDir, name);
@@ -75,7 +87,7 @@ for (const [mode, flag, logName] of modes) {
       }
     }
   }
-  const sourceShots = path.join(data, 'smoke/screenshots');
+  const sourceShots = path.join(gameDir, 'screenshots');
   if (fs.existsSync(sourceShots)) {
     for (const name of fs.readdirSync(sourceShots)) {
       const source = path.join(sourceShots, name);
@@ -119,8 +131,10 @@ for (const [mode, flag, logName] of modes) {
     && !gameLog.includes('world wait timeout')
     && mixinFailures.length === 0 && runtimeErrors.length === 0
     && missingScreenshots.length === 0 && crashReports.length === 0
-    && previewVerified && distinctMainmenuScenes && spotifyModesVerified;
-  results.push({ mode, mainmenuOnly, passed, previewVerified, distinctMainmenuScenes, spotifyModesVerified,
+    && previewVerified && distinctMainmenuScenes && spotifyModesVerified
+    && (!isolated || fs.existsSync(path.join(gameDir, 'mixclient/profile', profileName + '.json')));
+  results.push({ mode, mainmenuOnly, isolated, profileHudSaved: !isolated || fs.existsSync(path.join(gameDir, 'mixclient/profile', profileName + '.json')),
+    passed, previewVerified, distinctMainmenuScenes, spotifyModesVerified,
     exitCode: code, timedOut, spawnError,
     durationMs: Date.now() - started, screenshots, missingScreenshots, mixinFailures, runtimeErrors, diagnostics, crashReports,
     dangoUnavailable: gameLog.includes('available=false') });

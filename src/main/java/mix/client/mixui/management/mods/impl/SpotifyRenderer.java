@@ -221,7 +221,7 @@ public final class SpotifyRenderer {
                 }
                 blurImage = NanoVGGL2.nvglCreateImageFromHandle(
                         Mix.getInstance().getNanoVGManager().getContext(),
-                        blurTexture.getGlTextureId(), sw, sh, 0);
+                        blurTexture.getGlTextureId(), sw, sh, NanoVGGL2.NVG_IMAGE_NODELETE);
             } else {
                 int[] data = blurTexture.getTextureData();
                 if (data != null && data.length == pixels.length) {

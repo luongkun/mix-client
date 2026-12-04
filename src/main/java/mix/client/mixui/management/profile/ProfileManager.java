@@ -2,8 +2,13 @@ package mix.client.mixui.management.profile;
 
 import java.awt.Color;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.google.gson.Gson;
@@ -32,6 +37,7 @@ import mix.client.mixui.management.profile.mainmenu.BackgroundManager;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.JsonUtils;
 import mix.client.mixui.utils.file.FileUtils;
+import mix.client.shared.ProfileNames;
 
 public class ProfileManager {
 
@@ -39,6 +45,7 @@ public class ProfileManager {
 	private static final int BACKGROUND_SCHEMA = 2;
 	private CopyOnWriteArrayList<Profile> profiles = new CopyOnWriteArrayList<Profile>();
 	private BackgroundManager backgroundManager;
+	private final String launchProfile = ProfileNames.normalize(System.getProperty("mixclient.profile"));
 	
 	public ProfileManager() {
 		
@@ -54,43 +61,39 @@ public class ProfileManager {
 		
 		profiles.clear();
 		
-		for(File f : profileDir.listFiles()) {
-			
-			if(FileUtils.getExtension(f).equals("json")) {
-				
-				if(f.getName().equals("Default.json")) {
-					if(loadDefaultProfile) {
-						load(f);
-					}
-				}else {
-					try (FileReader reader = new FileReader(f)) {
-						
-						String serverIp = "";
-						ProfileIcon icon = ProfileIcon.GRASS;
-						ProfileType type = ProfileType.ALL;
-						
-						Gson gson = new Gson();
-			            JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
-			            JsonObject profileData = JsonUtils.getObjectProperty(jsonObject, "Profile Data");
-			            
-			            serverIp = JsonUtils.getStringProperty(profileData, "Server", "");
-			            icon = ProfileIcon.getIconById(JsonUtils.getIntProperty(profileData, "Icon", ProfileIcon.GRASS.getId()));
-			            type = ProfileType.getTypeById(JsonUtils.getIntProperty(profileData, "Type", ProfileType.ALL.getId()));
-			            
-			            Profile p = new Profile(id, serverIp, f, icon);
-			            
-			            p.setType(type);
-			            
-			            profiles.add(p);
-			            
-			            id++;
-					} catch(Exception e) {
-						MixLogger.error("Failed to load profile", e);
-					}
-				}
-			}
+		File selected = ProfileNames.file(profileDir, launchProfile);
+		if (loadDefaultProfile) {
+			File initial = selected.isFile() ? selected : ProfileNames.file(profileDir, "Default");
+			if (initial.isFile()) load(initial);
 		}
-		
+		File[] files = profileDir.listFiles();
+		if (files == null) {
+			files = new File[0];
+		}
+        for (File f : files) {
+            if (FileUtils.getExtension(f).equals("json")) {
+                try (Reader reader = Files.newBufferedReader(f.toPath(), StandardCharsets.UTF_8)) {
+                    String serverIp = "";
+                    ProfileIcon icon = ProfileIcon.GRASS;
+                    ProfileType type = ProfileType.ALL;
+
+                    Gson gson = new Gson();
+                    JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);
+                    JsonObject profileData = JsonUtils.getObjectProperty(jsonObject, "Profile Data");
+
+                    serverIp = JsonUtils.getStringProperty(profileData, "Server", "");
+                    icon = ProfileIcon.getIconById(JsonUtils.getIntProperty(profileData, "Icon", ProfileIcon.GRASS.getId()));
+                    type = ProfileType.getTypeById(JsonUtils.getIntProperty(profileData, "Type", ProfileType.ALL.getId()));
+
+                    Profile p = new Profile(id, serverIp, f, icon);
+                    p.setType(type);
+                    profiles.add(p);
+                    id++;
+                } catch (Exception e) {
+                    MixLogger.error("Failed to load profile", e);
+                }
+            }
+        }
 		profiles.add(new Profile(999, "", null, null));
 	}
 	
@@ -100,7 +103,10 @@ public class ProfileManager {
 		ModManager modManager = instance.getModManager();
 		ColorManager colorManager = instance.getColorManager();
 		
-		try(FileWriter writer = new FileWriter(file)) {
+		Path temp = null;
+		try {
+			Path target = file.toPath();
+			Files.createDirectories(target.getParent());
 			
 			Gson gson = new Gson();
 			
@@ -213,15 +219,26 @@ public class ProfileManager {
 			
 			jsonObject.add("Mods", modJsonObject);
 			
-			gson.toJson(jsonObject, writer);
-			
+			temp = Files.createTempFile(target.getParent(), "profile-", ".tmp");
+			try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+				gson.toJson(jsonObject, writer);
+			}
+			try {
+				Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+			} catch (AtomicMoveNotSupportedException exception) {
+				Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+			}
 		} catch(Exception e) {
 			MixLogger.error("Failed to save profile", e);
+		} finally {
+			if (temp != null) {
+				try { Files.deleteIfExists(temp); } catch (Exception ignored) { }
+			}
 		}
 	}
 	
 	public void save() {
-		save(new File(Mix.getInstance().getFileManager().getProfileDir(), "Default.json"), "", ProfileType.ALL, ProfileIcon.GRASS);
+		save(ProfileNames.file(Mix.getInstance().getFileManager().getProfileDir(), launchProfile), "", ProfileType.ALL, ProfileIcon.GRASS);
 	}
 	
 	public void load(File file) {
@@ -235,7 +252,7 @@ public class ProfileManager {
 			return;
 		}
 		
-		try (FileReader reader = new FileReader(file)) {
+		try (Reader reader = Files.newBufferedReader(file.toPath(), StandardCharsets.UTF_8)) {
 			
             Gson gson = new Gson();
             JsonObject jsonObject = gson.fromJson(reader, JsonObject.class);

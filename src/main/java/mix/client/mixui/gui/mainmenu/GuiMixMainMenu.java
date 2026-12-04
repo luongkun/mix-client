@@ -125,6 +125,7 @@ public class GuiMixMainMenu extends GuiScreen {
 	
 	@Override
 	public void drawScreen(int mouseX, int mouseY, float partialTicks) {
+		mix.client.mixui.debug.MenuPerformance.beginFrame();
 		
 		ScaledResolution sr = new ScaledResolution(mc);
 		
@@ -177,6 +178,7 @@ public class GuiMixMainMenu extends GuiScreen {
 		});
 		
 		super.drawScreen(mouseX, mouseY, partialTicks);
+		mix.client.mixui.debug.MenuPerformance.endFrame();
 	}
 	
 	private void drawNanoVG(ScaledResolution sr, Mix instance, NanoVGManager nvg) {

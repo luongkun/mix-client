@@ -130,7 +130,45 @@ window.mixclient = {
     add: () => Promise.resolve({ ok: true, added: ['newmod.jar'], mods }),
     toggle: () => Promise.resolve({ ok: true }),
     remove: () => Promise.resolve({ ok: true, message: 'Moved to trash' }),
-    reveal: () => Promise.resolve()
+    reveal: () => Promise.resolve(),
+    searchModrinth: () =>
+      Promise.resolve({
+        ok: true,
+        totalHits: 3,
+        hits: [
+          {
+            id: 'patcher189',
+            slug: 'patcher',
+            title: 'Patcher',
+            description: 'Quality of life improvements, bug fixes, and performance boosts for Minecraft 1.8.9.',
+            author: 'Sk1er',
+            downloads: 1_450_000,
+            categories: ['forge', 'optimization'],
+            pageUrl: 'https://modrinth.com/mod/patcher'
+          },
+          {
+            id: 'notenoughanimations',
+            slug: 'not-enough-animations',
+            title: 'NotEnoughAnimations',
+            description: 'Brings first-person animations to third-person view with minimal overhead.',
+            author: 'tr7zw',
+            downloads: 4_820_000,
+            categories: ['forge', 'decoration'],
+            pageUrl: 'https://modrinth.com/mod/not-enough-animations'
+          },
+          {
+            id: 'scrolltooltips',
+            slug: 'scrollable-tooltips',
+            title: 'Scrollable Tooltips',
+            description: 'Allows scrolling long item tooltips cleanly on 1.8.9 servers.',
+            author: 'Sk1er',
+            downloads: 640_000,
+            categories: ['forge', 'utility'],
+            pageUrl: 'https://modrinth.com/mod/scrollable-tooltips'
+          }
+        ]
+      }),
+    installModrinth: () => Promise.resolve({ ok: true, installed: 'Patcher-1.8.9.jar', mods })
   },
   forge: {
     status: () => Promise.resolve({ installed: true }),
@@ -144,5 +182,6 @@ window.mixclient = {
   onAuthError: noop,
   onProgress: noop,
   onUpdateProgress: noop,
-  onUpdateStatus: noop
+  onUpdateStatus: noop,
+  onNavigate: noop
 };

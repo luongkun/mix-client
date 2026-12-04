@@ -7,6 +7,7 @@ public class Account {
 	private String name, uuid, refreshToken;
 	private File skinFile;
 	private AccountType type;
+	private String protectedToken;
 	
 	public Account(String name, String uuid, String refreshToken, AccountType type) {
 		this.name = name;
@@ -25,6 +26,14 @@ public class Account {
 
 	public String getRefreshToken() {
 		return refreshToken;
+	}
+
+	public String getProtectedToken() {
+		return protectedToken;
+	}
+
+	public void setProtectedToken(String protectedToken) {
+		this.protectedToken = protectedToken;
 	}
 
 	public AccountType getType() {

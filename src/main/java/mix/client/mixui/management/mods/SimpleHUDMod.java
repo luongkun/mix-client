@@ -19,10 +19,10 @@ public class SimpleHUDMod extends HUDMod {
 		if(getText() != null) {
 			nvg.setupAndDraw(() -> {
 				
-				float bgWidth = this.getTextWidth(this.getText(), HUD_FONT_SIZE, Fonts.REGULAR) + HUD_PADDING_X * 2F;
+				float bgWidth = (float) Math.ceil(this.getTextWidth(this.getText(), HUD_FONT_SIZE, Fonts.MEDIUM) + HUD_PADDING_X * 2F);
 				
 				this.drawBackground(bgWidth, HUD_HEIGHT);
-				this.drawText(this.getText(), HUD_PADDING_X, HUD_PADDING_Y, HUD_FONT_SIZE, Fonts.REGULAR);
+				this.drawTextMid(this.getText(), HUD_PADDING_X, HUD_HEIGHT / 2F, HUD_FONT_SIZE, Fonts.MEDIUM);
 				
 				this.setWidth((int) bgWidth);
 				this.setHeight((int) HUD_HEIGHT);

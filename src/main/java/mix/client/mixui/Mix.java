@@ -92,6 +92,7 @@ public class Mix {
 		capeManager = new CapeManager();
 		colorManager = new ColorManager();
 		profileManager = new ProfileManager();
+		colorManager.applyLauncherAccent(System.getProperty("mixclient.accent"));
 		musicManager = new MusicManager();
 		
 		api = new MixAPI();

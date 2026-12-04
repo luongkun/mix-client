@@ -51,10 +51,10 @@ app.whenReady().then(async () => {
   const clicked = await win.webContents.executeJavaScript(`
     (() => {
       const label = ${JSON.stringify(page)};
-      const buttons = [...document.querySelectorAll('nav button[title]')];
-      const button = buttons.find((entry) => (entry.title || '').trim().toLowerCase() === label.toLowerCase());
+      const buttons = [...document.querySelectorAll('nav button[aria-label], nav button[title]')];
+      const button = buttons.find((entry) => (entry.getAttribute('aria-label') || entry.title || '').trim().toLowerCase() === label.toLowerCase());
       if (button) button.click();
-      return { found: Boolean(button), labels: buttons.map((entry) => entry.title || entry.textContent.trim()) };
+      return { found: Boolean(button), labels: buttons.map((entry) => entry.getAttribute('aria-label') || entry.title || entry.textContent.trim()) };
     })()
   `);
   console.log('rail:', JSON.stringify(clicked));

@@ -1,6 +1,9 @@
 package mix.client.mixui.ui.comp.impl;
 
+import java.awt.Color;
+
 import mix.client.mixui.Mix;
+import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.color.palette.ColorPalette;
@@ -70,23 +73,37 @@ public class CompSlider extends Comp {
 			}
 		}
 		
+		boolean hovered = dragging || MouseUtils.isInside(mouseX, mouseY, this.getX() - 6, this.getY() - 4, baseWidth + 12, Math.max(14, height * height));
 		animation.setAnimation((float) valueWidth, 16);
-		draggingAnimation.setAnimation(MouseUtils.isInside(mouseX, mouseY, this.getX() - 6, this.getY() - 3, baseWidth + 12, height * height) ? 1.0F : 0.0F, 16);
+		draggingAnimation.setAnimation(hovered ? 1.0F : 0.0F, 16);
+		float active = draggingAnimation.getValue();
+		float thumbX = this.getX() + animation.getValue();
 		
-		nvg.drawRoundedRect(this.getX(), this.getY(), (float) baseWidth, (float) height, 2F, palette.getBackgroundColor(ColorType.NORMAL));
-		nvg.drawGradientRoundedRect(this.getX(), this.getY(), animation.getValue(), (float) height, 2F, accentColor.getColor1(), accentColor.getColor2());
-		
-		if(circle) {
-			nvg.drawGradientRoundedRect(this.getX() + animation.getValue() - 6, this.getY() - 2, 8, 8, 4, accentColor.getColor1(), accentColor.getColor2());
+		nvg.drawRoundedRect(this.getX(), this.getY(), (float) baseWidth, (float) height, (float) (height / 2.0), ModMenuTheme.surfaceContainerHighest());
+		if(animation.getValue() > 0.5F) {
+			nvg.drawGradientRoundedRect(this.getX(), this.getY(), animation.getValue(), (float) height, (float) (height / 2.0), accentColor.getColor1(), accentColor.getColor2());
 		}
 		
-		if(showValue) {
+		if(circle) {
+			float thumbSize = 9.0F + active * 1.5F;
+			float tx = thumbX - (thumbSize / 2F);
+			float ty = this.getY() + ((float) height - thumbSize) / 2F;
+			nvg.drawShadow(tx, ty, thumbSize, thumbSize, thumbSize / 2F, 2);
+			nvg.drawRoundedRect(tx, ty, thumbSize, thumbSize, thumbSize / 2F, Color.WHITE);
+			nvg.drawOutlineRoundedRect(tx, ty, thumbSize, thumbSize, thumbSize / 2F, 1.3F, accentColor.getColor1());
+		}
+		
+		if(showValue && active > 0.02F) {
+			String text = String.valueOf(value);
+			float pillW = nvg.getTextWidth(text, 7.5F, Fonts.MEDIUM) + 8F;
+			float pillH = 13F;
+			float pillX = thumbX - (pillW / 2F);
+			float pillY = this.getY() - 18F + (1F - active) * 3F;
 			nvg.save();
-			nvg.translate(0, 2 - (draggingAnimation.getValue() * 2));
-			
-			nvg.drawText(String.valueOf(value), this.getX() + animation.getValue() - (nvg.getTextWidth(String.valueOf(value), 7, Fonts.REGULAR) / 2), 
-					this.getY() - 10, palette.getFontColor(ColorType.NORMAL, (int) (draggingAnimation.getValue() * 255)), 7, Fonts.REGULAR);
-			
+			nvg.setAlpha(active);
+			nvg.drawRoundedRect(pillX, pillY, pillW, pillH, 4.5F, ModMenuTheme.surfaceContainerHigh());
+			nvg.drawOutlineRoundedRect(pillX, pillY, pillW, pillH, 4.5F, 0.8F, ModMenuTheme.primaryBorder(125));
+			nvg.drawCenteredTextMid(text, thumbX, pillY + (pillH / 2F), ModMenuTheme.onSurface(), 7.5F, Fonts.MEDIUM);
 			nvg.restore();
 		}
 	}

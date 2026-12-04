@@ -273,6 +273,7 @@ export async function loginWindow(clientId, { BrowserWindow, onStatus, signal } 
 
   const verifier = base64url(crypto.randomBytes(32));
   const challenge = base64url(crypto.createHash('sha256').update(verifier).digest());
+  const oauthState = base64url(crypto.randomBytes(16));
 
   const server = http.createServer();
   await new Promise((resolve, reject) => {
@@ -294,6 +295,7 @@ export async function loginWindow(clientId, { BrowserWindow, onStatus, signal } 
   authorize.searchParams.set('scope', SCOPE);
   authorize.searchParams.set('code_challenge', challenge);
   authorize.searchParams.set('code_challenge_method', 'S256');
+  authorize.searchParams.set('state', oauthState);
   authorize.searchParams.set('prompt', 'select_account');
 
   let settled = false;
@@ -303,6 +305,7 @@ export async function loginWindow(clientId, { BrowserWindow, onStatus, signal } 
     resolveCode = resolve;
     rejectCode = reject;
   });
+  codePromise.catch(() => {});
 
   server.on('request', (req, res) => {
     let url;
@@ -315,6 +318,11 @@ export async function loginWindow(clientId, { BrowserWindow, onStatus, signal } 
        older registration keeps working */
     if (url.pathname !== '/' && url.pathname !== '/callback') {
       res.writeHead(404); res.end(); return;
+    }
+    if (url.searchParams.get('state') !== oauthState) {
+      res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(RESULT_PAGE(false));
+      return;
     }
     const code = url.searchParams.get('code');
     const error = url.searchParams.get('error');
@@ -332,8 +340,9 @@ export async function loginWindow(clientId, { BrowserWindow, onStatus, signal } 
     title: 'Sign in with Microsoft',
     autoHideMenuBar: true,
     backgroundColor: '#131314',
-    webPreferences: { nodeIntegration: false, contextIsolation: true }
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
   });
+  win.webContents?.setWindowOpenHandler?.(() => ({ action: 'deny' }));
 
   const close = () => {
     server.close();
@@ -364,8 +373,8 @@ export async function loginWindow(clientId, { BrowserWindow, onStatus, signal } 
        with ERR_ABORTED. That is the success path, not a failure: the code is
        already waiting on codePromise. */
     const message = String(error?.message ?? error);
-    if (!/ERR_ABORTED| ERR_ABORTED|window was closed|Navigation is not allowed/i.test(message)) {
-      server.close();
+    if (!/ERR_ABORTED|window was closed|Navigation is not allowed/i.test(message)) {
+      close();
       throw error;
     }
   }

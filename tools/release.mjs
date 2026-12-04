@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { releaseUpdateSource } from '../launcher-desktop/electron/update-source.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const desktop = path.join(root, 'launcher-desktop');
@@ -13,10 +14,11 @@ const receiptPath = path.join(root, 'build', 'release-receipt.json');
 const bakedConfig = path.join(desktop, 'electron', 'update-config.json');
 const flags = new Set(process.argv.slice(2));
 for (const flag of flags) {
-  if (!['--offline', '--prepare-only', '--dir'].includes(flag)) {
+  if (!['--offline', '--prepare-only', '--dir', '--portable', '--no-updates'].includes(flag)) {
     throw new Error(`Unknown release option: ${flag}`);
   }
 }
+const source = releaseUpdateSource({ url: process.env.MIXCLIENT_UPDATE_URL, disabled: flags.has('--no-updates') });
 function run(command, args, cwd) {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
   if (result.error) throw result.error;
@@ -33,21 +35,12 @@ function requireFile(relative) {
 // Only the known generated game distribution is removed; source and caches stay intact.
 fs.rmSync(receiptPath, { force: true });
 fs.rmSync(dist, { recursive: true, force: true });
-/* a config from an earlier package must not leak into one built without it */
-fs.rmSync(bakedConfig, { force: true });
-const updateUrl = (process.env.MIXCLIENT_UPDATE_URL ?? '').trim();
-if (updateUrl) {
-  const parsed = new URL(updateUrl);
-  const loopback = parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1';
-  if ((parsed.protocol !== 'https:' && !loopback) || parsed.username || parsed.password) {
-    throw new Error(`MIXCLIENT_UPDATE_URL must be an HTTPS manifest URL: ${updateUrl}`);
-  }
-  fs.writeFileSync(bakedConfig, JSON.stringify({ updateUrl }, null, 2) + '\n');
-}
+const updateUrl = source.updateUrl;
+fs.writeFileSync(bakedConfig, JSON.stringify(source, null, 2) + '\n');
 if (process.platform === 'win32') {
-  run('cmd.exe', ['/d', '/c', 'gradlew.bat dist' + (flags.has('--offline') ? ' --offline' : '')], root);
+  run('cmd.exe', ['/d', '/c', 'gradlew.bat dist --no-parallel --max-workers=1' + (flags.has('--offline') ? ' --offline' : '')], root);
 } else {
-  run('./gradlew', ['dist', ...(flags.has('--offline') ? ['--offline'] : [])], root);
+  run('./gradlew', ['dist', '--no-parallel', '--max-workers=1', ...(flags.has('--offline') ? ['--offline'] : [])], root);
 }
 const expectedVersion = fs.readFileSync(path.join(root, 'build.gradle'), 'utf8')
   .match(/^version\s*=\s*'([^']+)'/m)?.[1];
@@ -74,16 +67,32 @@ function inventory(dir, prefix = '') {
     });
 }
 const launcherVersion = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json'), 'utf8')).version;
+const runtime = {
+  electron: JSON.parse(fs.readFileSync(path.join(desktop, 'node_modules/electron/package.json'), 'utf8')).version,
+  bridgeSha256: crypto.createHash('sha256').update(fs.readFileSync(requireFile('MixClient-Launcher.jar'))).digest('hex')
+};
+const javaDir = path.join(desktop, 'jre');
+if (fs.existsSync(javaDir)) runtime.jreSha256 = crypto.createHash('sha256').update(JSON.stringify(inventory(javaDir))).digest('hex');
+fs.writeFileSync(path.join(root, 'build/release-runtime.json'), JSON.stringify(runtime, null, 2) + '\n');
 const receipt = { clientVersion: metadata.version, launcherVersion, updateUrl: updateUrl || null,
+  updatesDisabled: source.disabled, runtime,
   builtAt: new Date().toISOString(), gameFiles: inventory(dist), rendererFiles: inventory(path.join(desktop, 'dist')) };
 fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
 console.log(`Release prepared: client ${metadata.version}, launcher ${launcherVersion}`);
-console.log(updateUrl ? `Update source baked in: ${updateUrl}` : 'No MIXCLIENT_UPDATE_URL set: this package has no update source.');
+console.log(updateUrl ? `Update source baked in: ${updateUrl}` : 'Updates explicitly disabled for this package (--no-updates).');
 if (!flags.has('--prepare-only')) {
   if (process.platform !== 'win32') throw new Error('Windows packaging requires Windows. Use --prepare-only here.');
   if (!fs.existsSync(path.join(desktop, 'jre/bin/java.exe'))) throw new Error('Missing bundled JRE: launcher-desktop/jre/bin/java.exe');
   const output = path.join(desktop, 'release', `${launcherVersion}-${crypto.randomUUID()}`);
   run(process.execPath, [path.join(desktop, 'node_modules/electron-builder/cli.js'), '--win',
-    ...(flags.has('--dir') ? ['--dir'] : ['nsis']), `-c.directories.output=${output}`], desktop);
+    ...(flags.has('--dir') || flags.has('--portable') ? ['--dir'] : ['nsis']), `-c.directories.output=${output}`], desktop);
+  if (flags.has('--portable')) {
+    const unpacked = path.join(output, 'win-unpacked');
+    fs.writeFileSync(path.join(unpacked, 'portable.json'), JSON.stringify({ format: 'mixclient-portable', version: 1, dataDir: 'data' }, null, 2));
+    fs.writeFileSync(path.join(unpacked, 'PORTABLE-README.txt'), 'Mix Client portable folder\r\n\r\nRun MixClient.exe. Keep this entire folder together.\r\nLauncher, Minecraft files, profiles, mods and saves are stored in data/ next to the executable.\r\nNo data is imported from an installed launcher. Java 8 x64 is bundled.\r\nTo move to another machine, copy the folder. Microsoft sessions are OS-protected: sign in again on the destination.\r\nThis is a test build, not a published release.\r\n');
+    fs.mkdirSync(path.join(root, 'build/portable'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'build/portable/latest.json'), JSON.stringify({ ...receipt, directory: unpacked }, null, 2));
+    console.log(`Portable folder ready: ${unpacked}`);
+  }
   console.log(`Windows package ready: ${output}`);
 }

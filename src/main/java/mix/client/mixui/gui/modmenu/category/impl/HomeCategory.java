@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import mix.client.mixui.Mix;
+import mix.client.mixui.gui.GuiEditHUD;
 import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.modmenu.category.Category;
@@ -63,7 +64,7 @@ public class HomeCategory extends Category {
 		File headFile = AvatarManager.getInstance().getAvatarFile(accountManager.getCurrentAccount());
 
 		GlassSurface.draw(nvg, contentX, contentY, heroWidth, heroHeight, DesignTokens.RADIUS_CARD, 0F, 0F);
-		nvg.drawGradientRoundedRect(contentX, contentY, 6, heroHeight, 3, currentColor.getColor1(), currentColor.getColor2());
+		nvg.drawGradientRoundedRect(contentX + 2F, contentY + 12F, 3.5F, heroHeight - 24F, 1.75F, currentColor.getColor1(), currentColor.getColor2());
 
 		float avatarSize = clamp(heroHeight * 0.40F, 52F, 76F);
 		float avatarY = contentY + ((heroHeight - avatarSize) / 2F);
@@ -84,9 +85,51 @@ public class HomeCategory extends Category {
 		nvg.drawText(accountName == null ? "-" : accountName, textX, textY + 24F, ModMenuTheme.primary(), 12, Fonts.MEDIUM);
 
 		String version = "MixClient " + instance.getVersion();
-		float versionWidth = nvg.getTextWidth(version, 9.5F, Fonts.MEDIUM) + 22F;
+		float versionWidth = nvg.getTextWidth(version, 9.5F, Fonts.MEDIUM) + 20F;
 		GlassSurface.drawNested(nvg, textX, textY + 46F, versionWidth, 22, 11, 0F, 0F);
-		nvg.drawCenteredText(version, textX + (versionWidth / 2F), textY + 52F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.MEDIUM);
+		nvg.drawCenteredTextMid(version, textX + (versionWidth / 2F), textY + 57F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.MEDIUM);
+
+		// Accent theme swatch pill next to version badge
+		String themeName = currentColor.getName();
+		float themePillX = textX + versionWidth + 8F;
+		float themePillW = nvg.getTextWidth(themeName, 9.5F, Fonts.MEDIUM) + 28F;
+		if(themePillX + themePillW < contentX + heroWidth - 220F) {
+			GlassSurface.drawNested(nvg, themePillX, textY + 46F, themePillW, 22, 11, 0F, 0F);
+			nvg.drawCircle(themePillX + 11F, textY + 57F, 3.5F, currentColor.getColor1());
+			nvg.drawTextMid(themeName, themePillX + 19F, textY + 57F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.MEDIUM);
+		}
+
+		// Right-side live status + quick action buttons
+		int activeMods = getActiveModCount();
+		String activeText = activeMods + " / " + getTotalMods() + " active";
+		float statW = nvg.getTextWidth(activeText, 9.5F, Fonts.MEDIUM) + 26F;
+		float rightEdge = contentX + heroWidth - 20F;
+		float statY = contentY + 20F;
+		GlassSurface.drawNested(nvg, rightEdge - statW, statY, statW, 22F, 11F, 0F, 0F);
+		nvg.drawCircle(rightEdge - statW + 10F, statY + 11F, 3.0F, ModMenuTheme.success());
+		nvg.drawTextMid(activeText, rightEdge - statW + 18F, statY + 11F, ModMenuTheme.onSurface(), 9.5F, Fonts.MEDIUM);
+
+		float btnH = 30F;
+		float btnY = contentY + heroHeight - btnH - 20F;
+		float hudBtnW = 94F;
+		float modsBtnW = 108F;
+		float hudBtnX = rightEdge - hudBtnW;
+		float modsBtnX = hudBtnX - 8F - modsBtnW;
+		boolean modsHover = MouseUtils.isInside(mouseX, mouseY, modsBtnX, btnY, modsBtnW, btnH);
+		boolean hudHover = MouseUtils.isInside(mouseX, mouseY, hudBtnX, btnY, hudBtnW, btnH);
+
+		nvg.drawGradientRoundedRect(modsBtnX, btnY, modsBtnW, btnH, 9F,
+				ColorUtils.applyAlpha(currentColor.getColor1(), modsHover ? 255 : 225),
+				ColorUtils.applyAlpha(currentColor.getColor2(), modsHover ? 255 : 225));
+		nvg.drawCenteredTextMid("Browse Mods", modsBtnX + (modsBtnW / 2F), btnY + (btnH / 2F),
+				ModMenuTheme.onPrimary(), 10F, Fonts.DEMIBOLD);
+
+		GlassSurface.drawNested(nvg, hudBtnX, btnY, hudBtnW, btnH, 9F, hudHover ? 1F : 0F, 0F);
+		if(hudHover) {
+			nvg.drawOutlineRoundedRect(hudBtnX, btnY, hudBtnW, btnH, 9F, 1.0F, ModMenuTheme.primaryBorder(140));
+		}
+		nvg.drawCenteredTextMid("Edit HUD", hudBtnX + (hudBtnW / 2F), btnY + (btnH / 2F),
+				hudHover ? ModMenuTheme.primary() : ModMenuTheme.onSurface(), 10F, Fonts.MEDIUM);
 
 		// Favourites: the mods the user starred are listed right here and can be
 		// toggled without opening the module browser.  (The music player stays
@@ -145,7 +188,7 @@ public class HomeCategory extends Category {
 						hovered ? 1F : 0F, 0F);
 
 				if(hovered) {
-					nvg.drawOutlineRoundedRect(rowX, rowY, layout.rowWidth, FAVORITE_ROW_HEIGHT, 8, 1F,
+					nvg.drawOutlineRoundedRect(rowX, rowY, layout.rowWidth, FAVORITE_ROW_HEIGHT, 10F, 1F,
 							ColorUtils.applyAlpha(currentColor.getColor1(), 130));
 				}
 
@@ -179,9 +222,29 @@ public class HomeCategory extends Category {
 			return;
 		}
 
-		FavoriteLayout layout = getFavoriteLayout();
 		float contentX = getX() + MARGIN;
+		float contentY = getY() + 16F;
 		float contentWidth = getWidth() - (MARGIN * 2F);
+		float contentBottom = getY() + getHeight() - 16F;
+		float heroHeight = clamp((contentBottom - contentY) * 0.42F, 148F, 196F);
+		float rightEdge = contentX + contentWidth - 20F;
+		float btnH = 30F;
+		float btnY = contentY + heroHeight - btnH - 20F;
+		float hudBtnW = 94F;
+		float modsBtnW = 108F;
+		float hudBtnX = rightEdge - hudBtnW;
+		float modsBtnX = hudBtnX - 8F - modsBtnW;
+
+		if(MouseUtils.isInside(mouseX, mouseY, modsBtnX, btnY, modsBtnW, btnH)) {
+			openAllModules();
+			return;
+		}
+		if(MouseUtils.isInside(mouseX, mouseY, hudBtnX, btnY, hudBtnW, btnH)) {
+			Minecraft.getMinecraft().displayGuiScreen(new GuiEditHUD(true));
+			return;
+		}
+
+		FavoriteLayout layout = getFavoriteLayout();
 
 		if(!MouseUtils.isInside(mouseX, mouseY, contentX, layout.top, contentWidth, layout.height)) {
 			return;
@@ -222,6 +285,27 @@ public class HomeCategory extends Category {
 			getParent().setCurrentCategory(moduleCategory);
 			moduleCategory.scroll.setScrollPosition(0);
 		}
+	}
+
+	private void openAllModules() {
+
+		Category moduleCategory = getParent().getCategoryByClass(ModuleCategory.class);
+
+		if(moduleCategory instanceof ModuleCategory) {
+			((ModuleCategory) moduleCategory).setFilterCategory(ModCategory.ALL);
+			getParent().setCurrentCategory(moduleCategory);
+			moduleCategory.scroll.setScrollPosition(0);
+		}
+	}
+
+	private int getActiveModCount() {
+		int active = 0;
+		for(Mod m : Mix.getInstance().getModManager().getMods()) {
+			if(m.isToggled() && !m.isHide()) {
+				active++;
+			}
+		}
+		return active;
 	}
 
 	private ArrayList<Mod> getFavoriteMods() {

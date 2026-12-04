@@ -1339,6 +1339,12 @@ public class AccountScene extends MainMenuScene {
             getSwitchedPulseSpring(slot.key).snap(1.0F);
             return;
         }
+        if (account.getType() != AccountType.OFFLINE && account.getRefreshToken().isEmpty()) {
+            Mix.getInstance().getNotificationManager().post("Sign in again",
+                    "This account's saved session is unavailable on this device. Add the account again.",
+                    NotificationType.ERROR);
+            return;
+        }
         if (account.getType() == AccountType.MICROSOFT) {
             final String key = slot.key;
             signingInKey = key;

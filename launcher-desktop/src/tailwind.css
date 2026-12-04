@@ -4,13 +4,10 @@
 @import 'tailwindcss' source(none);
 @source './**/*.{jsx,tsx,js,ts}';
 
-/* Mix Client design system.
-   The launcher mirrors the in-game Liquid Glass theme: neutral dark surfaces,
-   translucent panels and a silver-blue accent. Type is MiSans, the face the
-   in-game UI uses. */
+/* Mix Client design system — Liquid Glass 2.0.
+   Neutral dark surfaces, crisp specular top rims, layered ambient light mesh,
+   and customizable accent themes synced in spirit with in-game MixUI. */
 
-/* MiSans carries both voices now: it is the client's own UI face, subset to
-   Latin + Vietnamese so the launcher stays small. */
 @font-face {
   font-family: 'MiSans';
   src: url('./fonts/MiSans-Regular.ttf') format('truetype');
@@ -30,82 +27,76 @@
   font-display: swap;
 }
 
-/* Kept so an older build of the launcher that still references them keeps
-   resolving, and so any view that names them explicitly does not fall back to
-   a system face. */
-@font-face {
-  font-family: 'Montserrat';
-  src: url('./fonts/Montserrat.ttf') format('truetype');
-  font-weight: 100 900;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Archivo';
-  src: url('./fonts/Archivo.ttf') format('truetype');
-  font-weight: 100 900;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Inter Var';
-  src: url('./fonts/Inter.ttf') format('truetype');
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Barlow Condensed';
-  src: url('./fonts/BarlowCondensed-600.ttf') format('truetype');
-  font-weight: 600;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Barlow Condensed';
-  src: url('./fonts/BarlowCondensed-700.ttf') format('truetype');
-  font-weight: 700;
-  font-display: swap;
-}
-@font-face {
-  font-family: 'Inter';
-  src: url('./fonts/Inter-400.ttf') format('truetype');
-  font-weight: 400;
-}
-@font-face {
-  font-family: 'Inter';
-  src: url('./fonts/Inter-500.ttf') format('truetype');
-  font-weight: 500;
-}
-@font-face {
-  font-family: 'Inter';
-  src: url('./fonts/Inter-600.ttf') format('truetype');
-  font-weight: 600;
-}
-
 @theme {
-  /* Theme.LIQUID_GLASS in mix.client.mixui.management.color.Theme — the "black
-   liquid glass" pass: everything is neutral near-black, no blue cast left in
-   any token, so cards and the canvas around them read as one material. */
-  --color-canvas: #050506;
-  --color-surface: rgba(14, 14, 16, 0.72);
-  --color-elevated: rgba(24, 24, 27, 0.78);
-  --color-hover: rgba(36, 36, 40, 0.88);
-  --color-line: rgba(255, 255, 255, 0.09);
-  --color-line-soft: rgba(255, 255, 255, 0.05);
-  /* AccentColor "Default": #D2DDE8 -> #7E94AA */
+  --color-canvas: #070709;
+  --color-surface: rgba(18, 18, 22, 0.72);
+  --color-elevated: rgba(29, 29, 35, 0.82);
+  --color-hover: rgba(44, 44, 52, 0.9);
+  --color-line: rgba(255, 255, 255, 0.095);
+  --color-line-soft: rgba(255, 255, 255, 0.055);
   --color-accent: #d2dde8;
-  --color-accent-soft: rgba(210, 221, 232, 0.13);
-  --color-accent-text: #aebfd0;
-  --color-ink: #f1f5f9;
-  --color-ink-2: #dbe3eb;
-  --color-ink-3: #9caab8;
+  --color-accent-soft: rgba(210, 221, 232, 0.14);
+  --color-accent-text: #b7c8da;
+  --color-ink: #f4f7fb;
+  --color-ink-2: #d6dfe9;
+  --color-ink-3: #92a0b0;
   --color-placeholder: var(--color-ink-3);
-  --color-online: #aebfd0;
+  --color-online: #6ee7b7;
 
-  /* MiSans for both roles: it is what the in-game UI is set in. */
-  --font-sans: 'MiSans', 'Inter', 'Inter Var', system-ui, sans-serif;
-  --font-display: 'MiSans', 'Montserrat', 'Barlow Condensed', sans-serif;
+  --font-sans: 'MiSans', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'MiSans', 'Segoe UI', system-ui, sans-serif;
 
   --radius-card: 16px;
   --radius-control: 10px;
+}
+
+:root,
+[data-theme='silver'] {
+  --accent-rgb: 210, 221, 232;
+  --glow-rgb: 126, 148, 170;
+  --color-accent: #d2dde8;
+  --color-accent-soft: rgba(210, 221, 232, 0.14);
+  --color-accent-text: #c1d1e1;
+}
+
+[data-theme='cobalt'] {
+  --accent-rgb: 125, 177, 255;
+  --glow-rgb: 59, 130, 246;
+  --color-accent: #7db1ff;
+  --color-accent-soft: rgba(125, 177, 255, 0.15);
+  --color-accent-text: #9ec5ff;
+}
+
+[data-theme='emerald'] {
+  --accent-rgb: 110, 231, 183;
+  --glow-rgb: 16, 185, 129;
+  --color-accent: #6ee7b7;
+  --color-accent-soft: rgba(110, 231, 183, 0.14);
+  --color-accent-text: #86efca;
+}
+
+[data-theme='amethyst'] {
+  --accent-rgb: 196, 181, 253;
+  --glow-rgb: 139, 92, 246;
+  --color-accent: #c4b5fd;
+  --color-accent-soft: rgba(196, 181, 253, 0.15);
+  --color-accent-text: #d4c8fe;
+}
+
+[data-theme='crimson'] {
+  --accent-rgb: 253, 164, 175;
+  --glow-rgb: 244, 63, 94;
+  --color-accent: #fda4af;
+  --color-accent-soft: rgba(253, 164, 175, 0.14);
+  --color-accent-text: #fec0c8;
+}
+
+[data-theme='amber'] {
+  --accent-rgb: 252, 211, 77;
+  --glow-rgb: 245, 158, 11;
+  --color-accent: #fcd34d;
+  --color-accent-soft: rgba(252, 211, 77, 0.14);
+  --color-accent-text: #fde184;
 }
 
 html,
@@ -115,66 +106,152 @@ body,
 }
 
 body {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
-}
-
-body {
   margin: 0;
   color-scheme: dark;
-  /* Liquid glass ambient: one soft white sheen and one faint accent bloom over
-     true black — depth without any navy cast. */
-  background:
-    radial-gradient(circle at 14% 6%, rgba(255, 255, 255, 0.045), transparent 36%),
-    radial-gradient(circle at 86% 88%, rgba(210, 221, 232, 0.05), transparent 42%),
-    radial-gradient(ellipse 70% 34% at 50% 118%, rgba(126, 148, 170, 0.07), transparent 70%),
-    var(--color-canvas);
+  background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
   font-size: 14px;
   overflow: hidden;
   user-select: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Layered Liquid Glass ambient backdrop driven by the active accent theme. */
+.app-shell {
+  background:
+    radial-gradient(640px circle at 10% 4%, rgba(255, 255, 255, 0.055), transparent 56%),
+    radial-gradient(680px circle at 92% 10%, rgba(var(--glow-rgb), 0.13), transparent 54%),
+    radial-gradient(760px circle at 78% 96%, rgba(var(--accent-rgb), 0.09), transparent 58%),
+    radial-gradient(ellipse 68% 36% at 28% 114%, rgba(var(--glow-rgb), 0.08), transparent 68%),
+    var(--color-canvas);
+}
+
+select option {
+  background-color: #121217;
+  color: #f4f7fb;
 }
 
 ::selection {
-  background: rgba(210, 221, 232, 0.24);
+  background: rgba(var(--accent-rgb), 0.28);
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2b2b30;
-  border-radius: 8px;
-  border: 3px solid var(--color-canvas);
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  border: 2.5px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a3a40;
+  background: rgba(255, 255, 255, 0.25);
+  border: 2.5px solid transparent;
+  background-clip: content-box;
 }
 
-.bg-surface,
+.bg-surface {
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0) 42%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.075),
+    0 14px 36px -22px rgba(0, 0, 0, 0.9);
+}
+
 .bg-elevated {
-  backdrop-filter: blur(22px) saturate(125%);
-  -webkit-backdrop-filter: blur(22px) saturate(125%);
-  /* the glass edge: a hair of light along the top rim makes every panel read
-     as one slab of dark glass, on top of its border */
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.065);
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
 }
 
 button:focus-visible,
 select:focus-visible,
-input:focus-visible {
+input:focus-visible,
+textarea:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px rgba(210, 221, 232, 0.35);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.42);
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-enter {
+  animation: page-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.toast-in {
+  animation: toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.play-cta {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 10px 28px -10px rgba(var(--glow-rgb), 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.play-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.38) 50%, transparent 80%);
+  transform: translateX(-130%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.play-cta:not(:disabled):hover::after {
+  transform: translateX(130%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-enter,
+  .toast-in {
+    animation: none;
+  }
+  .play-cta::after {
+    display: none;
+  }
 }
 
 @utility page-title {
   font-family: var(--font-display);
-  font-size: 23px;
+  font-size: 22px;
   font-weight: 800;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   line-height: 1;
 }
