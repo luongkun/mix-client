@@ -111,7 +111,6 @@ public class WardrobeScene extends MainMenuScene {
 
     /* --- inventory geometry --- */
     private static final String CATEGORY_ALL = WardrobeInventory.ALL;
-    private static final String CATEGORY_SKINS = WardrobeInventory.SKINS;
     private static final String CATEGORY_CAPES = WardrobeInventory.CAPES;
     private static final float RAIL_WIDTH = 116.0F;
     private static final float RAIL_ROW = 21.0F;
@@ -143,7 +142,7 @@ public class WardrobeScene extends MainMenuScene {
 
     /* Preview state, kept for as long as the menu lives. */
     private boolean slim;
-    private boolean spin = true;
+    private boolean spin = false;
     private float yaw = 22.0F;
     private long frameNanos;
     private boolean dragging;
@@ -221,9 +220,9 @@ public class WardrobeScene extends MainMenuScene {
         inventory.clearSearch();
         searchFocused = false;
         if (UiCapture.isEnabled()) {
-            spin = false;
-            yaw = 0.0F;
-        }
+        spin = false;
+        yaw = 0.0F;
+ }
     }
 
     @Override
@@ -554,12 +553,11 @@ public class WardrobeScene extends MainMenuScene {
             logModelDepthProbe();
             verifyDepthBufferClear();
             GL11.glDepthRange(0.0D, 1.0D);
-            /* Draw the model double sided: skins commonly leave the back of the
-               head or sleeve overlays transparent, and a culled preview shows
-               the background through those holes. With LEQUAL depth the interior
-               faces stay behind the front ones, so transparent regions fill
-               with the mirrored texture instead of a hole. */
-            GlStateManager.disableCull();
+            /* Cull the interior: drawing both sides let the far faces of the
+               head and the cape slab bleed through along the silhouette, which
+               read as a see-through skin. The GUI projection flips Y, so the
+               cube faces wind counter-clockwise in screen space here. */
+            GlStateManager.enableCull();
             GL11.glFrontFace(GL11.GL_CCW);
             GlStateManager.enableBlend();
             GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
@@ -595,34 +593,23 @@ public class WardrobeScene extends MainMenuScene {
             model.render(PREVIEW_ENTITY, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0625F);
             if (capeTexture != null) {
                 /* LayerCape's transform, with a slow idle sway instead of the
-                   walk-driven swing, so a worn cape is visible on the preview. */
-                mc.getTextureManager().bindTexture(capeTexture);
-                net.minecraft.client.renderer.texture.ITextureObject capeObject =
-                        mc.getTextureManager().getTexture(capeTexture);
-                if (capeObject != null) {
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, capeObject.getGlTextureId());
-                }
-                GlStateManager.pushMatrix();
-                /* The GUI view here mirrors vanilla's inventory transform, so
-                   "behind the torso" is the -Z direction: vanilla's +0.125
-                   offset landed level with the torso front face (measured cape
-                   depth tied with it) and the cape painted over the chest. */
-                GlStateManager.translate(0.0F, 0.0F, -0.125F);
-                if (drawSkinModelCount == 2) {
-                    mix.client.mixui.logger.MixLogger.info("[wardrobe] pre-cape: depthTest="
-                            + GL11.glIsEnabled(GL11.GL_DEPTH_TEST)
-                            + " func=" + GL11.glGetInteger(GL11.GL_DEPTH_FUNC)
-                            + " mask=" + GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK)
-                            + " cull=" + GL11.glIsEnabled(GL11.GL_CULL_FACE)
-                            + " frontFace=" + GL11.glGetInteger(GL11.GL_FRONT_FACE));
-                }
-                float sway = (float) Math.sin(System.currentTimeMillis() / 700.0D) * 3.0F;
-                /* No 180-degree flip: vanilla LayerCape only offsets the slab
-                   2 px behind the torso. Rotating it about Y moved the cape in
-                   FRONT of the body (measured: cape window depth tied with the
-                   torso front face), so it painted over the chest. */
-                GlStateManager.rotate(6.0F + sway, 1.0F, 0.0F, 0.0F);
-                model.renderCape(0.0625F);
+ walk-driven swing, so a worn cape is visible on the preview.
+ The preview skips the 180-degree Y turn the entity renderer
+ applies to the model, so the layer transform is conjugated by
+ that turn: the X swing flips sign and the cape itself is turned
+ so its textured face points away from the viewer at yaw zero. */
+ mc.getTextureManager().bindTexture(capeTexture);
+ net.minecraft.client.renderer.texture.ITextureObject capeObject =
+ mc.getTextureManager().getTexture(capeTexture);
+ if (capeObject != null) {
+ GL11.glBindTexture(GL11.GL_TEXTURE_2D, capeObject.getGlTextureId());
+ }
+ GlStateManager.pushMatrix();
+ GlStateManager.translate(0.0F, 0.0F, -0.125F);
+ float sway = (float) Math.sin(System.currentTimeMillis() / 700.0D) * 3.0F;
+ GlStateManager.rotate(-(6.0F + sway), 1.0F, 0.0F, 0.0F);
+ GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+ model.renderCape(0.0625F);
                 GlStateManager.popMatrix();
             }
             if (beforePreview != null) {
@@ -975,9 +962,6 @@ public class WardrobeScene extends MainMenuScene {
         if (CATEGORY_ALL.equals(family)) {
             return TranslateText.ALL.getText();
         }
-        if (CATEGORY_SKINS.equals(family)) {
-            return TranslateText.SKINS.getText();
-        }
         if (CATEGORY_CAPES.equals(family)) {
             return TranslateText.CAPES.getText();
         }
@@ -1095,13 +1079,7 @@ public class WardrobeScene extends MainMenuScene {
             hoveredName = entry.name;
             hoveredDescription = entry.description;
             hits.add(new Hit(new Rect(cx, screenY, cardW, grid.cardH), entry, null));
-            /* A worn card already has its accent border and check badge; adding the
-               hover glass ring on top doubled the emphasis and made "None" huge. */
-            if (!worn) {
-                AcrylicGlass.drawNested(nvg, cx - 4.0F, cy - 4.0F, cardW + 8.0F,
-                        grid.cardH + 8.0F, 12.0F, 1.0F, 0.0F);
-            }
-        }
+                   }
 
         nvg.drawRoundedRect(cx, cy, cardW, tileH, 10.0F, argb(0x0DFFFFFF));
         boolean pictured = false;
@@ -1115,10 +1093,7 @@ public class WardrobeScene extends MainMenuScene {
             pictured = true;
         }
         if (!pictured) {
-            if (entry.upload) {
-                iconCentered(nvg, ICON_ADD, cx + cardW / 2.0F, cy + tileH / 2.0F, 18.0F,
-                        hover ? WHITE : argb(0xB3FFFFFF));
-            } else if (entry.color != 0) {
+            if (entry.color != 0) {
                 drawEffectTile(nvg, entry.family, cx, cy, cardW, tileH,
                         new Color(entry.color), hover);
             } else {
@@ -1145,7 +1120,9 @@ public class WardrobeScene extends MainMenuScene {
             nvg.drawCircle(badgeX, badgeY, 7.0F, accent());
             iconCentered(nvg, ICON_CHECK, badgeX, badgeY, 10.0F, WHITE);
         }
-        if (isFocused(entry)) {
+        /* A worn card already carries the accent border on its tile; a second
+           ring around the whole card (label included) just doubled it. */
+        if (isFocused(entry) && !worn) {
             nvg.drawOutlineRoundedRect(cx - 2.0F, cy - 2.0F, cardW + 4.0F, grid.cardH + 4.0F,
                     12.0F, 1.5F, accent());
         }
@@ -1684,8 +1661,6 @@ public class WardrobeScene extends MainMenuScene {
                     }
                     resetFocusAfterFilterChange();
                 }
-            } else {
-                inventory.pasteSkin();
             }
             return;
         }

@@ -15,7 +15,7 @@ public class ColorManager {
 	
 	public ColorManager() {
 		
-		theme = Theme.LIQUID_GLASS;
+		theme = Theme.DARK;
 		
 		add("Default", new Color(210, 221, 232), new Color(126, 148, 170));
 		add("Evening Sunshine", new Color(185, 43, 39), new Color(21, 101, 192));

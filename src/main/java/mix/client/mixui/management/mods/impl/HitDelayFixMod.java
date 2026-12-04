@@ -12,6 +12,14 @@ public class HitDelayFixMod extends Mod {
 		super(TranslateText.HIT_DELAY_FIX, TranslateText.HIT_DELAY_FIX_DESCRIPTION, ModCategory.PLAYER);
 		
 		instance = this;
+
+		this.setHide(true);
+		this.setToggled(true);
+	}
+
+	@Override
+	public boolean isForced() {
+		return true;
 	}
 
 	public static HitDelayFixMod getInstance() {

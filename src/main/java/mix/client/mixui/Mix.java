@@ -10,7 +10,6 @@ import mix.client.bootstrap.MixTweaker;
 import mix.client.mixui.logger.MixLogger;
 import mix.client.mixui.management.account.AccountManager;
 import mix.client.mixui.management.cape.CapeManager;
-import mix.client.mixui.management.changelog.ChangelogManager;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.command.CommandManager;
 import mix.client.mixui.management.download.DownloadManager;
@@ -57,7 +56,6 @@ public class Mix {
 	private NotificationManager notificationManager;
 	private SecurityFeatureManager securityFeatureManager;
 	private QuickPlayManager quickPlayManager;
-	private ChangelogManager changelogManager;
 	private WaypointManager waypointManager;
 	
 	/* The managers below are built by start(). It is called from the game
@@ -104,7 +102,6 @@ public class Mix {
 		notificationManager = new NotificationManager();
 		securityFeatureManager = new SecurityFeatureManager();
 		quickPlayManager = new QuickPlayManager();
-		changelogManager = new ChangelogManager();
 		waypointManager = new WaypointManager();
 		
 		eventManager.register(new MixHandler());
@@ -271,9 +268,6 @@ public class Mix {
 		return quickPlayManager;
 	}
 
-	public ChangelogManager getChangelogManager() {
-		return changelogManager;
-	}
 
 	public WaypointManager getWaypointManager() {
 		return waypointManager;

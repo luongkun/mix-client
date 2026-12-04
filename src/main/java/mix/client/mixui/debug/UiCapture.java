@@ -529,50 +529,42 @@ public class UiCapture {
                     fail("Cosmetics grid verification reflection failed");
                     return;
                 }
-                int cardMouseY = (int) (mix.client.mixui.gui.modmenu.CategoryIslandRenderer
-                        .contentTop(gridCategory.getY() + 10F, 26F) + 82F + 16F + 20F);
-                int toggleMouseX = (int) (gridCategory.getX() + gridCategory.getWidth() - 68F);
-                int toggleMouseY = (int) (mix.client.mixui.gui.modmenu.CategoryIslandRenderer
-                        .contentTop(gridCategory.getY() + 10F, 26F) + 82F - 34F + 10F);
-                boolean beforeToggle = trailModule.isEnabled();
-                gridCategory.mouseClicked(toggleMouseX, toggleMouseY, 0);
-                if (trailModule.isEnabled() == beforeToggle) {
-                    fail("Cosmetics header toggle did not toggle module");
-                    return;
-                }
-                gridCategory.mouseClicked(toggleMouseX, toggleMouseY, 0);
-                if (trailModule.isEnabled() != beforeToggle) {
-                    fail("Cosmetics header toggle restore failed");
-                    return;
-                }
-                TrailStyle beforeStyle = FuriahRuntime.trails().style.get();
-                TrailStyle targetStyle = beforeStyle == TrailStyle.RIBBON
-                        ? TrailStyle.COMET : TrailStyle.RIBBON;
-                float cardWidth = (gridCategory.getWidth() - 48F - 28F) / 3F;
-                int cardMouseX = (int) (gridCategory.getX() + 32F
-                        + (targetStyle == TrailStyle.COMET ? cardWidth + 14F : 0F));
-                gridCategory.mouseClicked(cardMouseX, cardMouseY, 0);
-                if (FuriahRuntime.trails().style.get() != targetStyle) {
-                    fail("Cosmetics effect card did not select style");
-                    return;
-                }
-                if (trailModule.isEnabled() != beforeToggle) {
-                    fail("Cosmetics effect selection unexpectedly toggled module");
-                    return;
-                }
-                gridCategory.mouseClicked(cardMouseX, cardMouseY, 1);
-                if (!gridCategory.isSubPageOpen()) {
-                    fail("Cosmetics right-click did not open settings");
-                    return;
-                }
-                if (!gridCategory.isEscapeConsumed() || gridCategory.isSubPageOpen()) {
-                    fail("Cosmetics settings did not close with Escape");
-                    return;
-                }
-                MixLogger.info("[uicapture] Cosmetics grid=3 headerToggle=true effectSelect=true rightSettings=true"
-                        + " killStyles=" + mix.client.mixui.visuals.furiah.module.kill.KillStyle.values().length
-                        + " hitStyles=" + mix.client.mixui.visuals.furiah.module.hit.HitStyle.values().length);
-                break;
+ int cardMouseY = (int) (mix.client.mixui.gui.modmenu.CategoryIslandRenderer
+ .contentTop(gridCategory.getY() + 10F, 26F) + 20F);
+ float cardWidth = (gridCategory.getWidth() - 48F - 28F) / 3F;
+ int noneMouseX = (int) (gridCategory.getX() + 32F + (cardWidth / 2F));
+ int ribbonMouseX = noneMouseX + (int) (cardWidth + 14F);
+ int cometMouseX = ribbonMouseX + (int) (cardWidth + 14F);
+ trailModule.setEnabled(true);
+ // "None" is the first card: picking it has to clear the whole group.
+ gridCategory.mouseClicked(noneMouseX, cardMouseY, 0);
+ if (trailModule.isEnabled()) {
+ fail("Cosmetics None did not disable the module");
+ return;
+ }
+ gridCategory.mouseClicked(ribbonMouseX, cardMouseY, 0);
+ if (trailModule.style.get() != TrailStyle.RIBBON || !trailModule.isEnabled()) {
+ fail("Cosmetics RIBBON card did not enable the module");
+ return;
+ }
+ gridCategory.mouseClicked(cometMouseX, cardMouseY, 0);
+ if (trailModule.style.get() != TrailStyle.COMET || !trailModule.isEnabled()) {
+ fail("Cosmetics COMET card did not enable the module");
+ return;
+ }
+ gridCategory.mouseClicked(cometMouseX, cardMouseY, 1);
+ if (!gridCategory.isSubPageOpen()) {
+ fail("Cosmetics right-click did not open settings");
+ return;
+ }
+ if (!gridCategory.isEscapeConsumed() || gridCategory.isSubPageOpen()) {
+ fail("Cosmetics settings did not close with Escape");
+ return;
+ }
+ MixLogger.info("[uicapture] Cosmetics grid=3 none=true effectSelect=true rightSettings=true"
+ + " killStyles=" + mix.client.mixui.visuals.furiah.module.kill.KillStyle.values().length
+ + " hitStyles=" + mix.client.mixui.visuals.furiah.module.hit.HitStyle.values().length);
+ break;
             case 76:
                 shot("ui-cosmetics-trail");
                 break;
@@ -591,11 +583,14 @@ public class UiCapture {
                     scrollCategory.scroll.setScrollPosition(-220F);
                 }
                 break;
-            case 91:
-                shot("ui-cosmetics-scroll-clipped");
-                break;
-            case 92:
-                selectCosmeticsTab(mc, CosmeticsTab.AMBIENCE);
+ case 96:
+  CosmeticsCategory scrolledShot = getCosmeticsCategory(mc);
+  MixLogger.info("[uicapture] scroll shot value=" + (scrolledShot == null ? "null"
+   : (scrolledShot.scroll.getValue() + " raw=" + scrolledShot.scroll.getScrollPosition())));
+  shot("ui-cosmetics-scroll-clipped");
+  break;
+ case 98:
+  selectCosmeticsTab(mc, CosmeticsTab.AMBIENCE);
                 break;
             case 100:
                 shot("ui-cosmetics-ambience");
@@ -1042,6 +1037,7 @@ public class UiCapture {
             constructor.setAccessible(true);
             Object snapshot = constructor.newInstance(json, System.currentTimeMillis());
             java.lang.reflect.Field field = SystemMediaBridge.class.getDeclaredField("snapshot");
+
             field.setAccessible(true);
             field.set(bridge, snapshot);
             java.lang.reflect.Field presentField = SystemMediaBridge.class.getDeclaredField("lastPresentAt");
@@ -1659,6 +1655,7 @@ public class UiCapture {
         }
     }
 
+
     private static void shot(String name) {
 
         Minecraft mc = Minecraft.getMinecraft();
@@ -1672,3 +1669,4 @@ public class UiCapture {
         }
     }
 }
+

@@ -78,6 +78,11 @@ public class Mod {
 		this.hide = hide;
 	}
 
+	/** Modules that are always active and are not listed in the mod menu. */
+	public boolean isForced() {
+		return false;
+	}
+
 	public boolean isToggled() {
 		return toggled;
 	}

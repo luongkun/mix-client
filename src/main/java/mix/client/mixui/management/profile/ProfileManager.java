@@ -243,9 +243,9 @@ public class ProfileManager {
 			JsonObject modJsonObject = JsonUtils.getObjectProperty(jsonObject, "Mods");
 			
 			int themeSchema = JsonUtils.getIntProperty(appJsonObject, "Theme Schema", 1);
-			int themeId = JsonUtils.getIntProperty(appJsonObject, "Theme", Theme.LIQUID_GLASS.getId());
+			int themeId = JsonUtils.getIntProperty(appJsonObject, "Theme", Theme.DARK.getId());
 			if (themeSchema < THEME_SCHEMA && themeId == Theme.LIGHT.getId()) {
-				themeId = Theme.LIQUID_GLASS.getId();
+				themeId = Theme.DARK.getId();
 			}
 			colorManager.setCurrentColor(colorManager.getColorByName(JsonUtils.getStringProperty(appJsonObject, "Accent Color", "Default")));
 			colorManager.setTheme(Theme.getThemeById(themeId));
@@ -263,7 +263,7 @@ public class ProfileManager {
 				
 				if(mJsonObject != null) {
 					
-					m.setToggled(JsonUtils.getBooleanProperty(mJsonObject, "Toggle", false));
+					m.setToggled(m.isForced() || JsonUtils.getBooleanProperty(mJsonObject, "Toggle", false));
 					
 					if(m instanceof HUDMod) {
 						

@@ -15,6 +15,14 @@ public class NoJumpDelayMod extends Mod {
 
 	public NoJumpDelayMod() {
 		super(TranslateText.NO_JUMP_DELAY, TranslateText.NO_JUMP_DELAY_DESCRIPTION, ModCategory.PLAYER);
+
+		this.setHide(true);
+		this.setToggled(true);
+	}
+
+	@Override
+	public boolean isForced() {
+		return true;
 	}
 
 	@EventTarget

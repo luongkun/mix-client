@@ -43,7 +43,6 @@ import mix.client.mixui.ui.comp.impl.CompSlider;
 import mix.client.mixui.ui.comp.impl.CompToggleButton;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.SearchUtils;
-import mix.client.mixui.utils.animation.simple.SimpleAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.render.GlassSurface;
 import mix.client.mixui.visuals.furiah.core.FuriahRuntime;
@@ -77,13 +76,11 @@ public class CosmeticsCategory extends Category {
     private static final float CAPE_FILTER_HEIGHT = 22F;
     private static final float CAPE_CARD_TARGET_WIDTH = 160F;
     private static final int MODULE_COLUMNS = 3;
-    private static final float MODULE_HEADER_HEIGHT = 82F;
     private static final float EFFECT_CARD_HEIGHT = 150F;
     private static final float EFFECT_PREVIEW_HEIGHT = 88F;
 
     private final CategoryIslandRenderer chipIsland = new CategoryIslandRenderer();
     private final FuriahSettingsPanel furiahSettings = new FuriahSettingsPanel();
-    private final SimpleAnimation groupAnimation = new SimpleAnimation();
     private final Map<Setting, Comp> settingComponents = new HashMap<Setting, Comp>();
     private CosmeticsTab currentTab = CosmeticsTab.CAPE;
     private CapeCategory currentCapeCategory = CapeCategory.ALL;
@@ -169,11 +166,9 @@ public class CosmeticsCategory extends Category {
         float chipRowWidth = getTabRowWidth(nvg);
         tabScroll = Math.max(0F, Math.min(getMaxTabScroll(nvg), tabScroll));
         boolean capeTab = currentTab == CosmeticsTab.CAPE;
-        float headerY = CategoryIslandRenderer.contentTop(chipY, CHIP_HEIGHT);
-        drawModuleHeader(nvg, accent, headerY, mouseX, mouseY);
-        float filterY = headerY + MODULE_HEADER_HEIGHT + 8F;
-        float listTop = capeTab ? filterY + CAPE_FILTER_HEIGHT + 12F
-                : headerY + MODULE_HEADER_HEIGHT + 16F;
+        float contentTop = CategoryIslandRenderer.contentTop(chipY, CHIP_HEIGHT);
+        float filterY = contentTop;
+        float listTop = capeTab ? filterY + CAPE_FILTER_HEIGHT + 12F : contentTop;
         float viewportHeight = getY() + getHeight() - 12F - listTop;
 
         nvg.save();
@@ -259,8 +254,7 @@ public class CosmeticsCategory extends Category {
         }
         if (currentTab == CosmeticsTab.CAPE) {
             float filterX = getX() + MARGIN;
-            float filterY = CategoryIslandRenderer.contentTop(chipY, CHIP_HEIGHT)
-                    + MODULE_HEADER_HEIGHT + 8F;
+            float filterY = CategoryIslandRenderer.contentTop(chipY, CHIP_HEIGHT);
             for (CapeCategory category : CapeCategory.values()) {
                 float width = nvg.getTextWidth(category.getName(), 9.5F, Fonts.MEDIUM) + 24F;
                 if (MouseUtils.isInside(mouseX, mouseY, filterX, filterY, width, CAPE_FILTER_HEIGHT)) {
@@ -411,43 +405,6 @@ public class CosmeticsCategory extends Category {
         }
     }
 
-    private void drawModuleHeader(NanoVGManager nvg, AccentColor accent, float y,
-                                  int mouseX, int mouseY) {
-        Mod capeMod = getCapeMod();
-        Module effect = getGroupModule();
-        if (capeMod == null && effect == null) {
-            return;
-        }
-        boolean enabled = isGroupEnabled();
-        groupAnimation.setAnimation(enabled ? 1F : 0F, 16);
-        float animation = groupAnimation.getValue();
-        float x = getX() + MARGIN;
-        float width = getWidth() - MARGIN * 2F;
-        boolean hovered = MouseUtils.isInside(mouseX, mouseY, x, y, width, MODULE_HEADER_HEIGHT);
-        GlassSurface.draw(nvg, x, y, width, MODULE_HEADER_HEIGHT, 16,
-                hovered ? 1F : 0F, animation > 0.5F ? 0.55F : 0F);
-        if (animation > 0.01F) {
-            nvg.drawGradientOutlineRoundedRect(x, y, width, MODULE_HEADER_HEIGHT, 16, 2F,
-                    ColorUtils.applyAlpha(accent.getColor1(), (int) (animation * 255)),
-                    ColorUtils.applyAlpha(accent.getColor2(), (int) (animation * 255)));
-        }
-        nvg.drawGradientRoundedRect(x + 16F, y + 16F, 44F, 44F, 14,
-                ModMenuTheme.applyAlpha(accent.getColor1(), 220),
-                ModMenuTheme.applyAlpha(accent.getColor2(), 220));
-        nvg.drawCenteredText(currentTab.getIcon(), x + 38F, y + 29F, Color.WHITE, 19, Fonts.ICON);
-        nvg.drawText(getGroupTitle(), x + 74F, y + 18F, ModMenuTheme.onSurface(), 15F, Fonts.DEMIBOLD);
-        nvg.drawText(nvg.getLimitText(getGroupDescription(), 10F, Fonts.REGULAR, width - 250F),
-                x + 74F, y + 44F, ModMenuTheme.onSurfaceVariant(), 10F, Fonts.REGULAR);
-        float toggleX = x + width - 68F;
-        float toggleY = y + MODULE_HEADER_HEIGHT - 34F;
-        drawModuleToggle(nvg, accent, toggleX, toggleY, enabled, animation);
-        float hintX = x + width - 190F;
-        float hintY = y + MODULE_HEADER_HEIGHT - 28F;
-        nvg.drawText(Icon.SETTINGS, hintX, hintY, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.ICON);
-        nvg.drawText(TranslateText.RIGHT_CLICK.getText(), hintX + 15F, hintY + 1F,
-                ModMenuTheme.onSurfaceVariant(), 8F, Fonts.REGULAR);
-    }
-
     private void drawEffects(NanoVGManager nvg, AccentColor accent, int mouseX, int mouseY,
                              float cardsTop, float partialTicks) {
         List<EffectEntry> effects = getEffects();
@@ -499,16 +456,6 @@ public class CosmeticsCategory extends Category {
         }
     }
 
-    private void drawModuleToggle(NanoVGManager nvg, AccentColor accent, float x, float y,
-                                  boolean toggled, float animation) {
-        nvg.drawRoundedRect(x, y, 48F, 20F, 10F, ModMenuTheme.surfaceContainerHighest());
-        nvg.drawGradientRoundedRect(x, y, 48F, 20F, 10F,
-                ModMenuTheme.applyAlpha(accent.getColor1(), (int) (animation * 255)),
-                ModMenuTheme.applyAlpha(accent.getColor2(), (int) (animation * 255)));
-        float circleX = x + 3F + animation * 25F;
-        nvg.drawRoundedRect(circleX, y + 3F, 14F, 14F, 7F,
-                toggled ? Color.WHITE : ModMenuTheme.onSurfaceVariant());
-    }
 
     private void drawSettings(NanoVGManager nvg, int mouseX, int mouseY, float partialTicks) {
         ArrayList<Setting> settings = Mix.getInstance().getModManager().getSettingsByMod(settingsMod);
@@ -644,8 +591,7 @@ public class CosmeticsCategory extends Category {
         int columns = getCapeColumns();
         float cardWidth = (getWidth() - MARGIN * 2F - CARD_GAP * (columns - 1)) / columns;
         float cardHeight = getCapeCardHeight(cardWidth);
-        float headerY = CategoryIslandRenderer.contentTop(getY() + 10F, CHIP_HEIGHT);
-        float filterY = headerY + MODULE_HEADER_HEIGHT + 8F;
+        float filterY = CategoryIslandRenderer.contentTop(getY() + 10F, CHIP_HEIGHT);
         float cardsTop = filterY + CAPE_FILTER_HEIGHT + 12F;
         float listBottom = getY() + getHeight() - 12F;
         if (mouseY < cardsTop || mouseY > listBottom
@@ -667,6 +613,10 @@ public class CosmeticsCategory extends Category {
                             TranslateText.PREMIUM_ONLY, NotificationType.ERROR);
                 } else {
                     capeManager.setCurrentCape(cape);
+ Mod capeMod = getCapeMod();
+ if (capeMod != null) {
+ capeMod.setToggled(cape != capeManager.getCapeByName("None"));
+ }
                 }
                 return;
             }
@@ -676,25 +626,7 @@ public class CosmeticsCategory extends Category {
 
     private void groupClicked(int mouseX, int mouseY, int mouseButton) {
         Mod capeMod = getCapeMod();
-        Module effect = getGroupModule();
-        if (capeMod == null && effect == null) {
-            return;
-        }
-        float headerY = CategoryIslandRenderer.contentTop(getY() + 10F, CHIP_HEIGHT);
-        float headerX = getX() + MARGIN;
-        float headerWidth = getWidth() - MARGIN * 2F;
-        if (MouseUtils.isInside(mouseX, mouseY, headerX, headerY, headerWidth, MODULE_HEADER_HEIGHT)) {
-            if (mouseButton == 1) {
-                if (effect != null) {
-                    showSettings(effect);
-                } else {
-                    showSettings(capeMod);
-                }
-            } else if (mouseButton == 0
-                    && MouseUtils.isInside(mouseX, mouseY, headerX + headerWidth - 68F,
-                    headerY + MODULE_HEADER_HEIGHT - 34F, 48F, 20F)) {
-                toggleGroup();
-            }
+        if (capeMod == null && getGroupModule() == null) {
             return;
         }
         if (currentTab == CosmeticsTab.CAPE) {
@@ -705,7 +637,7 @@ public class CosmeticsCategory extends Category {
             }
             return;
         }
-        float cardsTop = headerY + MODULE_HEADER_HEIGHT + 16F;
+        float cardsTop = CategoryIslandRenderer.contentTop(getY() + 10F, CHIP_HEIGHT);
         float listBottom = getY() + getHeight() - 12F;
         if (mouseY < cardsTop || mouseY > listBottom
                 || !MouseUtils.isInside(mouseX, mouseY, getX(), cardsTop, getWidth(), listBottom - cardsTop)) {
@@ -726,7 +658,9 @@ public class CosmeticsCategory extends Category {
                 continue;
             }
             if (mouseButton == 1) {
-                showSettings(effectEntry.settingsModule);
+                if (effectEntry.settingsModule != null) {
+                 showSettings(effectEntry.settingsModule);
+                }
             } else if (mouseButton == 0) {
                 effectEntry.select.run();
             }
@@ -765,38 +699,19 @@ public class CosmeticsCategory extends Category {
         return module != null && module.isEnabled();
     }
 
-    private void toggleGroup() {
-        boolean enable = !isGroupEnabled();
+    private void disableGroup() {
         if (currentTab == CosmeticsTab.CAPE) {
             Mod capeMod = getCapeMod();
             if (capeMod != null) {
-                capeMod.setToggled(enable);
+                capeMod.setToggled(false);
             }
         } else {
             Module module = getGroupModule();
             if (module != null) {
-                module.setEnabled(enable);
+                module.setEnabled(false);
             }
         }
         FuriahsVisuals.instance.getConfig().saveIfDirty();
-    }
-
-    private String getGroupTitle() {
-        if (currentTab == CosmeticsTab.CAPE) {
-            Mod capeMod = getCapeMod();
-            return capeMod == null ? currentTab.getName() : capeMod.getName();
-        }
-        Module module = getGroupModule();
-        return module == null ? currentTab.getName() : module.getName();
-    }
-
-    private String getGroupDescription() {
-        if (currentTab == CosmeticsTab.CAPE) {
-            Mod capeMod = getCapeMod();
-            return capeMod == null ? "" : capeMod.getDescription();
-        }
-        Module module = getGroupModule();
-        return module == null ? "" : module.getDescription();
     }
 
     private List<EffectEntry> getEffects() {
@@ -806,13 +721,18 @@ public class CosmeticsCategory extends Category {
             return effectCache;
         }
         ArrayList<EffectEntry> effects = new ArrayList<EffectEntry>();
+ if (currentTab != CosmeticsTab.PARTICLES) {
+ effects.add(new EffectEntry(TranslateText.NONE.getText(), "",
+ PreviewKind.PARTICLE_NONE, () -> new Color(255, 255, 255),
+ () -> !isGroupEnabled(), this::disableGroup, null));
+ }
         switch (currentTab) {
             case TRAIL: {
                 TrailsModule module = FuriahRuntime.trails();
                 for (TrailStyle style : TrailStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             trailPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.style.get() == style, () -> selectTrail(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectTrail(module, style), getGroupModule()));
                 }
                 break;
             }
@@ -821,7 +741,7 @@ public class CosmeticsCategory extends Category {
                 for (LandingStyle style : LandingStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             landingPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.style.get() == style, () -> selectLanding(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectLanding(module, style), getGroupModule()));
                 }
                 break;
             }
@@ -830,7 +750,7 @@ public class CosmeticsCategory extends Category {
                 for (AmbientStyle style : AmbientStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             ambiencePreview(style), () -> new Color(module.style(style).color.getDisplayColor(), true),
-                            () -> module.editing.get() == style, () -> selectAmbience(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.editing.get() == style, () -> selectAmbience(module, style), getGroupModule()));
                 }
                 break;
             }
@@ -839,7 +759,7 @@ public class CosmeticsCategory extends Category {
                 for (KillStyle style : KillStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             killPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.style.get() == style, () -> selectKill(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectKill(module, style), getGroupModule()));
                 }
                 break;
             }
@@ -848,7 +768,7 @@ public class CosmeticsCategory extends Category {
                 for (HitStyle style : HitStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             hitPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.style.get() == style, () -> selectHit(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectHit(module, style), getGroupModule()));
                 }
                 break;
             }
@@ -857,7 +777,7 @@ public class CosmeticsCategory extends Category {
                 for (ParticlesModule.Replacement replacement : ParticlesModule.Replacement.values()) {
                     effects.add(new EffectEntry(replacement.displayName(), replacement.description(),
                             particlePreview(replacement), () -> particleColor(replacement),
-                            () -> module.replacement.get() == replacement,
+                            () -> module.isEnabled() && module.replacement.get() == replacement,
                             () -> selectParticle(module, replacement), getGroupModule()));
                 }
                 break;
@@ -868,9 +788,10 @@ public class CosmeticsCategory extends Category {
                     effects.add(new EffectEntry(type.displayName(), type.description(),
                             PreviewKind.TARGET_AURA,
                             () -> new Color(module.getEffect(type).color.getDisplayColor(), true),
-                            () -> module.effect.get() == type,
+                            () -> module.isEnabled() && module.effect.get() == type,
                             () -> {
                                 module.effect.set(type);
+                                module.setEnabled(true);
                                 saveVisual(module);
                             }, getGroupModule()));
                 }
@@ -882,9 +803,10 @@ public class CosmeticsCategory extends Category {
                     effects.add(new EffectEntry(preset.name, preset.description,
                             PreviewKind.GLOW_EDGE,
                             () -> new Color(preset.colorA, true),
-                            () -> preset.id.equals(module.currentGlowPreset()),
+                            () -> module.isEnabled() && preset.id.equals(module.currentGlowPreset()),
                             () -> {
                                 module.applyGlowPreset(preset.id);
+                                module.setEnabled(true);
                                 saveVisual(module);
                             }, getGroupModule()));
                 }
@@ -896,9 +818,10 @@ public class CosmeticsCategory extends Category {
                     effects.add(new EffectEntry(weapon.name, weapon.description,
                             weaponPreview(weapon.category),
                             () -> new Color(weapon.accentColor, true),
-                            () -> weapon.id.equals(module.selectedWeaponId()),
+                            () -> module.isEnabled() && weapon.id.equals(module.selectedWeaponId()),
                             () -> {
                                 module.equipWeapon(weapon.id);
+                                module.setEnabled(true);
                                 saveVisual(module);
                             }, getGroupModule()));
                 }
@@ -910,9 +833,10 @@ public class CosmeticsCategory extends Category {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             PreviewKind.DYNAMIC_SKY,
                             () -> new Color(style.colorA, true),
-                            () -> module.style.get() == style,
+                            () -> module.isEnabled() && module.style.get() == style,
                             () -> {
                                 module.style.set(style);
+                                module.setEnabled(true);
                                 saveVisual(module);
                             }, getGroupModule()));
                 }
@@ -938,6 +862,7 @@ public class CosmeticsCategory extends Category {
 
     private void selectTrail(TrailsModule module, TrailStyle style) {
         module.style.set(style);
+ module.setEnabled(true);
         if (!module.combine.get()) {
             for (TrailStyle other : TrailStyle.values()) {
                 module.getStyle(other).on.set(other == style);
@@ -949,11 +874,13 @@ public class CosmeticsCategory extends Category {
 
     private void selectLanding(LandingImpactModule module, LandingStyle style) {
         module.style.set(style);
+ module.setEnabled(true);
         saveVisual(module);
     }
 
     private void selectAmbience(AmbienceModule module, AmbientStyle style) {
         module.editing.set(style);
+        module.setEnabled(true);
         for (AmbientStyle other : AmbientStyle.values()) {
             module.style(other).setEnabled(other == style);
         }
@@ -962,16 +889,19 @@ public class CosmeticsCategory extends Category {
 
     private void selectParticle(ParticlesModule module, ParticlesModule.Replacement replacement) {
         module.replacement.set(replacement);
+        module.setEnabled(true);
         saveVisual(module);
     }
 
     private void selectKill(KillEffectsModule module, KillStyle style) {
         module.style.set(style);
+ module.setEnabled(true);
         saveVisual(module);
     }
 
     private void selectHit(HitEffectModule module, HitStyle style) {
         module.style.set(style);
+ module.setEnabled(true);
         saveVisual(module);
     }
 

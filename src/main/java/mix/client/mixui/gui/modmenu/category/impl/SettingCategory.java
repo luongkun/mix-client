@@ -58,6 +58,12 @@ public class SettingCategory extends Category {
 		sceneAnimation.setValue(1.0);
 		currentScene = null;
 		setCanClose(true);
+		if(System.getProperty("mixclient.uicapture.appearance") != null) {
+			currentScene = scenes.get(0);
+			setCanClose(false);
+			sceneAnimation.setDirection(Direction.BACKWARDS);
+			sceneAnimation.setValue(0.0);
+		}
 	}
 
 	@Override

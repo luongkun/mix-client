@@ -13,8 +13,6 @@ import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.account.Account;
 import mix.client.mixui.management.account.AccountManager;
 import mix.client.mixui.management.account.AvatarManager;
-import mix.client.mixui.management.changelog.Changelog;
-import mix.client.mixui.management.changelog.ChangelogManager;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.language.TranslateText;
@@ -52,7 +50,6 @@ public class HomeCategory extends Category {
 		ColorManager colorManager = instance.getColorManager();
 		AccountManager accountManager = instance.getAccountManager();
 		AccentColor currentColor = colorManager.getCurrentColor();
-		ChangelogManager changelogManager = instance.getChangelogManager();
 
 		float contentX = getX() + MARGIN;
 		float contentY = getY() + 16F;
@@ -60,8 +57,7 @@ public class HomeCategory extends Category {
 		float contentBottom = getY() + getHeight() - 16F;
 		float contentHeight = contentBottom - contentY;
 		float heroHeight = clamp(contentHeight * 0.42F, 148F, 196F);
-		float heroWidth = Math.max(300F, Math.min(contentWidth - 260F, (contentWidth - GAP) * 0.58F));
-		float sideWidth = contentWidth - heroWidth - GAP;
+		float heroWidth = contentWidth;
 
 		// Welcome hero
 		File headFile = AvatarManager.getInstance().getAvatarFile(accountManager.getCurrentAccount());
@@ -91,48 +87,6 @@ public class HomeCategory extends Category {
 		float versionWidth = nvg.getTextWidth(version, 9.5F, Fonts.MEDIUM) + 22F;
 		GlassSurface.drawNested(nvg, textX, textY + 46F, versionWidth, 22, 11, 0F, 0F);
 		nvg.drawCenteredText(version, textX + (versionWidth / 2F), textY + 52F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.MEDIUM);
-
-		// Changelog
-		float sideX = contentX + heroWidth + GAP;
-
-		boolean changelogHovered = MouseUtils.isInside(mouseX, mouseY, sideX, contentY, sideWidth, heroHeight);
-
-		GlassSurface.draw(nvg, sideX, contentY, sideWidth, heroHeight, DesignTokens.RADIUS_CARD,
-				changelogHovered ? 1F : 0F, 0F);
-
-		if(changelogHovered) {
-			nvg.drawOutlineRoundedRect(sideX, contentY, sideWidth, heroHeight, 14, 1F,
-					ColorUtils.applyAlpha(currentColor.getColor1(), 140));
-		}
-
-		nvg.drawText(TranslateText.CHANGELOG.getText(), sideX + 16F, contentY + 12F, ModMenuTheme.onSurface(), 13, Fonts.DEMIBOLD);
-
-		// 右上角提示可点开全部更新（箭头用 ICON 字体单独画，MEDIUM 字体里没有这个字形）
-		String changelogMore = TranslateText.ALL.getText();
-		float moreWidth = nvg.getTextWidth(changelogMore, 9F, Fonts.MEDIUM);
-		float moreX = sideX + sideWidth - 16F - moreWidth - 10F;
-		Color moreColor = changelogHovered ? ModMenuTheme.primary() : ModMenuTheme.onSurfaceVariant();
-
-		nvg.drawText(changelogMore, moreX, contentY + 13F, moreColor, 9F, Fonts.MEDIUM);
-		nvg.drawCenteredText(Icon.ARROW_RIGHT, moreX + moreWidth + 6F, contentY + 13F, moreColor, 8F, Fonts.ICON);
-		nvg.drawRect(sideX + 16F, contentY + 36F, sideWidth - 32F, 1, ModMenuTheme.outlineVariant());
-
-		float changelogY = contentY + 46F;
-
-		for(Changelog c : changelogManager.getChangelogs()) {
-
-			if(changelogY + 16F > contentY + heroHeight - 6F) {
-				break;
-			}
-
-			float badgeWidth = 46F;
-			nvg.drawRoundedRect(sideX + 16F, changelogY, badgeWidth, 14, 7, c.getType().getColor());
-			nvg.drawCenteredText(c.getType().getText(), sideX + 16F + (badgeWidth / 2F), changelogY + 3.5F, Color.WHITE, 8, Fonts.MEDIUM);
-			nvg.drawText(nvg.getLimitText(c.getText(), 9, Fonts.MEDIUM, Math.max(80F, sideWidth - 90F)), sideX + 70F, changelogY + 3F,
-					ModMenuTheme.onSurfaceVariant(), 9, Fonts.MEDIUM);
-
-			changelogY += 18F;
-		}
 
 		// Favourites: the mods the user starred are listed right here and can be
 		// toggled without opening the module browser.  (The music player stays
@@ -228,20 +182,6 @@ public class HomeCategory extends Category {
 		FavoriteLayout layout = getFavoriteLayout();
 		float contentX = getX() + MARGIN;
 		float contentWidth = getWidth() - (MARGIN * 2F);
-
-		// 顶部右侧的更新卡片：点开全部更新内容的悬浮窗
-		float cardY = getY() + 16F;
-		float cardBottom = getY() + getHeight() - 16F;
-		float cardHeight = cardBottom - cardY;
-		float cardHeroHeight = clamp(cardHeight * 0.42F, 148F, 196F);
-		float cardHeroWidth = Math.max(300F, Math.min(contentWidth - 260F, (contentWidth - GAP) * 0.58F));
-		float cardWidth = contentWidth - cardHeroWidth - GAP;
-		float cardX = contentX + cardHeroWidth + GAP;
-
-		if(MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, cardHeroHeight)) {
-			getParent().openChangelogOverlay();
-			return;
-		}
 
 		if(!MouseUtils.isInside(mouseX, mouseY, contentX, layout.top, contentWidth, layout.height)) {
 			return;

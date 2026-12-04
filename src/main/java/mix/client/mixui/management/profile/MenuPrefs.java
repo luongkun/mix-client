@@ -16,21 +16,17 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.logger.MixLogger;
 
 /**
- * Lightweight per-install menu preferences (UI scale + favourite mods).
+ * Lightweight per-install menu preferences (favourite mods).
  *
  * Kept in its own file instead of the profile json so the menu can persist a
  * change immediately: mixclient/menu-prefs.json
  */
 public class MenuPrefs {
 
-	private static final float MIN_MENU_SCALE = 0.5F;
-	private static final float MAX_MENU_SCALE = 2.0F;
-
 	private static MenuPrefs instance;
 
 	private final ArrayList<String> favorites = new ArrayList<String>();
 
-	private float menuScale = 1.0F;
 	private boolean loaded;
 
 	public static MenuPrefs getInstance() {
@@ -67,10 +63,6 @@ public class MenuPrefs {
 
 			if(json == null) {
 				return;
-			}
-
-			if(json.has("MenuScale") && json.get("MenuScale").isJsonPrimitive()) {
-				menuScale = clampScale(json.get("MenuScale").getAsFloat());
 			}
 
 			if(json.has("Favorites") && json.get("Favorites").isJsonArray()) {
@@ -113,8 +105,6 @@ public class MenuPrefs {
 
 			JsonObject json = new JsonObject();
 
-			json.addProperty("MenuScale", menuScale);
-
 			JsonArray array = new JsonArray();
 
 			for(String favorite : favorites) {
@@ -129,26 +119,6 @@ public class MenuPrefs {
 		} catch(Exception e) {
 			MixLogger.error("Failed to save menu prefs", e);
 		}
-	}
-
-	private static float clampScale(float scale) {
-		return Math.max(MIN_MENU_SCALE, Math.min(MAX_MENU_SCALE, scale));
-	}
-
-	public float getMenuScale() {
-		return menuScale;
-	}
-
-	public void setMenuScale(float scale) {
-
-		float clamped = clampScale(scale);
-
-		if(Math.abs(clamped - menuScale) < 0.001F) {
-			return;
-		}
-
-		menuScale = clamped;
-		save();
 	}
 
 	public boolean isFavorite(String nameKey) {

@@ -19,8 +19,6 @@ import mix.client.mixui.gui.modmenu.category.impl.MusicCategory;
 import mix.client.mixui.gui.modmenu.category.impl.ProfileCategory;
 import mix.client.mixui.gui.modmenu.category.impl.ScreenshotCategory;
 import mix.client.mixui.gui.modmenu.category.impl.SettingCategory;
-import mix.client.mixui.management.changelog.Changelog;
-import mix.client.mixui.management.changelog.ChangelogType;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.color.ColorManager;
@@ -31,7 +29,6 @@ import mix.client.mixui.management.nanovg.NanoVGManager;
 import mix.client.mixui.management.nanovg.font.Font;
 import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.management.nanovg.font.Icon;
-import mix.client.mixui.management.profile.MenuPrefs;
 import mix.client.mixui.ui.comp.impl.field.CompSearchBox;
 import mix.client.mixui.utils.ColorUtils;
 import mix.client.mixui.utils.MathUtils;
@@ -146,12 +143,6 @@ public class GuiModMenu extends GuiScreen {
 	// 「搜索框静止时的坐标系」，否则淡入淡出的这 200ms 里点击会错位。
 	private float headerSwapDx;
 
-	// 更新内容悬浮窗
-	private boolean changelogOverlayOpen;
-	private SimpleAnimation changelogOverlayAnimation = new SimpleAnimation();
-	private Scroll changelogOverlayScroll = new Scroll();
-	private ArrayList<ChangelogRow> changelogRows = new ArrayList<ChangelogRow>();
-
 	public GuiModMenu() {
 
 		categories.add(new HomeCategory(this));
@@ -174,9 +165,6 @@ public class GuiModMenu extends GuiScreen {
 
 		updateLayout();
 
-		// Re-read mixclient/changelog.txt so edits show up without restarting the game.
-		Mix.getInstance().getChangelogManager().reload();
-
 		introAnimation = new EaseBackIn(320, 1.0F, 2.0F);
 		introAnimation.setDirection(Direction.FORWARDS);
 
@@ -190,11 +178,6 @@ public class GuiModMenu extends GuiScreen {
 		searchBox.setFocused(false);
 		toEditHUD = false;
 		canClose = true;
-
-		// 重新打开菜单时不要带着上一次的更新悬浮窗
-		changelogOverlayOpen = false;
-		changelogOverlayAnimation.setValue(0.0F);
-		changelogOverlayScroll.resetAll();
 
 		// 每次打开菜单都让当前分类的标签圆环从头描一遍
 		if(currentCategory != null) {
@@ -228,7 +211,7 @@ public class GuiModMenu extends GuiScreen {
 				(mc.displayHeight - 24) / (float) DESIGN_HEIGHT);
 
 		windowScaleLimit = windowScale;
-		designScale = Math.max(0.1F, Math.min(MenuPrefs.getInstance().getMenuScale(), windowScale));
+		designScale = Math.max(0.1F, Math.min(1.0F, windowScale));
 		guiScale = sr.getScaleFactor();
 
 		// Design-space rectangle used by the menu layout.
@@ -539,16 +522,12 @@ public class GuiModMenu extends GuiScreen {
 			}
 		}
 
-		if(changelogOverlayOpen) {
-			changelogOverlayScroll.onScroll();
-		}else if(!currentCategory.isSubPageOpen() && MouseUtils.isInside(mouseX, mouseY, contentX, contentY, contentWidth, contentHeight)) {
+		if(!currentCategory.isSubPageOpen() && MouseUtils.isInside(mouseX, mouseY, contentX, contentY, contentWidth, contentHeight)) {
 			scroll.onScroll();
 		}
 
 		scroll.onAnimation();
-		changelogOverlayScroll.onAnimation();
 
-		this.drawChangelogOverlay();
 
 		if(currentCategory.isShowSearchBox() && !currentCategory.isSubPageOpen() && Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) && Keyboard.isKeyDown(Keyboard.KEY_F)) {
 			currentCategory.getSearchBox().setFocused(true);
@@ -622,252 +601,6 @@ public class GuiModMenu extends GuiScreen {
 		return ModMenuTheme.applyAlpha(tinted, alpha);
 	}
 
-	public boolean isChangelogOverlayOpen() {
-		return changelogOverlayOpen;
-	}
-
-	// 首页的更新卡片会打开这个悬浮窗，用来查看全部更新内容
-	public void openChangelogOverlay() {
-
-		this.buildChangelogRows();
-
-		changelogOverlayOpen = true;
-		changelogOverlayScroll.resetAll();
-		changelogOverlayScroll.setScrollPosition(0.0F);
-	}
-
-	public void closeChangelogOverlay() {
-		changelogOverlayOpen = false;
-	}
-
-	private void buildChangelogRows() {
-
-		NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
-
-		changelogRows.clear();
-
-		float maxWidth = Math.max(120F, (this.getChangelogPanelWidth() - 32F) - 46F - 10F - 16F);
-
-		ChangelogType currentType = null;
-		int sectionStart = 0;
-
-		for(Changelog changelog : Mix.getInstance().getChangelogManager().getChangelogs()) {
-
-			// 换类型时插一行分组标题，之前的条目补上"这是第几组"
-			if(currentType == null || changelog.getType() != currentType) {
-
-				currentType = changelog.getType();
-				sectionStart = changelogRows.size();
-
-				changelogRows.add(new ChangelogRow(currentType));
-			}
-
-			ArrayList<String> lines = this.wrapText(nvg, changelog.getText(), 10.5F, Fonts.REGULAR, maxWidth);
-			changelogRows.add(new ChangelogRow(changelog, lines.toArray(new String[0])));
-		}
-	}
-
-	private float getChangelogPanelWidth() {
-		return Math.min(560F, width * 0.62F);
-	}
-
-	private float getChangelogPanelHeight() {
-		return Math.min(440F, height * 0.76F);
-	}
-
-	private float getChangelogPanelX() {
-		return x + ((width - this.getChangelogPanelWidth()) / 2F);
-	}
-
-	private float getChangelogPanelY() {
-		return y + ((height - this.getChangelogPanelHeight()) / 2F);
-	}
-
-	// NanoVG 没有自动换行，这里按实际字宽逐字符折行（中文没有空格可断，只能按字符来）
-	private ArrayList<String> wrapText(NanoVGManager nvg, String text, float size, Font font, float maxWidth) {
-
-		ArrayList<String> lines = new ArrayList<String>();
-
-		if(text == null) {
-			return lines;
-		}
-
-		StringBuilder line = new StringBuilder();
-
-		for(int i = 0; i < text.length(); i++) {
-
-			char c = text.charAt(i);
-
-			if(c == '\n') {
-				lines.add(line.toString());
-				line.setLength(0);
-				continue;
-			}
-
-			line.append(c);
-
-			if(nvg.getTextWidth(line.toString(), size, font) > maxWidth) {
-
-				line.setLength(line.length() - 1);
-
-				if(line.length() > 0) {
-					lines.add(line.toString());
-				}
-
-				line.setLength(0);
-				line.append(c);
-			}
-		}
-
-		if(line.length() > 0) {
-			lines.add(line.toString());
-		}
-
-		if(lines.isEmpty()) {
-			lines.add("");
-		}
-
-		return lines;
-	}
-
-	private void drawChangelogOverlay() {
-
-		NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
-
-		changelogOverlayAnimation.setAnimation(changelogOverlayOpen ? 1.0F : 0.0F, 22);
-
-		float animation = changelogOverlayAnimation.getValue();
-
-		if(animation < 0.01F) {
-			return;
-		}
-
-		float panelWidth = this.getChangelogPanelWidth();
-		float panelHeight = this.getChangelogPanelHeight();
-		float panelX = this.getChangelogPanelX();
-		float panelY = this.getChangelogPanelY();
-
-		// 背景压暗
-		nvg.drawRoundedRect(x, y, width, height, 18, new Color(0, 0, 0, (int) (64F * Math.min(1.0F, animation))));
-
-		nvg.setAlpha(animation);
-
-		GlassSurface.draw(nvg, panelX, panelY, panelWidth, panelHeight, 16, 0F, 0F);
-
-		// 标题
-		nvg.drawText(TranslateText.CHANGELOG.getText(), panelX + 20F, panelY + 18F, ModMenuTheme.onSurface(), 17F, Fonts.DEMIBOLD);
-		nvg.drawText("changelog.txt", panelX + 20F, panelY + 41F, ModMenuTheme.onSurfaceVariant(), 9F, Fonts.REGULAR);
-
-		// 关闭按钮
-		float closeSize = 26F;
-		float closeX = panelX + panelWidth - 20F - closeSize;
-		float closeY = panelY + 16F;
-
-		GlassSurface.drawNested(nvg, closeX, closeY, closeSize, closeSize, closeSize / 2F,
-				0F, 0F);
-		nvg.drawCenteredTextMid(Icon.X, closeX + (closeSize / 2F), closeY + (closeSize / 2F), ModMenuTheme.onSurface(), 12F, Fonts.ICON);
-
-		nvg.drawRect(panelX + 16F, panelY + 58F, panelWidth - 32F, 1, ModMenuTheme.outlineVariant());
-
-		float listX = panelX + 16F;
-		float listY = panelY + 70F;
-		float listWidth = panelWidth - 32F;
-		float listHeight = Math.max(40F, (panelY + panelHeight - 16F) - listY);
-
-		float contentHeight = 0F;
-
-		for(ChangelogRow row : changelogRows) {
-			contentHeight += row.height;
-		}
-
-		changelogOverlayScroll.setMaxScroll(Math.max(0F, contentHeight - listHeight));
-
-		nvg.save();
-		nvg.scissor(listX, listY, listWidth, listHeight);
-
-		float rowY = listY + changelogOverlayScroll.getValue();
-
-		for(ChangelogRow row : changelogRows) {
-
-			if(rowY + row.height >= listY && rowY <= listY + listHeight) {
-
-				if(row.isHeader()) {
-
-					// 分组标题：左侧一条短色条 + 类型名，比条目略小、颜色用次要色
-					Color headerColor = row.getHeaderColor();
-
-					nvg.drawRoundedRect(listX, rowY + 9F, 3F, 8F, 1.5F, headerColor);
-					nvg.drawText(row.header, listX + 9F, rowY + 6F, ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.DEMIBOLD);
-
-				} else {
-
-					float badgeWidth = 46F;
-
-					nvg.drawRoundedRect(listX, rowY + 2F, badgeWidth, 14F, 7F, row.changelog.getType().getColor());
-					nvg.drawCenteredText(row.changelog.getType().getText(), listX + (badgeWidth / 2F), rowY + 4F, Color.WHITE, 8F, Fonts.MEDIUM);
-
-					float textX = listX + badgeWidth + 10F;
-					float lineY = rowY + 2F;
-
-					for(String line : row.lines) {
-						nvg.drawText(line, textX, lineY, ModMenuTheme.onSurface(), 10.5F, Fonts.REGULAR);
-						lineY += 13F;
-					}
-				}
-			}
-
-			rowY += row.height;
-		}
-
-		nvg.restore();
-
-		// 滚动条
-		if(contentHeight > listHeight && contentHeight > 0F) {
-
-			float maxScroll = contentHeight - listHeight;
-			float progress = Math.min(1F, Math.max(0F, (-changelogOverlayScroll.getValue()) / maxScroll));
-			float barHeight = Math.max(28F, listHeight * (listHeight / contentHeight));
-			float barY = listY + ((listHeight - barHeight) * progress);
-
-			nvg.drawRoundedRect(panelX + panelWidth - 9F, listY, 3F, listHeight, 1.5F, ModMenuTheme.applyAlpha(ModMenuTheme.onSurfaceVariant(), 45));
-			nvg.drawRoundedRect(panelX + panelWidth - 9F, barY, 3F, barHeight, 1.5F, ModMenuTheme.applyAlpha(ModMenuTheme.onSurfaceVariant(), 170));
-		}
-
-		nvg.setAlpha(1.0F);
-	}
-
-
-	private class ChangelogRow {
-
-		// 条目行用 changelog/lines；分组标题行只填 header/headerType，changelog 为 null
-		private Changelog changelog;
-		private String[] lines;
-		private String header;
-		private ChangelogType headerType;
-		private float height;
-
-		private ChangelogRow(Changelog changelog, String[] lines) {
-			this.changelog = changelog;
-			this.lines = lines;
-			this.height = Math.max(20F, (lines.length * 13F) + 6F);
-		}
-
-		private ChangelogRow(ChangelogType type) {
-			this.headerType = type;
-			this.header = type.getText();
-			this.lines = new String[0];
-			this.height = 26F;
-		}
-
-		private boolean isHeader() {
-			return this.header != null;
-		}
-
-		private Color getHeaderColor() {
-			return this.headerType == null ? ModMenuTheme.onSurfaceVariant() : this.headerType.getColor();
-		}
-	}
-
 	@Override
 	public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
 
@@ -875,26 +608,6 @@ public class GuiModMenu extends GuiScreen {
 		int screenMouseY = mouseY;
 		mouseX = toDesignX(mouseX);
 		mouseY = toDesignY(mouseY);
-
-		if(changelogOverlayOpen) {
-
-			float panelWidth = this.getChangelogPanelWidth();
-			float panelHeight = this.getChangelogPanelHeight();
-			float panelX = this.getChangelogPanelX();
-			float panelY = this.getChangelogPanelY();
-
-			if(mouseButton == 0 && MouseUtils.isInside(mouseX, mouseY, panelX + panelWidth - 46F, panelY + 16F, 26F, 26F)) {
-				closeChangelogOverlay();
-				return;
-			}
-
-			// 点面板外任意位置关闭
-			if(!MouseUtils.isInside(mouseX, mouseY, panelX, panelY, panelWidth, panelHeight)) {
-				closeChangelogOverlay();
-			}
-
-			return;
-		}
 
 		float offsetY = y + 92;
 		float navPitch = Math.max(43F, Math.min(56F, (height - 196F) / Math.max(1F, categories.size())));
@@ -940,10 +653,6 @@ public class GuiModMenu extends GuiScreen {
 
 	@Override
 	public void mouseReleased(int mouseX, int mouseY, int mouseButton) {
-		if(changelogOverlayOpen) {
-			return;
-		}
-
 		// Always forward the release: sliders/pickers that were dragged have to clear
 		// their drag state even when the cursor leaves the content rectangle.
 		currentCategory.mouseReleased(toDesignX(mouseX), toDesignY(mouseY), mouseButton);
@@ -951,15 +660,6 @@ public class GuiModMenu extends GuiScreen {
 
 	@Override
 	public void keyTyped(char typedChar, int keyCode) {
-
-		if(changelogOverlayOpen) {
-
-			if(keyCode == Keyboard.KEY_ESCAPE) {
-				closeChangelogOverlay();
-			}
-
-			return;
-		}
 
 		// 分类自己有没有正在编辑的输入框？必须在 keyTyped 之前问：
 		// keyTyped 里 ESC 会把搜索框失焦，问完再判就永远是 false，菜单会跟着一起关掉。
