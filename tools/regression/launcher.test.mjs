@@ -128,7 +128,7 @@ async function launcher(t, overrides = {}) {
     './auth.js': { ensureSession: async value => value, ...overrides.auth },
     './forge.js': { status: () => ({}), ensure: async () => {}, verify: async () => ({ checked: 1, repaired: 0, remaining: 0, unverified: 0, total: 1, issues: [] }), FORGE_VERSION: 'fixture', ...overrides.forge },
     './fabric-vulkan.js': {
-      status: () => ({ installed: true, java25Ready: true, loaderVersion: '0.20.1', renderer: 'vulkan', rendererVersion: '0.1.0+mc1.8.9' }),
+      status: () => ({ installed: true, java25Ready: true, loaderVersion: '0.20.1', renderer: 'argentum-opengl', rendererVersion: '1.1.0+mc1.8.9' }),
       ensure: async () => ({
         java: { executable: 'C:\\fixture\\java25\\bin\\javaw.exe', cli: 'C:\\fixture\\java25\\bin\\java.exe', major: 25, version: '25.0.5.1' },
         classpath: 'C:\\fixture\\fabric-loader.jar;C:\\fixture\\1.8.9.jar',
@@ -817,7 +817,7 @@ test('per-profile runtime and isolated game folder reach Java stdin without movi
   assert.ok(config.gameDir.startsWith(path.join(f.work, 'instances')));
 });
 
-test('Fabric Vulkan loader launches Java 25 KnotClient directly with isolated mods-fabric and renderer mods', async t => {
+test('Fabric/Ornithe loader launches Java 25 KnotClient directly with isolated mods-fabric and managed runtime mods', async t => {
   const spawned = [];
   const f = await launcher(t, {
     fabricVulkan: {

@@ -19,10 +19,11 @@ import * as fabricVulkan from '../launcher-desktop/electron/fabric-vulkan.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const keep = process.argv.includes('--keep-game-dir');
-const workDir = path.join(root, '.tmp', 'ornithe-selfcheck');
+const compact = process.argv.includes('--compact');
+const workDir = path.join(root, '.tmp', compact ? 'ornithe-selfcheck-compact' : 'ornithe-selfcheck');
 const gameDir = path.join(workDir, 'game');
 const modsDir = path.join(gameDir, 'mods-fabric');
-const evidenceDir = path.join(root, 'build', 'qa', 'ornithe-phase2');
+const evidenceDir = path.join(root, 'build', 'qa', 'fabric-ui', compact ? 'compact' : 'standard');
 
 const modJar = path.join(root, 'build', 'dist', 'MixClient-ornithe.jar');
 if (!fs.existsSync(modJar)) {
@@ -46,8 +47,8 @@ const spec = fabricVulkan.buildLaunchSpec({
   modsDir,
   username: 'MixSmoke',
   ramMb: 2048,
-  width: 1280,
-  height: 720
+  width: compact ? 640 : 1280,
+  height: compact ? 400 : 720
 });
 spec.args.splice(spec.args.indexOf(fabricVulkan.MAIN_CLASS), 0, '-Dmixclient.ornithe.selfcheck=true');
 
@@ -61,8 +62,8 @@ console.log(`spawned pid=${child.pid} java=${spec.executable}`);
 const logFile = path.join(gameDir, 'logs', 'latest.log');
 const markers = {
   entrypoint: /\[MixClient\] MixLite ready/,
-  mainmenu: /\[MixClient\] main menu \(Ornithe\)/,
-  modmenu: /\[MixClient\] mod menu opened/,
+  mainmenu: /\[MixClient\] main menu \((Ornithe|Vulkan|Sodium)\)/,
+  modmenu: /\[MixClient\] mod menu (opened|\((Ornithe|Vulkan|Sodium)\))/,
   module: /\[MixClient\] module Clock -> on/,
   hud: /\[selfcheck\] HUD drawn in world/,
   ok: /MIXCLIENT_ORNITHE_SELFCHECK_OK/
@@ -98,7 +99,8 @@ for (const name of shots) {
 console.log('--- markers ---', JSON.stringify(seen));
 console.log('--- screenshots ---', shots.join(', ') || '(none)');
 console.log(`--- evidence --- ${evidenceDir}`);
-if (!seen.ok || shots.length < 4) {
+const expectedShots = ['fabric-main-menu.png', 'fabric-module-list.png', 'fabric-module-inspector.png', 'fabric-hud.png', 'fabric-hud-editor.png'];
+if (!Object.values(seen).every(Boolean) || !expectedShots.every((name) => shots.includes(name))) {
   const text = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
   console.error(text.split(/\r?\n/).slice(-30).join('\n'));
   process.exit(1);

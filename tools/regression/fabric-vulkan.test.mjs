@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  ARGENTUM_RENDERER_VERSION,
   buildLaunchSpec,
   CLASSPATH_LIBRARIES,
   FABRIC_LOADER_VERSION,
@@ -14,7 +15,8 @@ import {
   offlineUuid,
   parseJavaMajor,
   reposFor,
-  VULKAN_RUNTIME_MODS
+  FABRIC_RUNTIME_MODS,
+  status
 } from '../../launcher-desktop/electron/fabric-vulkan.js';
 
 test('parseJavaMajor parses Java 8, 17, 21 and 25 version banners accurately', () => {
@@ -24,17 +26,20 @@ test('parseJavaMajor parses Java 8, 17, 21 and 25 version banners accurately', (
   assert.equal(parseJavaMajor('invalid banner'), -1);
 });
 
-test('pinned Fabric Vulkan manifest includes Java 25, Fabric Loader 0.20.1, Ornithe Calamus and SHA-512 Astatine/Pylon stack', () => {
+test('pinned Fabric OpenGL Sodium manifest includes Java 25, Fabric Loader 0.20.1, Ornithe Calamus and SHA-512 Argentum/Pylon stack', () => {
   assert.equal(FABRIC_LOADER_VERSION, '0.20.1');
+  assert.equal(ARGENTUM_RENDERER_VERSION, '1.1.0+mc1.8.9');
+  assert.equal(status().renderer, 'argentum-opengl');
+  assert.equal(status().rendererVersion, ARGENTUM_RENDERER_VERSION);
   assert.match(JAVA25_PINNED.sha256, /^[a-f0-9]{64}$/);
   assert.ok(CLASSPATH_LIBRARIES.some(entry => entry.includes('net/fabricmc/fabric-loader/0.20.1/')));
   assert.ok(CLASSPATH_LIBRARIES.some(entry => entry.includes('net/ornithemc/calamus-intermediary-gen2/1.8.9/')));
   assert.equal(NATIVE_LIBRARIES.length, 2);
-  const ids = VULKAN_RUNTIME_MODS.map(mod => mod.id);
-  for (const required of ['astatine', 'pylon', 'fabric-language-kotlin', 'ornithe-standard-libraries', 'soundfix']) {
-    assert.ok(ids.includes(required), `missing required Vulkan runtime mod: ${required}`);
+  const ids = FABRIC_RUNTIME_MODS.map(mod => mod.id);
+  for (const required of ['argentum', 'pylon', 'fabric-language-kotlin', 'ornithe-standard-libraries', 'soundfix']) {
+    assert.ok(ids.includes(required), `missing required Fabric runtime mod: ${required}`);
   }
-  for (const mod of VULKAN_RUNTIME_MODS) {
+  for (const mod of FABRIC_RUNTIME_MODS) {
     assert.match(mod.sha512, /^[a-f0-9]{128}$/, `invalid SHA-512 on ${mod.file}`);
     assert.ok(mod.url.startsWith('https://'), `non-HTTPS URL on ${mod.file}`);
   }
@@ -68,6 +73,8 @@ test('buildLaunchSpec constructs KnotClient command with isolated mods-fabric, a
   assert.equal(spec.executable, 'C:\\mix\\java25\\bin\\javaw.exe');
   assert.equal(spec.cwd, 'C:\\mix\\game');
   assert.ok(spec.args.includes('-Dfabric.gameVersion=1.8.9'));
+  assert.ok(spec.args.includes('--add-exports=jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED'));
+  assert.ok(spec.args.includes('--add-opens=java.base/java.nio=ALL-UNNAMED'));
   assert.ok(spec.args.includes('-Dfabric.modsFolder=C:\\mix\\game\\mods-fabric'));
   assert.ok(spec.args.includes('-Dfabric.addMods=C:\\mix\\renderer-mods'));
   assert.ok(spec.args.includes('-Xms4096m'));
