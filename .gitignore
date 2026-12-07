@@ -71,3 +71,13 @@ Thumbs.db
 
 # Local JDK 25 override for the Ornithe subproject (never commit a machine path)
 /mixclient-ornithe/gradle.local.properties
+
+# --- Local editor / tool state ---
+.vscode/
+/mixclient-ornithe/.codegpt-game.json
+
+# --- Large video assets stay out of history ---
+# menu_bg.mvb is a ~30 MB pre-rendered main-menu background. Binary of that
+# size does not delta-compress, so it is rebuilt/regenerated locally instead of
+# being carried in every clone.
+*.mvb
