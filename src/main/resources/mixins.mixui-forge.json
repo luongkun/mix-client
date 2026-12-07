@@ -101,7 +101,6 @@
       "tileentity.MixinTileEntityRendererDispatcher",
       "tileentity.MixinTileEntitySkullRenderer",
       "util.MixinMouseHelper",
-      "util.MixinNBTTagString",
       "util.MixinScreenshotHelper",
       "vertex.MixinVertexBuffer",
       "vertex.MixinVertexFormat",
