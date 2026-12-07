@@ -11,9 +11,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Same contract as the Forge build's
- * {@code mix.client.mixui.injection.mixin.mixins.gui.MixinGuiMainMenu}:
- * when vanilla finishes building its main menu, Mix Client replaces the screen.
+ * When vanilla finishes building its main menu, Mix Client opens the Ornithe
+ * {@link GuiMixMainMenuLite}.
  */
 @Mixin(GuiMainMenu.class)
 public abstract class MixinGuiMainMenu {

@@ -3,7 +3,7 @@
   "id": "mixclient",
   "version": "${version}",
   "name": "Mix Client",
-  "description": "Mix Client in-game interface (MixUI) on OrnitheMC 1.8.9 + Fabric Loader, shared with the Forge build.",
+  "description": "Mix Client for Ornithe/Fabric 1.8.9 with the Argentum OpenGL renderer.",
   "authors": [
     "Mix Client"
   ],

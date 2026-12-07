@@ -2,8 +2,11 @@ package mix.client.ornithe.debug;
 
 import java.io.File;
 
+import org.lwjgl.input.Keyboard;
+
 import mix.client.ornithe.MixClientOrnithe;
 import mix.client.ornithe.MixLite;
+import mix.client.ornithe.gui.GuiEditHudLite;
 import mix.client.ornithe.gui.GuiMixMainMenuLite;
 import mix.client.ornithe.gui.GuiModMenuLite;
 import net.minecraft.client.Minecraft;
@@ -17,7 +20,7 @@ import net.minecraft.world.WorldType;
  *
  * <p>Drives the ported group the way a player would — main menu, RShift panel,
  * toggling a module, then a flat world for the HUD — and saves a screenshot at
- * each step so the Vulkan run leaves visual evidence instead of just a green
+ * each step so the Argentum/OpenGL run leaves visual evidence instead of just a green
  * build. Ends with {@code MIXCLIENT_ORNITHE_SELFCHECK_OK} and shuts the client
  * down, so a harness can wait on the marker.</p>
  */
@@ -29,11 +32,69 @@ public final class SelfCheck {
     private static final int TOGGLE_STEP = 80;
     private static final int WORLD_STEP = 100;
     private static final int HUD_STEP = 260;
-    private static final int FINISH_STEP = 300;
+    private static final int EDITOR_STEP = 280;
+    private static final int DRAG_STEP = 290;
+    private static final int FINISH_STEP = 320;
 
     private static int step;
     private static boolean started;
     private static boolean hudLogged;
+    private static boolean inspectorVerified;
+    private static boolean editorVerified;
+    private static EditorProbe editor;
+
+    private static final class MenuProbe extends GuiModMenuLite {
+        private int screenX(float designX) {
+            float s = Math.max(0.28f, Math.min(0.95f, Math.min((width * 0.78f) / 760f, (height * 0.78f) / 468f)));
+            float ox = (width - 760f * s) * 0.5f;
+            return Math.round(ox + designX * s);
+        }
+
+        private int screenY(float designY) {
+            float s = Math.max(0.28f, Math.min(0.95f, Math.min((width * 0.78f) / 760f, (height * 0.78f) / 468f)));
+            float oy = (height - 468f * s) * 0.5f;
+            return Math.round(oy + designY * s);
+        }
+
+        void searchClock() {
+            mouseClicked(screenX(414f), screenY(25f), 0);
+            for (char ch : "clock".toCharArray()) keyTyped(ch, 0);
+        }
+
+        void selectClock() {
+            /* Left-click first Silent 4-col card's bottom Enabled/Disabled pill toggles Clock on */
+            mouseClicked(screenX(161f), screenY(182f), 0);
+        }
+
+        void toggleClock() {
+            /* Right-click first compact 4-col matte card opens Clock Settings inspector */
+            mouseClicked(screenX(161f), screenY(146f), 1);
+        }
+    }
+
+    private static final class EditorProbe extends GuiEditHudLite {
+        EditorProbe(GuiScreen returnScreen) {
+            super(returnScreen);
+        }
+
+        boolean dragClock(Minecraft mc) {
+            MixLite mix = MixLite.get();
+            int[] size = mix.measureWidget(mc, MixLite.Module.CLOCK);
+            int x = mix.widgetX(MixLite.Module.CLOCK);
+            int y = mix.widgetY(MixLite.Module.CLOCK);
+            int targetX = (width - size[0]) / 2;
+            mouseClicked(x + 3, y + 3, 0);
+            mouseClickMove(targetX + 5, y + 5, 0, 16);
+            boolean snapped = mix.widgetX(MixLite.Module.CLOCK) == targetX;
+            mouseReleased(targetX + 5, y + 5, 0);
+            keyTyped('\0', Keyboard.KEY_RIGHT);
+            return snapped && mix.widgetX(MixLite.Module.CLOCK) == targetX + 1;
+        }
+
+        void finish() {
+            mouseClicked(doneButtonCenterX(), doneButtonCenterY(), 0);
+        }
+    }
 
     private SelfCheck() {
     }
@@ -54,16 +115,21 @@ public final class SelfCheck {
         step++;
 
         if (step == MENU_STEP) {
-            if (!(mc.currentScreen instanceof GuiMixMainMenuLite)) {
-                mc.displayGuiScreen(new GuiMixMainMenuLite());
-            }
-            shot(mc, "ornithe-2.2-mainmenu");
+            if (!(mc.currentScreen instanceof GuiMixMainMenuLite)) return;
+            shot(mc, "fabric-main-menu");
         } else if (step == MODMENU_STEP) {
-            mc.displayGuiScreen(new GuiModMenuLite());
-            shot(mc, "ornithe-2.2-modmenu");
-        } else if (step == TOGGLE_STEP) {
-            MixLite.get().toggle(MixLite.Module.CLOCK);
-            shot(mc, "ornithe-2.2-modmenu-toggled");
+            mc.displayGuiScreen(new MenuProbe());
+        } else if (step == MODMENU_STEP + 5 && mc.currentScreen instanceof MenuProbe) {
+            shot(mc, "fabric-module-list");
+            ((MenuProbe) mc.currentScreen).searchClock();
+        } else if (step == MODMENU_STEP + 10 && mc.currentScreen instanceof MenuProbe) {
+            ((MenuProbe) mc.currentScreen).selectClock();
+        } else if (step == TOGGLE_STEP && mc.currentScreen instanceof MenuProbe) {
+            ((MenuProbe) mc.currentScreen).toggleClock();
+            inspectorVerified = MixLite.get().isEnabled(MixLite.Module.CLOCK);
+            MixClientOrnithe.LOGGER.info("[selfcheck] search and inspector toggle={}", inspectorVerified);
+        } else if (step == TOGGLE_STEP + 5) {
+            shot(mc, "fabric-module-inspector");
         } else if (step == WORLD_STEP) {
             launchFlatWorld(mc);
         } else if (step == HUD_STEP) {
@@ -71,9 +137,20 @@ public final class SelfCheck {
                re-opens GuiIngameMenu. Clear the screen field directly for one clean
                HUD frame instead of fighting the focus handshake. */
             mc.currentScreen = null;
-            shot(mc, "ornithe-2.2-hud");
+            shot(mc, "fabric-hud");
+        } else if (step == EDITOR_STEP && mc.theWorld != null) {
+            editor = new EditorProbe(new GuiModMenuLite());
+            mc.displayGuiScreen(editor);
+        } else if (step == DRAG_STEP && mc.currentScreen == editor && editor != null) {
+            editorVerified = editor.dragClock(mc);
+        } else if (step == DRAG_STEP + 5 && mc.currentScreen == editor && editor != null) {
+            shot(mc, "fabric-hud-editor");
+        } else if (step == DRAG_STEP + 10 && mc.currentScreen == editor && editor != null) {
+            editor.finish();
+            editorVerified &= mc.currentScreen instanceof GuiModMenuLite;
+            MixClientOrnithe.LOGGER.info("[selfcheck] HUD editor snap, nudge and return={}", editorVerified);
         } else if (step == FINISH_STEP) {
-            boolean ok = hudLogged;
+            boolean ok = hudLogged && inspectorVerified && editorVerified;
             MixClientOrnithe.LOGGER.info("[selfcheck] modules={} hudDrawn={} world={}",
                     MixLite.get().enabledSummary(), hudLogged, mc.theWorld != null);
             if (ok) {
