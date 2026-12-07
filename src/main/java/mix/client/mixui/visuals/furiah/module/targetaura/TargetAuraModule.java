@@ -228,6 +228,10 @@ public final class TargetAuraModule extends Module {
       return this.previews;
    }
 
+   public int drawCardAtlas(List<EffectType> shown, int w, int h, int[] cells) {
+      return this.previews.drawCards(shown, w, h, cells);
+   }
+
    @Override
    public Module.StartingLooks startingLooks() {
       return this.looks;

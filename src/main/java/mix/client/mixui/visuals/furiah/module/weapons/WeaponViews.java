@@ -70,6 +70,10 @@ final class WeaponViews {
       return this.drawCards(this.cardAtlas, cards, w, h);
    }
 
+   int cardAtlasRows() {
+      return Math.max(1, this.cardAtlas.rows);
+   }
+
    int drawTiles(List<WeaponViews.Card> cards, int w, int h) {
       return this.drawCards(this.tileAtlas, cards, w, h);
    }

@@ -20,8 +20,11 @@ import mix.client.mixui.management.nanovg.font.Icon;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.mouse.Scroll;
 import mix.client.mixui.utils.render.GlassSurface;
+import mix.client.mixui.visuals.furiah.core.FuriahLivePreviewStage;
 import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
 import mix.client.mixui.visuals.furiah.module.Module;
+import mix.client.mixui.visuals.furiah.module.glow.GlowModule;
+import mix.client.mixui.visuals.furiah.setting.PresetSetting;
 import mix.client.mixui.visuals.furiah.module.particles.ImageAssignmentSetting;
 import mix.client.mixui.visuals.furiah.module.particles.LibraryImageSetting;
 import mix.client.mixui.visuals.furiah.module.particles.ParticlesModule;
@@ -50,6 +53,14 @@ public final class FuriahSettingsPanel {
     private Rect closeButton;
     private Rect resetButton;
     private Rect imageFolderButton;
+    private Rect previewRect;
+    private Rect replayButton;
+    private Rect enableToggle;
+    private Rect burstButton;
+    private final Map<String, Rect> presetChips = new HashMap<String, Rect>();
+    private Module inlineModule;
+    private boolean orbitDragging;
+    private int lastOrbitX, lastOrbitY;
 
     public boolean isOpen() {
         return module != null;
@@ -61,9 +72,16 @@ public final class FuriahSettingsPanel {
         this.colorDragging = null;
         this.colorDragKey = null;
         this.textEditing = null;
+        this.orbitDragging = false;
+        this.previewRect = null;
+        this.replayButton = null;
         scroll.resetAll();
         rows.clear();
         sliders.clear();
+        FuriahLivePreviewStage.resetOrbit();
+        if (module != null && module.hasPreview()) {
+            module.restartPreview();
+        }
     }
 
     public void close() {
@@ -72,9 +90,18 @@ public final class FuriahSettingsPanel {
         colorDragging = null;
         colorDragKey = null;
         textEditing = null;
+        orbitDragging = false;
+        previewRect = null;
+        replayButton = null;
         rows.clear();
         sliders.clear();
         colorSliders.clear();
+    }
+
+    public void preRender() {
+        if (module != null && FuriahLivePreviewStage.supportsBigPreview(module)) {
+            FuriahLivePreviewStage.renderBig(module, 480, 520);
+        }
     }
 
     public void draw(NanoVGManager nvg, int mouseX, int mouseY, float partialTicks,
@@ -82,8 +109,11 @@ public final class FuriahSettingsPanel {
         if (module == null) {
             return;
         }
-        panelWidth = Math.min(540F, categoryWidth - 40F);
-        panelHeight = Math.min(440F, categoryHeight - 40F);
+        boolean hasLivePreview = FuriahLivePreviewStage.supportsBigPreview(module);
+        panelWidth = hasLivePreview
+                ? Math.min(760F, categoryWidth - 32F)
+                : Math.min(540F, categoryWidth - 40F);
+        panelHeight = Math.min(460F, categoryHeight - 36F);
         panelX = categoryX + (categoryWidth - panelWidth) / 2F;
         panelY = categoryY + (categoryHeight - panelHeight) / 2F;
         closeButton = new Rect(panelX + panelWidth - 40F, panelY + 16F, 24F, 24F);
@@ -106,6 +136,64 @@ public final class FuriahSettingsPanel {
         }
         drawButton(nvg, closeButton, Icon.X, true);
 
+        float viewportY = panelY + 66F;
+        float viewportHeight = panelHeight - 84F;
+
+        float settingsClipX = panelX + 12F;
+        float settingsClipW = panelWidth - 24F;
+        float rowX = panelX + 16F;
+        float rowW = panelWidth - 32F;
+
+        if (hasLivePreview) {
+            float previewColW = Math.min(252F, panelWidth * 0.36F);
+            float previewH = viewportHeight - 40F;
+            previewRect = new Rect(panelX + 16F, viewportY + 4F, previewColW, previewH);
+            replayButton = new Rect(previewRect.x, previewRect.y + previewRect.height + 8F, previewRect.width, 26F);
+
+            if (orbitDragging) {
+                if (Mouse.isButtonDown(0)) {
+                    int dx = mouseX - lastOrbitX;
+                    int dy = mouseY - lastOrbitY;
+                    if (dx != 0 || dy != 0) {
+                        FuriahLivePreviewStage.orbit(module, dx, dy);
+                        lastOrbitX = mouseX;
+                        lastOrbitY = mouseY;
+                    }
+                } else {
+                    orbitDragging = false;
+                }
+            }
+
+            nvg.drawRoundedRect(previewRect.x, previewRect.y, previewRect.width, previewRect.height,
+                    12F, new Color(12, 16, 24, 240));
+            FuriahLivePreviewStage.drawTexture(
+                    nvg,
+                    FuriahLivePreviewStage.getLastBigTexId(),
+                    FuriahLivePreviewStage.getLastBigTexW(),
+                    FuriahLivePreviewStage.getLastBigTexH(),
+                    previewRect.x, previewRect.y, previewRect.width, previewRect.height, 12F);
+            nvg.drawOutlineRoundedRect(previewRect.x, previewRect.y, previewRect.width, previewRect.height,
+                    12F, 1.0F, ModMenuTheme.outline());
+            nvg.drawRoundedRect(previewRect.x + 8F, previewRect.y + 8F, 52F, 16F, 5F, new Color(10, 14, 22, 175));
+            nvg.drawCenteredTextMid("LIVE 3D", previewRect.x + 34F, previewRect.y + 16F,
+                    new Color(235, 242, 255), 7.5F, Fonts.DEMIBOLD);
+            nvg.drawCenteredTextMid("Drag to rotate", previewRect.x + previewRect.width / 2F,
+                    previewRect.y + previewRect.height - 11F, new Color(210, 220, 235, 175), 8F, Fonts.REGULAR);
+
+            String[] tests = module.getPreviewTests();
+            String replayLabel = (tests != null && tests.length > 0) ? tests[0] : "Replay Preview";
+            drawButton(nvg, replayButton, replayLabel, false);
+
+            settingsClipX = previewRect.x + previewRect.width + 10F;
+            settingsClipW = panelX + panelWidth - 12F - settingsClipX;
+            rowX = settingsClipX + 4F;
+            rowW = settingsClipW - 8F;
+        } else {
+            previewRect = null;
+            replayButton = null;
+            orbitDragging = false;
+        }
+
         List<Setting> settings = new ArrayList<Setting>();
         for (Setting setting : module.getSettings()) {
             if (!"enabled".equals(setting.getId()) && !(setting instanceof WidgetSetting)
@@ -113,15 +201,13 @@ public final class FuriahSettingsPanel {
                 settings.add(setting);
             }
         }
-        float viewportY = panelY + 66F;
-        float viewportHeight = panelHeight - 84F;
         float contentHeight = 0F;
         for (Setting setting : settings) {
             contentHeight += height(setting) + 8F;
         }
         scroll.setMaxScroll(Math.max(0F, contentHeight - viewportHeight));
-        if (MouseUtils.isInside(mouseX, mouseY, panelX + 12F, viewportY,
-                panelWidth - 24F, viewportHeight)) {
+        if (MouseUtils.isInside(mouseX, mouseY, settingsClipX, viewportY,
+                settingsClipW, viewportHeight)) {
             scroll.onScroll();
         }
         scroll.onAnimation();
@@ -131,18 +217,252 @@ public final class FuriahSettingsPanel {
         sliders.clear();
         colorSliders.clear();
         nvg.save();
-        nvg.scissor(panelX + 12F, viewportY, panelWidth - 24F, viewportHeight);
+        nvg.scissor(settingsClipX, viewportY, settingsClipW, viewportHeight);
         nvg.translate(0F, scroll.getValue());
         float y = viewportY + 4F;
         for (Setting setting : settings) {
             float h = height(setting);
-            Rect row = new Rect(panelX + 16F, y, panelWidth - 32F, h);
+            Rect row = new Rect(rowX, y, rowW, h);
             rows.put(setting, row);
             GlassSurface.drawNested(nvg, row.x, row.y, row.width, row.height, 10F, 0F, 0F);
             drawSetting(nvg, setting, row, mouseX, mouseY);
             y += h + 8F;
         }
         nvg.restore();
+    }
+
+    public boolean isTextEditing() {
+        return textEditing != null;
+    }
+
+    /**
+     * Renders the module's settings directly inside a Cosmetics tab (no popup modal),
+     * matching the original Furiah's Visuals layout for Particles & Glow.
+     */
+    public void drawInline(NanoVGManager nvg, Module target, int mouseX, int mouseY, float partialTicks,
+                           float areaX, float areaY, float areaWidth, float areaHeight) {
+        if (target == null) {
+            return;
+        }
+        if (inlineModule != target) {
+            inlineModule = target;
+            module = target;
+            dragging = null;
+            colorDragging = null;
+            colorDragKey = null;
+            textEditing = null;
+            scroll.resetAll();
+        } else {
+            module = target;
+        }
+
+        panelX = areaX;
+        panelY = areaY;
+        panelWidth = areaWidth;
+        panelHeight = areaHeight;
+        closeButton = null;
+        previewRect = null;
+        replayButton = null;
+
+        List<Setting> settings = new ArrayList<Setting>();
+        for (Setting setting : target.getSettings()) {
+            if (!"enabled".equals(setting.getId()) && !(setting instanceof WidgetSetting)
+                    && setting.showInMenu() && setting.isVisible()) {
+                settings.add(setting);
+            }
+        }
+
+        float rowX = areaX + 4F;
+        float rowW = areaWidth - 8F;
+
+        // Pre-compute total content height (header + optional preset chips + grouped settings)
+        float headerH = 44F;
+        float chipsH = 0F;
+        if (target instanceof GlowModule) {
+            List<PresetSetting.Chip> chips = ((GlowModule) target).glowPresets();
+            float cx = 0F;
+            int chipRows = chips.isEmpty() ? 0 : 1;
+            for (PresetSetting.Chip c : chips) {
+                float cw = nvg.getTextWidth(c.name, 9.5F, Fonts.MEDIUM) + 34F;
+                if (cx > 0F && cx + cw > rowW - 24F) {
+                    cx = 0F;
+                    chipRows++;
+                }
+                cx += cw + 8F;
+            }
+            if (chipRows > 0) {
+                chipsH = 26F + chipRows * 32F + 10F;
+            }
+        }
+
+        float contentH = headerH + 10F + (chipsH > 0F ? chipsH + 10F : 0F);
+        String lastGroup = null;
+        for (Setting setting : settings) {
+            String grp = setting.getGroup();
+            if (grp != null && !grp.isEmpty() && !grp.equals(lastGroup)) {
+                contentH += 22F;
+                lastGroup = grp;
+            }
+            contentH += height(setting) + 8F;
+        }
+        contentH += 12F;
+
+        scroll.setMaxScroll(Math.max(0F, contentH - areaHeight));
+        if (MouseUtils.isInside(mouseX, mouseY, areaX, areaY, areaWidth, areaHeight)) {
+            scroll.onScroll();
+        }
+        scroll.onAnimation();
+        updateDragging(mouseX);
+
+        rows.clear();
+        sliders.clear();
+        colorSliders.clear();
+        presetChips.clear();
+
+        float scrollVal = scroll.getValue();
+        float curY = areaY + 4F + scrollVal;
+
+        nvg.save();
+        nvg.intersectScissor(areaX, areaY, areaWidth, areaHeight);
+
+        // 1. Header bar: Module title + Enabled toggle + Burst/Images (Particles) + Reset
+        GlassSurface.drawNested(nvg, rowX, curY, rowW, headerH, 11F, 0F, 0F);
+        nvg.drawText(target.getName(), rowX + 14F, curY + 14F, ModMenuTheme.onSurface(), 13F, Fonts.DEMIBOLD);
+
+        float rightX = rowX + rowW - 12F;
+        // Enable toggle switch
+        enableToggle = new Rect(rightX - 42F, curY + 13F, 42F, 18F);
+        boolean on = target.isEnabled();
+        nvg.drawRoundedRect(enableToggle.x, enableToggle.y, 42F, 18F, 9F, ModMenuTheme.surfaceContainerHighest());
+        if (on) {
+            nvg.drawGradientRoundedRect(enableToggle.x, enableToggle.y, 42F, 18F, 9F,
+                    ModMenuTheme.primary(), ModMenuTheme.secondary());
+        }
+        nvg.drawRoundedRect(enableToggle.x + (on ? 24F : 3F), enableToggle.y + 3F, 12F, 12F, 6F,
+                on ? Color.WHITE : ModMenuTheme.onSurfaceVariant());
+        rightX -= 52F;
+
+        resetButton = new Rect(rightX - 64F, curY + 10F, 64F, 24F);
+        drawButton(nvg, resetButton, TranslateText.RESET.getText(), false);
+        rightX -= 72F;
+
+        if (target instanceof ParticlesModule) {
+            imageFolderButton = new Rect(rightX - 74F, curY + 10F, 74F, 24F);
+            drawButton(nvg, imageFolderButton, TranslateText.IMAGE.getText(), false);
+            rightX -= 82F;
+
+            burstButton = new Rect(rightX - 72F, curY + 10F, 72F, 24F);
+            drawButton(nvg, burstButton, "Burst", false);
+        } else {
+            imageFolderButton = null;
+            burstButton = null;
+        }
+        curY += headerH + 10F;
+
+        // 2. Preset chips for GlowModule (matching Furiah's original Glow preset chips)
+        if (target instanceof GlowModule && chipsH > 0F) {
+            GlowModule glow = (GlowModule) target;
+            GlassSurface.drawNested(nvg, rowX, curY, rowW, chipsH, 11F, 0F, 0F);
+            nvg.drawRoundedRect(rowX + 12F, curY + 11F, 5F, 5F, 2.5F, ModMenuTheme.primary());
+            nvg.drawText("PRESETS", rowX + 22F, curY + 8F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.DEMIBOLD);
+
+            float cx = rowX + 12F;
+            float cy = curY + 26F;
+            String currentPreset = glow.currentGlowPreset();
+            for (PresetSetting.Chip chip : glow.glowPresets()) {
+                float cw = nvg.getTextWidth(chip.name, 9.5F, Fonts.MEDIUM) + 34F;
+                if (cx > rowX + 12F && cx + cw > rowX + rowW - 12F) {
+                    cx = rowX + 12F;
+                    cy += 32F;
+                }
+                Rect chipRect = new Rect(cx, cy, cw, 25F);
+                presetChips.put(chip.id, chipRect);
+                boolean active = chip.id.equals(currentPreset);
+                boolean hov = MouseUtils.isInside(mouseX, mouseY, chipRect.x, chipRect.y, chipRect.width, chipRect.height);
+                nvg.drawRoundedRect(chipRect.x, chipRect.y, chipRect.width, chipRect.height, 12.5F,
+                        active ? ModMenuTheme.primaryContainer()
+                                : (hov ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainerHighest()));
+                if (active) {
+                    nvg.drawOutlineRoundedRect(chipRect.x, chipRect.y, chipRect.width, chipRect.height,
+                            12.5F, 1.3F, ModMenuTheme.primary());
+                }
+                nvg.drawRoundedRect(chipRect.x + 8F, chipRect.y + 7.5F, 10F, 10F, 5F,
+                        new Color(chip.colorA | 0xFF000000, true));
+                nvg.drawTextMid(chip.name, chipRect.x + 23F, chipRect.y + 12.5F,
+                        active ? ModMenuTheme.onPrimaryContainer() : ModMenuTheme.onSurface(),
+                        9.5F, Fonts.MEDIUM);
+                cx += cw + 8F;
+            }
+            curY += chipsH + 10F;
+        }
+
+        // 3. Grouped settings rows
+        lastGroup = null;
+        for (Setting setting : settings) {
+            String grp = setting.getGroup();
+            if (grp != null && !grp.isEmpty() && !grp.equals(lastGroup)) {
+                if (curY + 22F >= areaY && curY <= areaY + areaHeight) {
+                    nvg.drawRoundedRect(rowX + 4F, curY + 8F, 5F, 5F, 2.5F, ModMenuTheme.primary());
+                    nvg.drawText(grp.toUpperCase(), rowX + 14F, curY + 5F,
+                            ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.DEMIBOLD);
+                }
+                curY += 22F;
+                lastGroup = grp;
+            }
+            float h = height(setting);
+            Rect row = new Rect(rowX, curY, rowW, h);
+            rows.put(setting, row);
+            if (curY + h >= areaY && curY <= areaY + areaHeight) {
+                GlassSurface.drawNested(nvg, row.x, row.y, row.width, row.height, 10F, 0F, 0F);
+                drawSetting(nvg, setting, row, mouseX, mouseY);
+            }
+            curY += h + 8F;
+        }
+        nvg.restore();
+    }
+
+    public boolean mouseClickedInline(int mouseX, int mouseY, int mouseButton) {
+        if (module == null || mouseButton != 0) {
+            return false;
+        }
+        if (!MouseUtils.isInside(mouseX, mouseY, panelX, panelY, panelWidth, panelHeight)) {
+            return false;
+        }
+        if (enableToggle != null && enableToggle.contains(mouseX, mouseY)) {
+            module.setEnabled(!module.isEnabled());
+            saveSettings();
+            return true;
+        }
+        if (burstButton != null && burstButton.contains(mouseX, mouseY) && module instanceof ParticlesModule) {
+            ((ParticlesModule) module).burst();
+            return true;
+        }
+        if (imageFolderButton != null && imageFolderButton.contains(mouseX, mouseY) && module instanceof ParticlesModule) {
+            try {
+                Desktop.getDesktop().open(((ParticlesModule) module).imageFolder());
+            } catch (Exception ignored) {
+            }
+            return true;
+        }
+        if (resetButton != null && resetButton.contains(mouseX, mouseY)) {
+            module.resetToDefaults();
+            saveSettings();
+            textEditing = null;
+            return true;
+        }
+        if (module instanceof GlowModule) {
+            GlowModule glow = (GlowModule) module;
+            for (Map.Entry<String, Rect> entry : presetChips.entrySet()) {
+                if (entry.getValue().contains(mouseX, mouseY)) {
+                    glow.applyGlowPreset(entry.getKey());
+                    glow.setEnabled(true);
+                    saveSettings();
+                    return true;
+                }
+            }
+        }
+        mouseClickedRows(mouseX, mouseY);
+        return true;
     }
 
     public void mouseClicked(int mouseX, int mouseY, int mouseButton) {
@@ -166,10 +486,29 @@ public final class FuriahSettingsPanel {
             textEditing = null;
             return;
         }
+        if (previewRect != null && previewRect.contains(mouseX, mouseY)) {
+            orbitDragging = true;
+            lastOrbitX = mouseX;
+            lastOrbitY = mouseY;
+            return;
+        }
+        if (replayButton != null && replayButton.contains(mouseX, mouseY)) {
+            String[] tests = module.getPreviewTests();
+            if (tests != null && tests.length > 0) {
+                module.runPreviewTest(0);
+            } else {
+                module.restartPreview();
+            }
+            return;
+        }
         if (!MouseUtils.isInside(mouseX, mouseY, panelX, panelY, panelWidth, panelHeight)) {
             close();
             return;
         }
+        mouseClickedRows(mouseX, mouseY);
+    }
+
+    private void mouseClickedRows(int mouseX, int mouseY) {
         for (Map.Entry<Setting, Rect> entry : rows.entrySet()) {
             Setting setting = entry.getKey();
             Rect row = entry.getValue();

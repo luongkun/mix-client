@@ -288,6 +288,10 @@ public class GuiModMenu extends GuiScreen {
 		BlurUtils.setFrostInvert(UiCapture.isFrostInverted());
 		BlurUtils.drawBlurScreen(blurRadius);
 
+		if(this.currentCategory != null) {
+			this.currentCategory.preRender(designMouseX, designMouseY, partialTicks);
+		}
+
 		screenAnimation.wrap(() -> {
 			nvg.translate(screenX, screenY);
 			nvg.scale(0, 0, designScale / guiScale);
@@ -353,9 +357,11 @@ public class GuiModMenu extends GuiScreen {
 		// 的那一段会把磨砂整块盖回去，读起来就是一块白板。
 		float headerFade = headerHeight + HEADER_FROST_DEPTH + HEADER_FADE_TAIL;
 
-		GlassSurface.draw(nvg, x, y, width, height, DesignTokens.RADIUS_PANEL, 0F, 0F);
-		drawHeaderRamp(nvg, x, y, width, headerFade, 18, 18, ModMenuTheme.surface());
-		drawHeaderRamp(nvg, x, y, railWidth, headerFade, 18, 18, ModMenuTheme.surfaceContainerLow());
+		/* Silent-style clean flat shell (Light/Dark, zero glass ramp overhead) */
+		nvg.drawRoundedRect(x, y, width, height, 14F, ModMenuTheme.surface());
+		nvg.drawRoundedRectVarying(x + 1, y + 1, railWidth - 1, height - 2, 13F, 0F, 0F, 13F, ModMenuTheme.surfaceContainerLow());
+		nvg.drawOutlineRoundedRect(x, y, width, height, 14F, 1.0F, ModMenuTheme.outline());
+		nvg.drawRect(x + railWidth, y, 1.0F, height, ModMenuTheme.outlineVariant());
 		// 内容区顶边不再画任何横向分隔线：分类页顶部那座悬浮小岛本身就交代了边界，
 		// 再加一条横贯整幅的线就会和小岛拼成一整个大容器（这正是之前被吐槽的观感）。
 
@@ -365,59 +371,37 @@ public class GuiModMenu extends GuiScreen {
 		MixLogo.draw(nvg, logoX + logoSize / 2F, y + 17 + logoSize / 2F, logoSize, 1.0F);
 		nvg.drawCenteredText(instance.getVersion(), x + (railWidth / 2F), y + 17 + logoSize + 7, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.MEDIUM);
 
-		// Page header. The title keeps its own silhouette: the glow is only ever
-		// stroked around it, never filled behind it, so no new container appears.
-		float headerBreath = HeaderGlow.breath();
-
 		float titleIconX = contentX + 24;
 		float titleTextX = contentX + 50;
-		float titleGlowX = titleIconX - 8F;
-		float titleGlowY = y + HEADER_CENTER_Y - 16F;
-		float titleGlowW = (titleTextX + nvg.getTextWidth(this.currentCategory.getName(), 22, Fonts.DEMIBOLD)) - titleGlowX + 8F;
-		float titleGlowH = 32F;
-
-		titleHoverAnimation.setAnimation(MouseUtils.isInside(mouseX, mouseY, titleGlowX, titleGlowY, titleGlowW, titleGlowH) ? 1.0F : 0.0F, 14);
-
-		float titleIntensity = 0.26F + headerBreath * 0.20F + titleHoverAnimation.getValue() * 0.54F;
-
-		HeaderGlow.draw(nvg, titleGlowX, titleGlowY, titleGlowW, titleGlowH, titleGlowH / 2F, titleIntensity, ModMenuTheme.primary());
-
-		// Icon and label are placed off the same centre line. The icon glyph and the
-		// CJK label have very different glyph boxes, so both are centred by their own
-		// measured box instead of by the shared size/2 baseline offset - that offset
-		// is exactly what made the two look non-parallel.
-		nvg.drawTextMid(this.currentCategory.getIcon(), titleIconX, y + HEADER_CENTER_Y, ModMenuTheme.primary(), 18, Fonts.ICON);
+		nvg.drawTextMid(this.currentCategory.getIcon(), titleIconX, y + HEADER_CENTER_Y, ModMenuTheme.onSurface(), 18, Fonts.ICON);
 		nvg.drawTextMid(this.currentCategory.getName(), titleTextX, y + HEADER_CENTER_Y + TITLE_TEXT_INK_NUDGE, ModMenuTheme.onSurface(), 22, Fonts.DEMIBOLD);
+
+		/* Top-right Silent Light/Dark Theme toggle button */
+		float themeBtnSize = 28F;
+		float themeBtnX = contentX + contentWidth - 24F - themeBtnSize;
+		float themeBtnY = y + HEADER_CENTER_Y - (themeBtnSize / 2F);
+		boolean themeHov = MouseUtils.isInside(mouseX, mouseY, themeBtnX, themeBtnY, themeBtnSize, themeBtnSize);
+		nvg.drawRoundedRect(themeBtnX, themeBtnY, themeBtnSize, themeBtnSize, 7F,
+				themeHov ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+		nvg.drawCenteredTextMid(ModMenuTheme.isSilentLight() ? "L" : "D",
+				themeBtnX + themeBtnSize / 2F, themeBtnY + themeBtnSize / 2F, ModMenuTheme.onSurface(), 11F, Fonts.DEMIBOLD);
 
 		boolean showSearch = this.currentCategory.isShowSearchBox() && !this.currentCategory.isSubPageOpen();
 
 		headerSwapAnimation.setAnimation(showSearch ? 1.0F : 0.0F, 14);
 
 		float swap = Math.max(0.0F, Math.min(1.0F, headerSwapAnimation.getValue()));
-
-		// 三阶 smoothstep：swap->eased 的两端斜率都是 0，起手和落手都不会「顿一下」。
-		// 用 ease-out cubic 直接 1-(1-t)^3 会让起手有个突跳，交叉淡化时两个元素
-		// 加起来的总不透明度会瞬间超过 1，白色底上能看出一点亮斑。
 		float eased = swap * swap * (3.0F - 2.0F * swap);
-
-		// 搜索框比徽章宽得多，两者的左端不在同一条线上。右端是固定锚点（都对齐到 -24），
-		// 所以观感是「同一颗胶囊在原地变宽变窄」，而不是一个飞出去另一个飞进来。
 		float searchAlpha = eased;
 		float badgeAlpha = 1.0F - eased;
-
-		// 一侧从右边滑进来、另一侧往右边滑出去，位移量 10px，方向一致
-		// （都朝右），读起来像同一个东西被替换，而不是两团影子对撞。
 		float searchDx = (1.0F - eased) * 10.0F;
 		float badgeDx = eased * 10.0F;
-
 		headerSwapDx = searchDx;
 
 		if(searchAlpha > 0.004F) {
 
-			searchBox.setPosition(contentX + contentWidth - searchWidth - 24 + searchDx, Math.round(y + HEADER_CENTER_Y - 15F), searchWidth, 30);
+			searchBox.setPosition(themeBtnX - 8F - searchWidth + searchDx, Math.round(y + HEADER_CENTER_Y - 15F), searchWidth, 30);
 
-			// 用 nvg 的全局 alpha 做整体淡入淡出：搜索框内部有边框、图标、光标、选中高亮
-			// 好几层自己算的 alpha，逐个去乘既漏又容易被它们各自的动画覆盖。
 			nvg.save();
 			nvg.setAlpha(searchAlpha);
 			searchBox.draw(mouseX, mouseY, partialTicks);
@@ -428,21 +412,14 @@ public class GuiModMenu extends GuiScreen {
 
 			String version = "MixClient " + instance.getVersion();
 			float versionWidth = nvg.getTextWidth(version, 9, Fonts.MEDIUM) + 22;
-			float badgeX = contentX + contentWidth - versionWidth - 24 + badgeDx;
+			float badgeX = themeBtnX - 8F - versionWidth + badgeDx;
 			float badgeH = 22F;
 			float badgeY = y + HEADER_CENTER_Y - (badgeH / 2F);
 
-			badgeHoverAnimation.setAnimation(MouseUtils.isInside(mouseX, mouseY, badgeX, badgeY, versionWidth, badgeH) ? 1.0F : 0.0F, 14);
-
-			float badgeIntensity = 0.24F + headerBreath * 0.18F + badgeHoverAnimation.getValue() * 0.56F;
-
 			nvg.save();
 			nvg.setAlpha(badgeAlpha);
-			HeaderGlow.draw(nvg, badgeX, badgeY, versionWidth, badgeH, badgeH / 2F, badgeIntensity, ModMenuTheme.primary());
-
-			GlassSurface.drawNested(nvg, badgeX, badgeY, versionWidth, badgeH, badgeH / 2F,
-					badgeHoverAnimation.getValue(), 0F);
-			nvg.drawCenteredTextMid(version, contentX + contentWidth - 24 - (versionWidth / 2F) + badgeDx, badgeY + (badgeH / 2F), ModMenuTheme.onSurfaceVariant(), 9, Fonts.MEDIUM);
+			nvg.drawRoundedRect(badgeX, badgeY, versionWidth, badgeH, 7F, ModMenuTheme.surfaceContainer());
+			nvg.drawCenteredTextMid(version, badgeX + (versionWidth / 2F), badgeY + (badgeH / 2F), ModMenuTheme.onSurfaceVariant(), 9, Fonts.MEDIUM);
 			nvg.restore();
 		}
 
@@ -681,6 +658,14 @@ public class GuiModMenu extends GuiScreen {
 		// 搜索框正在淡入淡出的那 200ms 里，它的实际位置和「静止位置」差着 headerSwapDx，
 		// 命中判定必须用同一份偏移换算回去，否则会出现看得见点不着 / 点到空白。
 		// 淡出超过一半的那个不给点：那时它只是残影，用户点的是即将出现的徽章位置。
+		float themeBtnSize = 28F;
+		float themeBtnX = (x + railWidth) + (width - railWidth) - 24F - themeBtnSize;
+		float themeBtnY = y + HEADER_CENTER_Y - (themeBtnSize / 2F);
+		if(mouseButton == 0 && MouseUtils.isInside(mouseX, mouseY, themeBtnX, themeBtnY, themeBtnSize, themeBtnSize)) {
+			ModMenuTheme.toggleSilentLight();
+			return;
+		}
+
 		if(currentCategory.isShowSearchBox() && !currentCategory.isSubPageOpen()
 				&& headerSwapAnimation.getValue() > 0.5F) {
 			searchBox.mouseClicked(mouseX - Math.round(headerSwapDx), mouseY, mouseButton);

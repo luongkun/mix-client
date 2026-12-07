@@ -1,5 +1,8 @@
 package mix.client.mixui.management.mods.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import mix.client.mixui.management.event.EventTarget;
 import mix.client.mixui.management.event.impl.EventRendererLivingEntity;
 import mix.client.mixui.management.event.impl.EventUpdate;
@@ -20,38 +23,43 @@ public class FPSBoostMod extends Mod {
 	private NumberSetting delaySetting = new NumberSetting(TranslateText.DELAY, this, 5, 1, 12, true);
 	private BooleanSetting hideArmorStandSetting = new BooleanSetting(TranslateText.HIDE_ARMOR_STAND, this, false);
 	private BooleanSetting removeBotSetting = new BooleanSetting(TranslateText.REMOVE_BOT, this, false);
-	
+
 	public FPSBoostMod() {
 		super(TranslateText.FPS_BOOST, TranslateText.FPS_BOOST_DESCRIPTION, ModCategory.OTHER);
-		
+
 		instance = this;
 	}
-	
+
 	@EventTarget
 	public void onUpdate(EventUpdate event) {
-		
-		if(removeBotSetting.isToggled()) {
-			for(Entity entity : mc.theWorld.loadedEntityList) {
-				if(entity.isInvisible() && !ServerUtils.isInTablist(entity)) {
+		if (removeBotSetting.isToggled() && mc.theWorld != null) {
+			List<Entity> toRemove = null;
+			for (Entity entity : mc.theWorld.loadedEntityList) {
+				if (entity != null && entity != mc.thePlayer && entity.isInvisible() && !ServerUtils.isInTablist(entity)) {
+					if (toRemove == null) {
+						toRemove = new ArrayList<Entity>();
+					}
+					toRemove.add(entity);
+				}
+			}
+			if (toRemove != null) {
+				for (Entity entity : toRemove) {
 					mc.theWorld.removeEntity(entity);
 				}
 			}
 		}
 	}
-	
-    @EventTarget
-    public void onRendererLivingEntity(EventRendererLivingEntity event) {
-    	
-    	if(hideArmorStandSetting.isToggled()) {
-    		
-        	Entity entity = event.getEntity();
-        	
-        	if(entity instanceof EntityArmorStand) {
-        		event.setCancelled(true);
-        	}
-    	}
-    }
-    
+
+	@EventTarget
+	public void onRendererLivingEntity(EventRendererLivingEntity event) {
+		if (hideArmorStandSetting.isToggled()) {
+			Entity entity = event.getEntity();
+			if (entity instanceof EntityArmorStand) {
+				event.setCancelled(true);
+			}
+		}
+	}
+
 	public static FPSBoostMod getInstance() {
 		return instance;
 	}

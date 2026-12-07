@@ -42,6 +42,7 @@ public abstract class MixinRenderPlayer  extends RendererLivingEntity<AbstractCl
         headLayer = new HeadLayerFeatureRenderer((RenderPlayer)(Object)this);
         bodyLayer = new BodyLayerFeatureRenderer((RenderPlayer)(Object)this);
         addLayer(new CustomCapeRenderLayer((RenderPlayer)(Object)this, getMainModel()));
+        addLayer(new mix.client.mixui.management.wardrobe.WardrobeCosmeticLayer((RenderPlayer)(Object)this));
     }
     
     @Inject(method = "setModelVisibilities", at = @At("HEAD"))
@@ -78,6 +79,10 @@ public abstract class MixinRenderPlayer  extends RendererLivingEntity<AbstractCl
 		event.call();
 		
 		if(event.isCancelled()) {
+			ci.cancel();
+			return;
+		}
+		if(mix.client.mixui.management.wardrobe.WardrobeMorphRenderer.renderPlayerMorph(entity, x, y, z, entityYaw, partialTicks)) {
 			ci.cancel();
 		}
 	}

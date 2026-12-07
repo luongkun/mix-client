@@ -11,6 +11,7 @@ import mix.client.mixui.gui.modmenu.category.Category;
 import mix.client.mixui.gui.modmenu.category.impl.setting.SettingScene;
 import mix.client.mixui.gui.modmenu.category.impl.setting.impl.AppearanceScene;
 import mix.client.mixui.gui.modmenu.category.impl.setting.impl.LanguageScene;
+import mix.client.mixui.gui.modmenu.category.impl.setting.impl.PerformanceScene;
 import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.nanovg.NanoVGManager;
@@ -38,6 +39,7 @@ public class SettingCategory extends Category {
 		super(parent, TranslateText.SETTINGS, Icon.SETTINGS, false);
 
 		scenes.add(new AppearanceScene(this));
+		scenes.add(new PerformanceScene(this));
 		scenes.add(new LanguageScene(this));
 	}
 

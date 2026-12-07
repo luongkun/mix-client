@@ -25,6 +25,7 @@ import mix.client.mixui.management.event.impl.EventRenderTooltip;
 import mix.client.mixui.management.mods.impl.OldAnimationsMod;
 import mix.client.mixui.management.mods.impl.WebBrowserMod;
 import mix.client.mixui.mcef.Mcef;
+import mix.client.mixui.utils.render.HudCacheRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiIngame;
@@ -84,7 +85,7 @@ public abstract class MixinGuiIngame implements IMixinGuiIngame {
 		new EventRenderDamageTint(partialTicks).call();
 		
 		if(!(mc.currentScreen instanceof GuiEditHUD)) {
-			new EventRender2D(partialTicks).call();
+			HudCacheRenderer.renderHud2D(partialTicks);
 			
 			if(!(mc.currentScreen instanceof GuiModMenu)) {
 				new EventRenderNotification().call();

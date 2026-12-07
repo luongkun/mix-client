@@ -36,7 +36,7 @@ import mix.client.mixui.visuals.furiah.setting.PresetSetting;
  * disagree about which style is active. Wearing also switches the module
  * on, taking it off switches the module off but keeps the style.</p>
  */
-final class WardrobeItems {
+public final class WardrobeItems {
 
     static final String TRAIL = "Trail";
     static final String LANDING = "Landing";
@@ -56,7 +56,7 @@ final class WardrobeItems {
     private WardrobeItems() {
     }
 
-    static List<Item> effects() {
+    public static List<Item> effects() {
         List<Item> list = effects;
         if (list == null) {
             list = build();
@@ -66,7 +66,7 @@ final class WardrobeItems {
     }
 
     /** Families in list order, without duplicates. */
-    static List<String> families() {
+    public static List<String> families() {
         List<String> out = new ArrayList<String>();
         for (Item item : effects()) {
             if (!out.contains(item.family)) {
@@ -76,7 +76,7 @@ final class WardrobeItems {
         return out;
     }
 
-    static int wornCount() {
+    public static int wornCount() {
         int count = 0;
         for (Item item : effects()) {
             if (item.isWorn()) {
@@ -203,11 +203,11 @@ final class WardrobeItems {
     }
 
     /** One wearable effect. */
-    static final class Item {
-        final String family;
-        final String name;
-        final String description;
-        final int color;
+    public static final class Item {
+        public final String family;
+        public final String name;
+        public final String description;
+        public final int color;
         private final Module module;
         private final Supplier<Boolean> selected;
         private final Runnable select;
@@ -223,7 +223,7 @@ final class WardrobeItems {
             this.select = select;
         }
 
-        boolean isWorn() {
+        public boolean isWorn() {
             try {
                 return module.isEnabled() && selected.get();
             } catch (Throwable ignored) {
@@ -237,14 +237,14 @@ final class WardrobeItems {
         }
 
         /** Wear it: pick the style and switch its module on. */
-        void wear() {
+        public void wear() {
             select.run();
             module.setEnabled(true);
             save();
         }
 
         /** Take it off: the module goes off, the style stays for next time. */
-        void takeOff() {
+        public void takeOff() {
             module.setEnabled(false);
             save();
         }

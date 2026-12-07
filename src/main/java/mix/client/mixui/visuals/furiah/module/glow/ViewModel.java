@@ -42,13 +42,21 @@ final class ViewModel {
          try {
             EntityRenderer er = mc.entityRenderer;
             fovModifier = ReflectionHelper.findMethod(
-               EntityRenderer.class, er, new String[]{"getFOVModifier", "getFOVModifier"}, new Class[]{float.class, boolean.class}
+               EntityRenderer.class, er, new String[]{"getFOVModifier", "func_78481_a"}, new Class[]{float.class, boolean.class}
             );
-            hurtCamera = ReflectionHelper.findMethod(EntityRenderer.class, er, new String[]{"hurtCameraEffect", "hurtCameraEffect"}, new Class[]{float.class});
-            viewBobbing = ReflectionHelper.findMethod(EntityRenderer.class, er, new String[]{"setupViewBobbing", "setupViewBobbing"}, new Class[]{float.class});
-            farPlane = ReflectionHelper.findField(EntityRenderer.class, new String[]{"farPlaneDistance", "farPlaneDistance"});
-            renderHandFlag = ReflectionHelper.findField(EntityRenderer.class, new String[]{"renderHand", "renderHand"});
-            debugView = ReflectionHelper.findField(EntityRenderer.class, new String[]{"debugView", "debugView"});
+            hurtCamera = ReflectionHelper.findMethod(EntityRenderer.class, er, new String[]{"hurtCameraEffect", "func_78482_e"}, new Class[]{float.class});
+            viewBobbing = ReflectionHelper.findMethod(EntityRenderer.class, er, new String[]{"setupViewBobbing", "func_78475_f"}, new Class[]{float.class});
+            farPlane = ReflectionHelper.findField(EntityRenderer.class, new String[]{"farPlaneDistance", "field_78530_s"});
+            try {
+               renderHandFlag = ReflectionHelper.findField(EntityRenderer.class, new String[]{"renderHand", "field_175074_C"});
+            } catch (RuntimeException ignored) {
+               renderHandFlag = null;
+            }
+            try {
+               debugView = ReflectionHelper.findField(EntityRenderer.class, new String[]{"debugView", "field_175078_W"});
+            } catch (RuntimeException ignored) {
+               debugView = null;
+            }
             cameraAvailable = true;
          } catch (RuntimeException var2) {
             cameraAvailable = false;
@@ -62,7 +70,9 @@ final class ViewModel {
          return false;
       } else {
          try {
-            return renderHandFlag.getBoolean(mc.entityRenderer) && !debugView.getBoolean(mc.entityRenderer);
+            boolean handOn = renderHandFlag == null || renderHandFlag.getBoolean(mc.entityRenderer);
+            boolean dbgOn = debugView != null && debugView.getBoolean(mc.entityRenderer);
+            return handOn && !dbgOn;
          } catch (RuntimeException | IllegalAccessException var2) {
             return false;
          }
@@ -131,9 +141,9 @@ final class ViewModel {
          looked = true;
 
          try {
-            itemToRender = ReflectionHelper.findField(ItemRenderer.class, new String[]{"itemToRender", "itemToRender"});
-            equipped = ReflectionHelper.findField(ItemRenderer.class, new String[]{"equippedProgress", "equippedProgress"});
-            prevEquipped = ReflectionHelper.findField(ItemRenderer.class, new String[]{"prevEquippedProgress", "prevEquippedProgress"});
+            itemToRender = ReflectionHelper.findField(ItemRenderer.class, new String[]{"itemToRender", "field_78453_b"});
+            equipped = ReflectionHelper.findField(ItemRenderer.class, new String[]{"equippedProgress", "field_78454_c"});
+            prevEquipped = ReflectionHelper.findField(ItemRenderer.class, new String[]{"prevEquippedProgress", "field_78451_d"});
             available = true;
          } catch (RuntimeException var1) {
             available = false;

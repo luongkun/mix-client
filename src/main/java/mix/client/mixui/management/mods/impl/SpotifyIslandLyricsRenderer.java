@@ -1,6 +1,10 @@
 package mix.client.mixui.management.mods.impl;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.lwjgl.nanovg.NVGColor;
@@ -15,6 +19,7 @@ import mix.client.mixui.management.nanovg.font.Fonts;
 import mix.client.mixui.utils.animation.Motion;
 import mix.client.mixui.utils.animation.Spring;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.network.NetworkPlayerInfo;
 
 /**
  * Island Lyrics mode — a Dynamic-Island-style pill that shows the current
@@ -62,16 +67,12 @@ public final class SpotifyIslandLyricsRenderer {
 
     private final Minecraft mc = Minecraft.getMinecraft();
     private final Motion openMotion = new Motion(0.0F);
-    private final Spring widthSpring = new Spring(MIN_WIDTH, 170.0F, 19.0F);
+    private final Spring widthSpring = new Spring(MIN_WIDTH, 240.0F, 26.0F);
     private final Spring alphaSpring = new Spring(0.0F, 90.0F, 18.0F);
-    /**
-     * The reveal is driven by the cue's own playback progress, not by a spring:
-     * a line finishes uncovering {@link #REVEAL_SECONDS} of playback after its
-     * LRC timestamp.  A spring started its ~0.25 s run whenever the renderer
-     * noticed the change, so the line lagged the audio, and entering a song
-     * mid-line replayed the animation from empty.  This is how the Adapt panel
-     * behaves: the new line is there on its timestamp.
-     */
+    private final Spring highlightX = new Spring(0.0F, 520.0F, 40.0F);
+    private final Spring highlightW = new Spring(24.0F, 520.0F, 40.0F);
+    private final Spring scrollX = new Spring(0.0F, 140.0F, 22.0F);
+    private static final float MAX_WIDTH = 300.0F;
     private static final double REVEAL_SECONDS = 0.12D;
     /** Held during instrumental gaps, matching the Adapt panel's marker. */
     private static final String GAP_TEXT = "\u2022 \u2022 \u2022";
@@ -84,6 +85,11 @@ public final class SpotifyIslandLyricsRenderer {
 
     private Snapshot current = Snapshot.IDLE;
     private float reveal = 1.0F;
+    private float lineProgress;
+    private boolean lineGap = true;
+    private boolean highlightInit;
+    private String[] cachedChunks;
+    private String cachedChunksText = "";
     private long lastFrameNanos;
     private long lastPrepareNanos;
     private double rotation;
@@ -152,11 +158,16 @@ public final class SpotifyIslandLyricsRenderer {
         if (changed) {
             current = next;
             lastKey = key;
+            highlightInit = false;
         } else {
             current = next;
         }
 
-        reveal = cue == null || cue.index < 0 || cue.gap
+        lineGap = cue == null || cue.index < 0 || cue.gap;
+        lineProgress = lineGap
+                ? 0.0F
+                : clamp((float) cue.progress, 0.0F, 0.999F);
+        reveal = lineGap
                 ? 1.0F
                 : Math.max(0.0F, Math.min(1.0F, (float) (cue.elapsed / REVEAL_SECONDS)));
 
@@ -164,16 +175,8 @@ public final class SpotifyIslandLyricsRenderer {
         float targetWidth = next.kind == Phase.IDLE
                 ? MIN_WIDTH
                 : measureWidth(ctx, next.text, next.kind == Phase.LYRIC ? FONT_SIZE : SONG_FONT_SIZE);
-        if (changed && next.kind != Phase.IDLE) {
-            // A new line has to be legible immediately.  Growing the pill with the
-            // spring meant the wider text stayed ellipsized for the first ~0.2 s of
-            // every line, so the width jumps straight to the measured value and the
-            // spring only smooths mode entry / idle transitions.
-            widthSpring.snap(targetWidth);
-        } else {
-            widthSpring.target(targetWidth);
-            widthSpring.update();
-        }
+        widthSpring.target(targetWidth);
+        widthSpring.update();
 
         float targetAlpha = next.kind == Phase.IDLE ? 0.0F : 1.0F;
         alphaSpring.target(targetAlpha);
@@ -200,24 +203,34 @@ public final class SpotifyIslandLyricsRenderer {
         return current.text;
     }
 
+    private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("HH:mm");
+    private long lastClockCheckMs;
+    private String cachedClock = "00:00";
+
     public void draw(SpotifyMod mod, SpotifyMediaSession media, float scale, int accent,
                      boolean editor, float width, float height, float open) {
-        drawInternal(mod, scale, accent, editor, width, height, open, null);
+        drawInternal(mod, mod.getX(), mod.getY(), scale, accent, editor, width, height, open, null,
+                mod.isIslandTimeEnabled(), mod.isIslandPingEnabled());
+    }
+
+    public void drawAt(SpotifyMod mod, float x, float y, float scale, int accent,
+                       boolean editor, float width, float height, float open,
+                       boolean showTime, boolean showPing) {
+        drawInternal(mod, x, y, scale, accent, editor, width, height, open, null, showTime, showPing);
     }
 
     public void drawPlaceholder(SpotifyMod mod, float scale, int accent, boolean editor,
                                 float width, float height, float open, String title) {
-        drawInternal(mod, scale, accent, editor, width, height, open, title);
+        drawInternal(mod, mod.getX(), mod.getY(), scale, accent, editor, width, height, open, title,
+                mod.isIslandTimeEnabled(), mod.isIslandPingEnabled());
     }
 
-    private void drawInternal(SpotifyMod mod, float scale, int accent,
+    private void drawInternal(SpotifyMod mod, float x, float y, float scale, int accent,
                               boolean editor, float width, float height, float open,
-                              String placeholderTitle) {
+                              String placeholderTitle, boolean showTime, boolean showPing) {
         boolean placeholder = placeholderTitle != null;
         NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
         long ctx = nvg.getContext();
-        float x = mod.getX();
-        float y = mod.getY();
 
         // A Dynamic-Island pill: full height/2 corners at rest.  Blending from the
         // card radius keeps the entrance animation, but settling on RADIUS (12)
@@ -249,10 +262,51 @@ public final class SpotifyIslandLyricsRenderer {
             }
         }
 
+        /* Side wing indicators matching Fabric Dynamic Island: Clock (left) & Ping bars (right) */
+        if (open > 0.2F) {
+            float cy = y + height * 0.5F;
+            if (showTime) {
+                long nowMs = System.currentTimeMillis();
+                if (nowMs - lastClockCheckMs > 1000L) {
+                    lastClockCheckMs = nowMs;
+                    cachedClock = LocalTime.now().format(CLOCK_FMT);
+                }
+                float clockSize = 11.5F * scale;
+                float clockW = textWidth(ctx, clockSize, cachedClock);
+                text(ctx, clockSize, cachedClock, x - clockW - 7.0F * scale, cy,
+                        withAlpha(0xFFEAECEF, Math.round(230 * open)));
+            }
+            if (showPing) {
+                int pingMs = resolvePingMs();
+                int activeBars = pingMs <= 0 ? 4 : (pingMs < 60 ? 4 : (pingMs < 130 ? 3 : (pingMs < 220 ? 2 : 1)));
+                int barCol = activeBars >= 3 ? 0xFF4ADE80 : (activeBars == 2 ? 0xFFFACC15 : 0xFFF87171);
+                float baseX = x + width + 7.0F * scale;
+                float barW = Math.max(1.5F, 2.2F * scale);
+                float barGap = Math.max(1.0F, 1.8F * scale);
+                float maxH = 10.5F * scale;
+                float bottomY = cy + maxH * 0.5F;
+                for (int i = 0; i < 4; i++) {
+                    float bh = maxH * (0.35F + 0.65F * ((i + 1) / 4.0F));
+                    int col = i < activeBars
+                            ? withAlpha(barCol, Math.round(235 * open))
+                            : withAlpha(0xFFFFFFFF, Math.round(65 * open));
+                    roundRect(ctx, baseX + i * (barW + barGap), bottomY - bh, barW, bh, barW * 0.45F, col);
+                }
+            }
+        }
+
         if (editor) {
             roundRectStroke(ctx, x - 1.0F, y - 1.0F, width + 2.0F, height + 2.0F,
                     radius, 1.0F, withAlpha(accent, 200));
         }
+    }
+
+    private int resolvePingMs() {
+        if (mc == null || mc.thePlayer == null || mc.getNetHandler() == null) {
+            return 0;
+        }
+        NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
+        return info != null ? Math.max(0, info.getResponseTime()) : 0;
     }
 
     private void drawContent(long ctx, Snapshot snap, float x, float y, float width, float height,
@@ -290,10 +344,11 @@ public final class SpotifyIslandLyricsRenderer {
         int textColor = snap.kind == Phase.LYRIC ? LYRIC_COLOUR : SONG_COLOUR;
         int alphaByte = Math.round(255 * alpha);
 
-        if (snap.kind == Phase.LYRIC && reveal < 1.0F && alpha > 0.01F) {
-            drawLyricReveal(ctx, snap.text, textX, centerY, fontSize, textColor, alphaByte,
-                    reveal, maxTextWidth);
+        if (snap.kind == Phase.LYRIC && !lineGap && alpha > 0.01F) {
+            drawLyricHighlight(ctx, snap.text, textX, y, height, centerY, fontSize, accent, alpha,
+                    maxTextWidth, scale);
         } else {
+            highlightInit = false;
             String display = fit(ctx, fontSize, snap.text, maxTextWidth);
             float tx = textX;
             if (snap.kind == Phase.LYRIC) {
@@ -304,28 +359,161 @@ public final class SpotifyIslandLyricsRenderer {
         }
     }
 
-    private void drawLyricReveal(long ctx, String text, float x, float centerY, float fontSize,
-                                  int colour, int alpha, float reveal, float maxWidth) {
-        float totalWidth = textWidth(ctx, fontSize, text);
-        if (totalWidth < 1.0F) {
+    /**
+     * Ported from Fabric Dynamic Island ({@code NeonLyricsOverlay} / {@code Island.java}):
+     * splits the active lyric line into 1-2 word chunks, tracks the currently sung chunk
+     * with syllable/punctuation weighting, smoothly scrolls long lines, and slides a
+     * spring-animated rounded-square highlight box behind the active lyric chunk.
+     */
+    private void drawLyricHighlight(long ctx, String text, float textX, float panelY, float panelH,
+                                    float centerY, float fontSize, int accent, float alpha,
+                                    float maxTextWidth, float scale) {
+        if (text == null || text.trim().isEmpty()) {
             return;
         }
-        float fit = totalWidth > maxWidth ? maxWidth / totalWidth : 1.0F;
-        float drawX = x + Math.max(0.0F, (maxWidth - totalWidth * fit) / 2.0F);
-        float revealWidth = totalWidth * fit * reveal;
+        String[] chunks = getChunks(text);
+        if (chunks.length == 0) {
+            return;
+        }
+        int activeIdx = pickWeightedChunkIndex(chunks, lineProgress);
+        float spaceW = textWidth(ctx, fontSize, " ");
+        float[] chunkX = new float[chunks.length];
+        float[] chunkW = new float[chunks.length];
+        float cursor = 0.0F;
+        for (int i = 0; i < chunks.length; i++) {
+            chunkX[i] = cursor;
+            chunkW[i] = textWidth(ctx, fontSize, chunks[i]);
+            cursor += chunkW[i] + spaceW;
+        }
+        float fullTextW = Math.max(0.0F, cursor - spaceW);
+        float invScale = scale > 0.001F ? (1.0F / scale) : 1.0F;
 
-        useFont(ctx, fontSize);
-        float baseline = centerY + (ascender[0] + descender[0]) / 2.0F;
+        float maxScroll = Math.max(0.0F, fullTextW - (maxTextWidth - 8.0F * scale));
+        float desiredScrollDesign = 0.0F;
+        if (maxScroll > 1.0F) {
+            float targetCenter = chunkX[activeIdx] + chunkW[activeIdx] * 0.5F - maxTextWidth * 0.5F;
+            desiredScrollDesign = clamp(targetCenter, 0.0F, maxScroll) * invScale;
+        }
+
+        float padXDesign = 4.5F;
+        float targetHlXDesign = chunkX[activeIdx] * invScale - padXDesign;
+        float targetHlWDesign = chunkW[activeIdx] * invScale + padXDesign * 2.0F;
+
+        if (!highlightInit) {
+            scrollX.snap(desiredScrollDesign);
+            highlightX.snap(targetHlXDesign);
+            highlightW.snap(targetHlWDesign);
+            highlightInit = true;
+        }
+
+        float curScroll = scrollX.target(desiredScrollDesign).update() * scale;
+        float baseTextX = maxScroll > 1.0F
+                ? (textX - curScroll)
+                : (textX + Math.max(0.0F, (maxTextWidth - fullTextW) * 0.5F));
+
+        float curHlX = baseTextX + highlightX.target(targetHlXDesign).update() * scale;
+        float curHlW = Math.max(8.0F * scale, highlightW.target(targetHlWDesign).update() * scale);
+
+        float boxH = Math.min(panelH - 8.0F * scale, fontSize + 7.5F * scale);
+        float boxY = centerY - boxH * 0.5F;
+        float boxR = 5.0F * scale;
 
         NanoVG.nvgSave(ctx);
-        NanoVG.nvgScissor(ctx, drawX - 2.0F, centerY - fontSize, revealWidth + 4.0F, fontSize * 2.0F);
+        NanoVG.nvgIntersectScissor(ctx, textX - 4.0F * scale, panelY + 1.0F,
+                maxTextWidth + 8.0F * scale, panelH - 2.0F);
         try {
-            NanoVG.nvgFillColor(ctx, setColor(withAlpha(colour, alpha)));
-            NanoVG.nvgText(ctx, drawX, baseline, text);
+            int gradLeft = withAlpha(accent, Math.round(145 * alpha));
+            int gradRight = withAlpha(shiftAccent(accent), Math.round(108 * alpha));
+            roundRectHGradient(ctx, curHlX, boxY, curHlW, boxH, boxR, gradLeft, gradRight);
+            roundRectStroke(ctx, curHlX + 0.4F, boxY + 0.4F, Math.max(1.0F, curHlW - 0.8F),
+                    Math.max(1.0F, boxH - 0.8F), boxR, Math.max(0.75F, 0.9F * scale),
+                    withAlpha(accent, Math.round(125 * alpha)));
+
+            useFont(ctx, fontSize);
+            float baseline = centerY + (ascender[0] + descender[0]) / 2.0F;
+            for (int i = 0; i < chunks.length; i++) {
+                int col;
+                if (i == activeIdx) {
+                    col = withAlpha(0xFFFFFFFF, Math.round(255 * alpha));
+                } else if (i < activeIdx) {
+                    col = withAlpha(0xFFD5DCE8, Math.round(230 * alpha));
+                } else {
+                    col = withAlpha(0xFF9AA4B8, Math.round(145 * alpha));
+                }
+                NanoVG.nvgFillColor(ctx, setColor(col));
+                NanoVG.nvgText(ctx, baseTextX + chunkX[i], baseline, chunks[i]);
+            }
         } finally {
-            NanoVG.nvgResetScissor(ctx);
             NanoVG.nvgRestore(ctx);
         }
+    }
+
+    private String[] getChunks(String text) {
+        if (cachedChunks != null && text.equals(cachedChunksText)) {
+            return cachedChunks;
+        }
+        cachedChunksText = text;
+        cachedChunks = splitIntoChunks(text);
+        return cachedChunks;
+    }
+
+    /** Groups words into punchy 1-2 word chunks matching Fabric NeonLyrics cadence. */
+    private static String[] splitIntoChunks(String text) {
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) {
+            return new String[0];
+        }
+        String[] words = trimmed.split("\\s+");
+        if (words.length <= 2) {
+            return new String[] { trimmed };
+        }
+        List<String> out = new ArrayList<>();
+        int i = 0;
+        while (i < words.length) {
+            if (i + 1 < words.length && (words[i].length() + words[i + 1].length() <= 13)) {
+                out.add(words[i] + " " + words[i + 1]);
+                i += 2;
+            } else {
+                out.add(words[i]);
+                i++;
+            }
+        }
+        return out.toArray(new String[0]);
+    }
+
+    /** Syllable/character-weighted chunk picker matching Fabric NeonLyrics cadence. */
+    private static int pickWeightedChunkIndex(String[] chunks, float progress) {
+        if (chunks.length <= 1) {
+            return 0;
+        }
+        float total = 0.0F;
+        float[] weights = new float[chunks.length];
+        for (int i = 0; i < chunks.length; i++) {
+            String c = chunks[i];
+            float w = Math.max(1.5F, c.length() * 0.65F);
+            char last = c.charAt(c.length() - 1);
+            if (last == ',' || last == '.' || last == '!' || last == '?' || last == ')') {
+                w += 1.8F;
+            }
+            weights[i] = w;
+            total += w;
+        }
+        float target = progress * total;
+        float acc = 0.0F;
+        for (int i = 0; i < chunks.length; i++) {
+            acc += weights[i];
+            if (target <= acc) {
+                return i;
+            }
+        }
+        return chunks.length - 1;
+    }
+
+    private static int shiftAccent(int rgb) {
+        int r = Math.min(255, ((rgb >> 16) & 0xFF) + 32);
+        int g = Math.min(255, ((rgb >> 8) & 0xFF) + 22);
+        int b = Math.min(255, (rgb & 0xFF) + 42);
+        return (rgb & 0xFF000000) | (r << 16) | (g << 8) | b;
     }
 
     private void drawAlbumArt(long ctx, float cx, float cy, float scale, int accent, float alpha) {
@@ -377,9 +565,8 @@ public final class SpotifyIslandLyricsRenderer {
     private float measureWidth(long ctx, String text, float fontSize) {
         float tw = textWidth(ctx, fontSize, text);
         // The text column starts at (PAD + ART_SIZE + 7) and ends 26 px before
-        // the right edge, i.e. it needs text + 64 px.  The old 62 left every
-        // full-width line two units short, so `fit` always appended "...".
-        return clamp(tw + 68.0F, MIN_WIDTH, 400.0F);
+        // the right edge, plus 9 px breathing room for the highlight box padding.
+        return clamp(tw + 74.0F, MIN_WIDTH, MAX_WIDTH);
     }
 
     private float textWidth(long ctx, float size, String text) {
@@ -456,6 +643,24 @@ public final class SpotifyIslandLyricsRenderer {
         NanoVG.nvgBeginPath(ctx);
         NanoVG.nvgRoundedRect(ctx, x, y, width, height, radius);
         NanoVG.nvgFillColor(ctx, setColor(colour));
+        NanoVG.nvgFill(ctx);
+    }
+
+    private void roundRectHGradient(long ctx, float x, float y, float width, float height,
+                                    float radius, int leftColour, int rightColour) {
+        if (width < 0.0F || height < 0.0F) {
+            return;
+        }
+        setColor(leftColour);
+        innerColor.r(color.r());
+        innerColor.g(color.g());
+        innerColor.b(color.b());
+        innerColor.a(color.a());
+        setColor(rightColour);
+        NanoVG.nvgLinearGradient(ctx, x, y, x + width, y, innerColor, color, paint);
+        NanoVG.nvgBeginPath(ctx);
+        NanoVG.nvgRoundedRect(ctx, x, y, width, height, radius);
+        NanoVG.nvgFillPaint(ctx, paint);
         NanoVG.nvgFill(ctx);
     }
 

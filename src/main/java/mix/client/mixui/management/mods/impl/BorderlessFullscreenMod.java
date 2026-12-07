@@ -15,12 +15,19 @@ import mix.client.mixui.management.mods.ModCategory;
 
 public class BorderlessFullscreenMod extends Mod {
 
+	private static BorderlessFullscreenMod instance;
+
 	private int prevX, prevY, prevWidth, prevHeight;
 	
 	private long fullscreenTime = -1;
 	
 	public BorderlessFullscreenMod() {
 		super(TranslateText.BORDERLESS_FULSCREEN, TranslateText.BORDERLESS_FULLSCREEN_DESCRIPTION, ModCategory.OTHER);
+		instance = this;
+	}
+
+	public static BorderlessFullscreenMod getInstance() {
+		return instance;
 	}
 
 	@EventTarget

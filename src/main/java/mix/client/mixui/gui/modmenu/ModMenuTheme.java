@@ -22,17 +22,43 @@ import mix.client.mixui.management.color.Theme;
  */
 public class ModMenuTheme {
 
-	private static final Color DARK_SURFACE = new Color(15, 17, 26);
-	private static final Color DARK_CONTAINER = new Color(24, 26, 38);
-	private static final Color DARK_CONTAINER_LOW = new Color(18, 20, 30);
-	private static final Color DARK_CONTAINER_HIGH = new Color(32, 35, 50);
+	private static boolean silentLightMode = true;
+
+	public static boolean isSilentLight() {
+		return silentLightMode;
+	}
+
+	public static void toggleSilentLight() {
+		silentLightMode = !silentLightMode;
+	}
+
+	public static Color silentBtnEnabledBg() {
+		return silentLightMode ? new Color(20, 20, 23) : new Color(244, 245, 247);
+	}
+
+	public static Color silentBtnEnabledText() {
+		return silentLightMode ? Color.WHITE : new Color(17, 19, 24);
+	}
+
+	public static Color silentBtnDisabledBg() {
+		return silentLightMode ? new Color(232, 232, 236) : new Color(36, 41, 56);
+	}
+
+	public static Color silentBtnDisabledText() {
+		return silentLightMode ? new Color(123, 127, 139) : new Color(140, 146, 164);
+	}
+
+	private static final Color DARK_SURFACE = new Color(18, 20, 28);
+	private static final Color DARK_CONTAINER = new Color(25, 29, 40);
+	private static final Color DARK_CONTAINER_LOW = new Color(14, 16, 23);
+	private static final Color DARK_CONTAINER_HIGH = new Color(33, 38, 54);
 	private static final Color DARK_CONTAINER_HIGHEST = new Color(42, 46, 64);
 
-	private static final Color LIGHT_SURFACE = new Color(250, 250, 250);
-	private static final Color LIGHT_CONTAINER = new Color(242, 242, 242);
-	private static final Color LIGHT_CONTAINER_LOW = new Color(246, 246, 246);
-	private static final Color LIGHT_CONTAINER_HIGH = new Color(235, 235, 235);
-	private static final Color LIGHT_CONTAINER_HIGHEST = new Color(226, 226, 226);
+	private static final Color LIGHT_SURFACE = new Color(255, 255, 255);
+	private static final Color LIGHT_CONTAINER = new Color(244, 244, 246);
+	private static final Color LIGHT_CONTAINER_LOW = new Color(250, 250, 251);
+	private static final Color LIGHT_CONTAINER_HIGH = new Color(235, 235, 239);
+	private static final Color LIGHT_CONTAINER_HIGHEST = new Color(232, 232, 236);
 
 	/** The menu panel itself. */
 	public static Color surface() {
@@ -139,13 +165,11 @@ public class ModMenuTheme {
 	}
 
 	public static boolean isDark() {
-		Theme theme = theme();
-		return theme == Theme.DARK || theme == Theme.DARK_BLUE || theme == Theme.MIDNIGHT
-				|| theme == Theme.DARK_PURPLE || theme == Theme.LIQUID_GLASS;
+		return !silentLightMode;
 	}
 
 	private static boolean isLiquidGlass() {
-		return theme() == Theme.LIQUID_GLASS;
+		return false;
 	}
 
 	public static Color applyAlpha(Color color, int alpha) {

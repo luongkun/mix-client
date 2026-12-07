@@ -24,6 +24,7 @@ public class AppearanceScene extends SettingScene {
 
  private Scroll scroll = new Scroll();
  private CompComboBox modTheme;
+ private CompComboBox hudStyle;
 
  public AppearanceScene(SettingCategory parent) {
  super(parent, TranslateText.APPEARANCE, TranslateText.APPEARANCE_DESCRIPTION, Icon.MONITOR);
@@ -32,6 +33,7 @@ public class AppearanceScene extends SettingScene {
  @Override
  public void initGui() {
  modTheme = new CompComboBox(150, GlobalSettingsMod.getInstance().getModThemeSetting());
+ hudStyle = new CompComboBox(150, GlobalSettingsMod.getInstance().getHudStyleSetting());
  }
 
  @Override
@@ -109,6 +111,18 @@ public class AppearanceScene extends SettingScene {
  modTheme.setX(x + width - 166F);
  modTheme.setY(hudY + 24F);
  modTheme.draw(mouseX, mouseY, partialTicks);
+
+ // HUD style (Radius vs Vanilla square box)
+ float styleY = hudY + 76F;
+ GlassSurface.draw(nvg, x, styleY, width, 64F, DesignTokens.RADIUS_CARD, 0F, 0F);
+ nvg.drawText(TranslateText.HUD_STYLE.getText(), x + 16F, styleY + 15F,
+ ModMenuTheme.onSurface(), 11.5F, Fonts.MEDIUM);
+ nvg.drawText("Switch between rounded (Radius) and square (Vanilla) HUD boxes.", x + 16F, styleY + 35F,
+ ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
+
+ hudStyle.setX(x + width - 166F);
+ hudStyle.setY(styleY + 24F);
+ hudStyle.draw(mouseX, mouseY, partialTicks);
  }
 
  @Override
@@ -145,6 +159,7 @@ public class AppearanceScene extends SettingScene {
  }
 
  modTheme.mouseClicked(mouseX, mouseY, mouseButton);
+ hudStyle.mouseClicked(mouseX, mouseY, mouseButton);
  }
 
 }

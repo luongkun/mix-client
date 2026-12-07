@@ -6,8 +6,11 @@ import org.lwjgl.nanovg.NVGPaint;
 import org.lwjgl.nanovg.NanoVG;
 import org.lwjgl.system.MemoryStack;
 
+import mix.client.mixui.gui.modmenu.GuiModMenu;
+import mix.client.mixui.gui.modmenu.ModMenuTheme;
 import mix.client.mixui.gui.theme.DesignTokens;
 import mix.client.mixui.management.nanovg.NanoVGManager;
+import net.minecraft.client.Minecraft;
 
 public final class GlassSurface {
     private GlassSurface() {
@@ -24,43 +27,55 @@ public final class GlassSurface {
         if (clamped <= 0.01F) {
             return;
         }
-        nvg.drawShadow(x, y, width, height, radius, Math.max(1, Math.round(3.0F * clamped)));
+        /* Silent-style lightweight HUD card: 1 flat dark fill + 1 crisp rim (no shadow/sheen multi-pass). */
         nvg.drawRoundedRect(x, y, width, height, radius, scaleAlpha(DesignTokens.SURFACE_HUD, clamped));
-        nvg.drawVerticalGradientRoundedRect(x, y, width, height, radius,
-                scaleAlpha(DesignTokens.SHEEN_TOP, clamped), DesignTokens.SHEEN_MID);
         nvg.drawOutlineRoundedRect(x, y, width, height, radius, 1.0F,
                 scaleAlpha(DesignTokens.RIM_TOP, clamped));
+    }
+
+    private static boolean useLightMenuSurface() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return !ModMenuTheme.isDark() && mc != null && mc.currentScreen instanceof GuiModMenu;
     }
 
     public static void draw(NanoVGManager nvg, float x, float y, float width, float height,
                             float radius, float hover, float active, int backdrop,
                             float backdropX, float backdropY, float backdropWidth, float backdropHeight) {
         float amount = clamp(Math.max(hover, active));
-        if (backdrop > 0) {
-            nvg.drawShadow(x, y, width, height, radius, 4);
+        boolean lightMenu = useLightMenuSurface();
+        if (backdrop > 0 && !lightMenu) {
             drawBackdrop(nvg, x, y, width, height, radius, backdrop,
                     backdropX, backdropY, backdropWidth, backdropHeight);
         }
 
-        Color fill = lerp(backdrop > 0 ? DesignTokens.SURFACE_TOP : DesignTokens.SURFACE_HUD,
-                backdrop > 0 ? DesignTokens.SURFACE_TOP_HOVER : DesignTokens.SURFACE_HUD, amount);
+        Color fill;
+        Color border;
+        if (lightMenu) {
+            fill = lerp(ModMenuTheme.surfaceContainer(), ModMenuTheme.surfaceContainerHigh(), amount);
+            border = ModMenuTheme.outline();
+        } else {
+            fill = lerp(backdrop > 0 ? DesignTokens.SURFACE_TOP : DesignTokens.SURFACE_HUD,
+                    backdrop > 0 ? DesignTokens.SURFACE_TOP_HOVER : DesignTokens.SURFACE_HUD, amount);
+            border = lerp(DesignTokens.RIM_TOP, DesignTokens.RIM_TOP_HOVER, amount);
+        }
         nvg.drawRoundedRect(x, y, width, height, radius, fill);
-        nvg.drawVerticalGradientRoundedRect(x, y, width, height, radius,
-                DesignTokens.SHEEN_TOP, DesignTokens.SHEEN_MID);
-        nvg.drawOutlineRoundedRect(x, y, width, height, radius, 1.0F,
-                lerp(DesignTokens.RIM_TOP, DesignTokens.RIM_TOP_HOVER, amount));
+        nvg.drawOutlineRoundedRect(x, y, width, height, radius, 1.0F, border);
     }
 
     public static void drawNested(NanoVGManager nvg, float x, float y, float width, float height,
                                   float radius, float hover, float active) {
-        /* Adapt+ row/button states: a 7% white tile at rest, 12% on hover (its
-           0x1FFFFFFF row highlight). Nothing at rest would erase the play ring
-           and the account dots, which have no label to fall back on. */
         float amount = clamp(Math.max(hover, active));
-        Color fill = lerp(new Color(255, 255, 255, 18), new Color(255, 255, 255, 31), amount);
+        Color fill;
+        Color border;
+        if (useLightMenuSurface()) {
+            fill = lerp(new Color(235, 235, 239), new Color(224, 224, 230), amount);
+            border = new Color(0, 0, 0, 22);
+        } else {
+            fill = lerp(new Color(255, 255, 255, 18), new Color(255, 255, 255, 31), amount);
+            border = lerp(new Color(255, 255, 255, 26), new Color(255, 255, 255, 31), amount);
+        }
         nvg.drawRoundedRect(x, y, width, height, radius, fill);
-        nvg.drawOutlineRoundedRect(x, y, width, height, radius, 1.0F,
-                lerp(new Color(255, 255, 255, 26), new Color(255, 255, 255, 31), amount));
+        nvg.drawOutlineRoundedRect(x, y, width, height, radius, 1.0F, border);
     }
 
     private static void drawBackdrop(NanoVGManager nvg, float x, float y, float width, float height,

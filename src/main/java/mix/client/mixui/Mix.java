@@ -107,6 +107,14 @@ public class Mix {
 		
 		eventManager.register(new MixHandler());
 		
+		// Khởi tạo sẵn Furiah's Visuals lúc mở game để tự nạp config & bật các module
+		// visual đã lưu ngay lập tức (không bị trễ/giật khi lần đầu mở tab Cosmetics).
+		try {
+			mix.client.mixui.visuals.furiah.core.FuriahRuntime.get().init();
+		} catch (Throwable t) {
+			MixLogger.error("Failed to initialize Furiah's Visuals runtime: " + t);
+		}
+		
 		// Nhận diện nhạc đang phát trên máy (Spotify / trình duyệt / mọi app
 		// đăng ký SMTC). Cầu nối tự khởi động lại nếu tiến trình con rơi; hỏng thì
 		// module chỉ hiện rỗng chứ không ảnh hưởng game.
@@ -125,6 +133,12 @@ public class Mix {
 		if(musicManager != null) {
 			musicManager.stop();
 		}
+		try {
+			mix.client.mixui.visuals.furiah.core.FuriahsVisuals fv = mix.client.mixui.visuals.furiah.core.FuriahsVisuals.instance;
+			if(fv != null && fv.getConfig() != null) {
+				fv.getConfig().saveIfDirty();
+			}
+		} catch (Throwable ignored) {}
 		profileManager.save();
 		accountManager.save();
 	}

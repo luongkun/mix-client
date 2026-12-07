@@ -2,6 +2,7 @@ package mix.client.mixui.gui.modmenu.category.impl;
 
 import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,7 @@ import mix.client.mixui.utils.SearchUtils;
 import mix.client.mixui.utils.animation.simple.SimpleAnimation;
 import mix.client.mixui.utils.mouse.MouseUtils;
 import mix.client.mixui.utils.render.GlassSurface;
+import mix.client.mixui.visuals.furiah.core.FuriahLivePreviewStage;
 import mix.client.mixui.visuals.furiah.core.FuriahRuntime;
 import mix.client.mixui.visuals.furiah.core.FuriahsVisuals;
 import mix.client.mixui.visuals.furiah.module.Module;
@@ -87,8 +89,23 @@ public class CosmeticsCategory extends Category {
     private static final float EFFECT_CARD_HEIGHT = 150F;
     private static final float EFFECT_PREVIEW_HEIGHT = 88F;
 
+    private static final int CARD_TEX_W = 180;
+    private static final int CARD_TEX_H = 220;
+
     private final CategoryIslandRenderer chipIsland = new CategoryIslandRenderer();
+    private final int[] trailCells = new int[TrailStyle.values().length];
+    private final int[] ambienceCells = new int[AmbientStyle.values().length];
+    private final int[] auraCells = new int[EffectType.values().length];
+    private final int[] weaponCells = new int[96];
+    private final int[] weaponAtlasRows = new int[] { 1 };
+    private int cardAtlasTex = -1;
+    private int cardLiveTex = -1;
     private final FuriahSettingsPanel furiahSettings = new FuriahSettingsPanel();
+    private final FuriahSettingsPanel inlineSettings = new FuriahSettingsPanel();
+
+    private boolean isInlineSettingsTab() {
+        return currentTab == CosmeticsTab.PARTICLES || currentTab == CosmeticsTab.GLOW;
+    }
     private final Map<Setting, Comp> settingComponents = new HashMap<Setting, Comp>();
     private final SimpleAnimation tabScrollAnim = new SimpleAnimation();
     private CosmeticsTab currentTab = CosmeticsTab.CAPE;
@@ -163,6 +180,8 @@ public class CosmeticsCategory extends Category {
     public void keyTyped(char typedChar, int keyCode) {
         if (furiahSettings.isOpen()) {
             furiahSettings.keyTyped(typedChar, keyCode);
+        } else if (isInlineSettingsTab()) {
+            inlineSettings.keyTyped(typedChar, keyCode);
         }
     }
 
@@ -191,6 +210,10 @@ public class CosmeticsCategory extends Category {
         nvg.intersectScissor(getX(), viewportTop, getWidth(), viewportHeight);
         if (capeTab) {
             drawCapes(nvg, accent, mouseX, mouseY, cardsTop, chipStartX, chipY, chipRowWidth);
+        } else if (isInlineSettingsTab()) {
+            scroll.setMaxScroll(0F);
+            inlineSettings.drawInline(nvg, getGroupModule(), mouseX, mouseY, partialTicks,
+                    getX() + MARGIN, cardsTop, getWidth() - MARGIN * 2F, Math.max(0F, listBottom - cardsTop));
         } else {
             drawEffects(nvg, accent, mouseX, mouseY, cardsTop, viewportTop,
                     chipStartX, chipY, chipRowWidth, partialTicks);
@@ -307,6 +330,8 @@ public class CosmeticsCategory extends Category {
                 filterX += width + 6F;
             }
             capeClicked(mouseX, mouseY);
+        } else if (isInlineSettingsTab()) {
+            inlineSettings.mouseClickedInline(mouseX, mouseY, mouseButton);
         } else {
             groupClicked(mouseX, mouseY, 0);
         }
@@ -315,6 +340,7 @@ public class CosmeticsCategory extends Category {
     @Override
     public void mouseReleased(int mouseX, int mouseY, int mouseButton) {
         furiahSettings.mouseReleased(mouseX, mouseY, mouseButton);
+        inlineSettings.mouseReleased(mouseX, mouseY, mouseButton);
         for (Comp component : settingComponents.values()) {
             component.mouseReleased(mouseX, mouseY, mouseButton);
         }
@@ -470,17 +496,142 @@ public class CosmeticsCategory extends Category {
         }
     }
 
+    @Override
+    public void preRender(int mouseX, int mouseY, float partialTicks) {
+        if (furiahSettings.isOpen()) {
+            furiahSettings.preRender();
+            return;
+        }
+        if (currentTab == CosmeticsTab.CAPE || settingsMod != null) {
+            return;
+        }
+        try {
+            switch (currentTab) {
+                case TRAIL:
+                    cardAtlasTex = FuriahRuntime.trails().drawCardAtlas(
+                            Arrays.asList(TrailStyle.values()), CARD_TEX_W, CARD_TEX_H, trailCells);
+                    break;
+                case AMBIENCE:
+                    cardAtlasTex = FuriahRuntime.ambience().drawCardAtlas(
+                            Arrays.asList(AmbientStyle.values()), CARD_TEX_W, CARD_TEX_H, ambienceCells);
+                    break;
+                case TARGET_AURA:
+                    cardAtlasTex = FuriahRuntime.targetAura().drawCardAtlas(
+                            Arrays.asList(EffectType.values()), CARD_TEX_W, CARD_TEX_H, auraCells);
+                    break;
+                case LANDING: {
+                    LandingImpactModule m = FuriahRuntime.landing();
+                    FuriahLivePreviewStage.renderStyleAtlas(m, m.style, LandingStyle.values(), CARD_TEX_W, CARD_TEX_H);
+                    cardLiveTex = FuriahLivePreviewStage.renderCardLive(m, CARD_TEX_W, CARD_TEX_H);
+                    break;
+                }
+                case HIT_EFFECT: {
+                    HitEffectModule m = FuriahRuntime.hit();
+                    FuriahLivePreviewStage.renderStyleAtlas(m, m.style, HitStyle.values(), CARD_TEX_W, CARD_TEX_H);
+                    cardLiveTex = FuriahLivePreviewStage.renderCardLive(m, CARD_TEX_W, CARD_TEX_H);
+                    break;
+                }
+                case KILL_EFFECT: {
+                    KillEffectsModule m = FuriahRuntime.kill();
+                    FuriahLivePreviewStage.renderStyleAtlas(m, m.style, KillStyle.values(), CARD_TEX_W, CARD_TEX_H);
+                    cardLiveTex = FuriahLivePreviewStage.renderCardLive(m, CARD_TEX_W, CARD_TEX_H);
+                    break;
+                }
+                case DYNAMIC_SKIES: {
+                    SkyModule m = FuriahRuntime.sky();
+                    FuriahLivePreviewStage.renderStyleAtlas(m, m.style, SkyStyle.values(), CARD_TEX_W, CARD_TEX_H);
+                    cardLiveTex = FuriahLivePreviewStage.renderCardLive(m, CARD_TEX_W, CARD_TEX_H);
+                    break;
+                }
+                case WEAPONS:
+                    cardAtlasTex = FuriahRuntime.weapons().drawCardAtlas(CARD_TEX_W, CARD_TEX_H, weaponCells, weaponAtlasRows);
+                    FuriahLivePreviewStage.renderCustomWeaponCards();
+                    break;
+                case GLOW:
+                case PARTICLES:
+                    break;
+                default:
+                    break;
+            }
+        } catch (Throwable ignored) {
+            cardAtlasTex = -1;
+            cardLiveTex = -1;
+        }
+    }
+
+    private boolean drawLiveCardPreview(NanoVGManager nvg, EffectEntry effect, boolean selected,
+                                        float x, float y, float w, float h) {
+        int ord = effect.styleOrdinal;
+        if (ord <= -100) {
+            return FuriahLivePreviewStage.drawCustomWeaponCard(nvg, -ord - 100, x, y, w, h, 10F);
+        }
+        if (ord < 0) {
+            return false;
+        }
+        switch (currentTab) {
+            case TRAIL:
+                if (ord < trailCells.length && trailCells[ord] >= 0) {
+                    return FuriahLivePreviewStage.drawAtlasCell(
+                            nvg, cardAtlasTex, 6, 4, trailCells[ord], CARD_TEX_W, CARD_TEX_H, x, y, w, h, 10F);
+                }
+                return false;
+            case AMBIENCE:
+                if (ord < ambienceCells.length && ambienceCells[ord] >= 0) {
+                    return FuriahLivePreviewStage.drawAtlasCell(
+                            nvg, cardAtlasTex, 4, 4, ambienceCells[ord], CARD_TEX_W, CARD_TEX_H, x, y, w, h, 10F);
+                }
+                return false;
+            case TARGET_AURA:
+                if (ord < auraCells.length && auraCells[ord] >= 0) {
+                    return FuriahLivePreviewStage.drawAtlasCell(
+                            nvg, cardAtlasTex, 5, 4, auraCells[ord], CARD_TEX_W, CARD_TEX_H, x, y, w, h, 10F);
+                }
+                return false;
+            case LANDING:
+            case HIT_EFFECT:
+            case KILL_EFFECT:
+            case DYNAMIC_SKIES:
+                if (selected && cardLiveTex > 0) {
+                    return FuriahLivePreviewStage.drawTexture(
+                            nvg, cardLiveTex, CARD_TEX_W, CARD_TEX_H, x, y, w, h, 10F);
+                }
+                if (FuriahLivePreviewStage.isStyleAtlasCellReady(getGroupModule(), ord)) {
+                    return FuriahLivePreviewStage.drawAtlasCell(
+                            nvg, FuriahLivePreviewStage.getStyleAtlasTexId(),
+                            6, 4, ord, CARD_TEX_W, CARD_TEX_H, x, y, w, h, 10F);
+                }
+                return false;
+            case WEAPONS:
+                if (ord < weaponCells.length && weaponCells[ord] >= 0) {
+                    return FuriahLivePreviewStage.drawAtlasCell(
+                            nvg, cardAtlasTex, 6, weaponAtlasRows[0], weaponCells[ord], CARD_TEX_W, CARD_TEX_H, x, y, w, h, 10F);
+                }
+                return false;
+            case GLOW:
+            case PARTICLES:
+                if (FuriahLivePreviewStage.isStyleAtlasCellReady(getGroupModule(), ord)) {
+                    return FuriahLivePreviewStage.drawAtlasCell(
+                            nvg, FuriahLivePreviewStage.getStyleAtlasTexId(),
+                            6, 4, ord, CARD_TEX_W, CARD_TEX_H, x, y, w, h, 10F);
+                }
+                return false;
+            default:
+                return false;
+        }
+    }
+
     private void drawEffects(NanoVGManager nvg, AccentColor accent, int mouseX, int mouseY,
                              float cardsTop, float viewportTop, float chipStartX, float chipY,
                              float chipRowWidth, float partialTicks) {
         List<EffectEntry> effects = getEffects();
-        int columns = MODULE_COLUMNS;
+        int columns = getCapeColumns();
         float available = getWidth() - MARGIN * 2F;
         float cardWidth = (available - CARD_GAP * (columns - 1)) / columns;
+        float cardHeight = getCapeCardHeight(cardWidth);
         float startX = getX() + MARGIN;
         int rows = (effects.size() + columns - 1) / columns;
         float contentHeight = rows == 0 ? 0F
-                : rows * (EFFECT_CARD_HEIGHT + CARD_GAP) - CARD_GAP;
+                : rows * (cardHeight + CARD_GAP) - CARD_GAP;
         float listBottom = getY() + getHeight() - 12F;
         float viewportHeight = listBottom - cardsTop;
         scroll.setMaxScroll(Math.max(0F, contentHeight - viewportHeight));
@@ -490,37 +641,43 @@ public class CosmeticsCategory extends Category {
             int column = i % columns;
             int row = i / columns;
             float cardX = startX + column * (cardWidth + CARD_GAP);
-            float cardY = cardsTop + row * (EFFECT_CARD_HEIGHT + CARD_GAP) + scroll.getValue();
-            if (cardY + EFFECT_CARD_HEIGHT < viewportTop || cardY > listBottom) {
+            float cardY = cardsTop + row * (cardHeight + CARD_GAP) + scroll.getValue();
+            if (cardY + cardHeight < viewportTop || cardY > listBottom) {
                 continue;
             }
             boolean hovered = mouseY >= cardsTop && mouseY <= listBottom
-                    && MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT)
+                    && MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, cardHeight)
                     && !CategoryIslandRenderer.overIsland(mouseX, mouseY, chipStartX, chipY,
                     chipRowWidth, CHIP_HEIGHT);
             boolean selected = effect.selected.getAsBoolean();
-            GlassSurface.draw(nvg, cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT, DesignTokens.RADIUS_CARD,
+            GlassSurface.draw(nvg, cardX, cardY, cardWidth, cardHeight, DesignTokens.RADIUS_CARD,
                     hovered ? 1F : 0F, selected ? 0.65F : 0F);
             if (selected) {
-                nvg.drawGradientOutlineRoundedRect(cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT,
+                nvg.drawGradientOutlineRoundedRect(cardX, cardY, cardWidth, cardHeight,
                         14, 2F, accent.getColor1(), accent.getColor2());
             }
-            float previewX = cardX + 8F;
-            float previewY = cardY + 8F;
-            float previewWidth = cardWidth - 16F;
-            GlassSurface.drawNested(nvg, previewX, previewY, previewWidth, EFFECT_PREVIEW_HEIGHT, 10F, 0F, 0F);
-            CosmeticsPreviewRenderer.draw(nvg, effect.preview, effect.color.get(), previewX,
-                    previewY, previewWidth, EFFECT_PREVIEW_HEIGHT, time + i * 0.37D, selected);
+            boolean isNoneCard = effect.styleOrdinal < 0 && effect.preview == PreviewKind.PARTICLE_NONE;
+            if (!isNoneCard) {
+                float previewX = cardX + 8F;
+                float previewY = cardY + 8F;
+                float previewWidth = cardWidth - 16F;
+                float previewHeight = cardHeight - 42F;
+                GlassSurface.drawNested(nvg, previewX, previewY, previewWidth, previewHeight, 10F, 0F, 0F);
+                if (!drawLiveCardPreview(nvg, effect, selected, previewX, previewY, previewWidth, previewHeight)) {
+                    CosmeticsPreviewRenderer.draw(nvg, effect.preview, effect.color.get(), previewX,
+                            previewY, previewWidth, previewHeight, time + i * 0.37D, selected);
+                }
+            }
             if (selected) {
-                nvg.drawGradientRoundedRect(cardX + cardWidth - 30F, cardY + 16F, 18F, 18F, 9F,
+                nvg.drawGradientRoundedRect(cardX + cardWidth - 28F, cardY + 12F, 18F, 18F, 9F,
                         accent.getColor1(), accent.getColor2());
-                nvg.drawCenteredTextMid(Icon.CHECK, cardX + cardWidth - 21F, cardY + 25F,
+                nvg.drawCenteredTextMid(Icon.CHECK, cardX + cardWidth - 19F, cardY + 21F,
                         ModMenuTheme.onPrimary(), 9F, Fonts.ICON);
             }
-            nvg.drawText(nvg.getLimitText(effect.name, 11F, Fonts.DEMIBOLD, cardWidth - 20F),
-                    cardX + 10F, cardY + 105F, ModMenuTheme.onSurface(), 11F, Fonts.DEMIBOLD);
-            nvg.drawText(nvg.getLimitText(effect.description, 8.5F, Fonts.REGULAR, cardWidth - 20F),
-                    cardX + 10F, cardY + 126F, ModMenuTheme.onSurfaceVariant(), 8.5F, Fonts.REGULAR);
+            nvg.drawCenteredText(nvg.getLimitText(effect.name, 10.5F, Fonts.MEDIUM, cardWidth - 14F),
+                    cardX + cardWidth / 2F, cardY + cardHeight - 24F,
+                    selected ? ModMenuTheme.onPrimaryContainer() : ModMenuTheme.onSurface(),
+                    10.5F, Fonts.MEDIUM);
         }
     }
 
@@ -712,17 +869,18 @@ public class CosmeticsCategory extends Category {
             return;
         }
         List<EffectEntry> effects = getEffects();
-        int columns = MODULE_COLUMNS;
+        int columns = getCapeColumns();
         float available = getWidth() - MARGIN * 2F;
         float cardWidth = (available - CARD_GAP * (columns - 1)) / columns;
+        float cardHeight = getCapeCardHeight(cardWidth);
         float startX = getX() + MARGIN;
         for (int i = 0; i < effects.size(); i++) {
             EffectEntry effectEntry = effects.get(i);
             int column = i % columns;
             int row = i / columns;
             float cardX = startX + column * (cardWidth + CARD_GAP);
-            float cardY = cardsTop + row * (EFFECT_CARD_HEIGHT + CARD_GAP) + scroll.getValue();
-            if (!MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, EFFECT_CARD_HEIGHT)) {
+            float cardY = cardsTop + row * (cardHeight + CARD_GAP) + scroll.getValue();
+            if (!MouseUtils.isInside(mouseX, mouseY, cardX, cardY, cardWidth, cardHeight)) {
                 continue;
             }
             if (mouseButton == 1) {
@@ -763,6 +921,10 @@ public class CosmeticsCategory extends Category {
             Mod capeMod = getCapeMod();
             return capeMod != null && capeMod.isToggled();
         }
+        if (currentTab == CosmeticsTab.WEAPONS
+                && mix.client.mixui.management.wardrobe.WardrobeCosmeticManager.getInstance().getEquippedWeapon() != null) {
+            return true;
+        }
         Module module = getGroupModule();
         return module != null && module.isEnabled();
     }
@@ -774,6 +936,9 @@ public class CosmeticsCategory extends Category {
                 capeMod.setToggled(false);
             }
         } else {
+            if (currentTab == CosmeticsTab.WEAPONS) {
+                mix.client.mixui.management.wardrobe.WardrobeCosmeticManager.getInstance().setEquippedWeapon(null);
+            }
             Module module = getGroupModule();
             if (module != null) {
                 module.setEnabled(false);
@@ -800,7 +965,7 @@ public class CosmeticsCategory extends Category {
                 for (TrailStyle style : TrailStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             trailPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.isEnabled() && module.style.get() == style, () -> selectTrail(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectTrail(module, style), getGroupModule(), style.ordinal()));
                 }
                 break;
             }
@@ -809,7 +974,7 @@ public class CosmeticsCategory extends Category {
                 for (LandingStyle style : LandingStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             landingPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.isEnabled() && module.style.get() == style, () -> selectLanding(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectLanding(module, style), getGroupModule(), style.ordinal()));
                 }
                 break;
             }
@@ -818,7 +983,7 @@ public class CosmeticsCategory extends Category {
                 for (AmbientStyle style : AmbientStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             ambiencePreview(style), () -> new Color(module.style(style).color.getDisplayColor(), true),
-                            () -> module.isEnabled() && module.editing.get() == style, () -> selectAmbience(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.editing.get() == style, () -> selectAmbience(module, style), getGroupModule(), style.ordinal()));
                 }
                 break;
             }
@@ -827,7 +992,7 @@ public class CosmeticsCategory extends Category {
                 for (KillStyle style : KillStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             killPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.isEnabled() && module.style.get() == style, () -> selectKill(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectKill(module, style), getGroupModule(), style.ordinal()));
                 }
                 break;
             }
@@ -836,7 +1001,7 @@ public class CosmeticsCategory extends Category {
                 for (HitStyle style : HitStyle.values()) {
                     effects.add(new EffectEntry(style.displayName(), style.description(),
                             hitPreview(style), () -> new Color(module.getStyle(style).color.getDisplayColor(), true),
-                            () -> module.isEnabled() && module.style.get() == style, () -> selectHit(module, style), getGroupModule()));
+                            () -> module.isEnabled() && module.style.get() == style, () -> selectHit(module, style), getGroupModule(), style.ordinal()));
                 }
                 break;
             }
@@ -846,7 +1011,8 @@ public class CosmeticsCategory extends Category {
                     effects.add(new EffectEntry(replacement.displayName(), replacement.description(),
                             particlePreview(replacement), () -> particleColor(replacement),
                             () -> module.isEnabled() && module.replacement.get() == replacement,
-                            () -> selectParticle(module, replacement), getGroupModule()));
+                            () -> selectParticle(module, replacement), getGroupModule(),
+                            replacement == ParticlesModule.Replacement.NONE ? -1 : replacement.ordinal()));
                 }
                 break;
             }
@@ -861,13 +1027,15 @@ public class CosmeticsCategory extends Category {
                                 module.effect.set(type);
                                 module.setEnabled(true);
                                 saveVisual(module);
-                            }, getGroupModule()));
+                            }, getGroupModule(), type.ordinal()));
                 }
                 break;
             }
             case GLOW: {
                 GlowModule module = FuriahRuntime.glow();
-                for (PresetSetting.Chip preset : module.glowPresets()) {
+                List<PresetSetting.Chip> glowList = module.glowPresets();
+                for (int gi = 0; gi < glowList.size(); gi++) {
+                    PresetSetting.Chip preset = glowList.get(gi);
                     effects.add(new EffectEntry(preset.name, preset.description,
                             PreviewKind.GLOW_EDGE,
                             () -> new Color(preset.colorA, true),
@@ -876,22 +1044,45 @@ public class CosmeticsCategory extends Category {
                                 module.applyGlowPreset(preset.id);
                                 module.setEnabled(true);
                                 saveVisual(module);
-                            }, getGroupModule()));
+                            }, getGroupModule(), gi));
                 }
                 break;
             }
             case WEAPONS: {
                 WeaponsModule module = FuriahRuntime.weapons();
-                for (WeaponDef weapon : module.weapons()) {
+                mix.client.mixui.management.wardrobe.WardrobeCosmeticManager wm =
+                        mix.client.mixui.management.wardrobe.WardrobeCosmeticManager.getInstance();
+                for (mix.client.mixui.management.wardrobe.WardrobeCosmeticManager.CustomWeapon cw
+                        : mix.client.mixui.management.wardrobe.WardrobeCosmeticManager.CustomWeapon.values()) {
+                    effects.add(new EffectEntry(cw.getName(), "3D Blockbench Sword held in hand",
+                            PreviewKind.WEAPON_SWORD,
+                            () -> new Color(cw.getAccentColor(), true),
+                            () -> wm.isWeaponEquipped(cw),
+                            () -> {
+                                boolean next = !wm.isWeaponEquipped(cw);
+                                wm.setEquippedWeapon(next ? cw : null);
+                                if (next) {
+                                    module.setEnabled(false);
+                                    saveVisual(module);
+                                }
+                            }, null, -100 - cw.ordinal()));
+                }
+                List<WeaponDef> weaponList = module.weapons();
+                for (int wi = 0; wi < weaponList.size(); wi++) {
+                    WeaponDef weapon = weaponList.get(wi);
+                    if ("vanilla".equalsIgnoreCase(weapon.id)) {
+                        continue;
+                    }
                     effects.add(new EffectEntry(weapon.name, weapon.description,
                             weaponPreview(weapon.category),
                             () -> new Color(weapon.accentColor, true),
-                            () -> module.isEnabled() && weapon.id.equals(module.selectedWeaponId()),
+                            () -> wm.getEquippedWeapon() == null && module.isEnabled() && weapon.id.equals(module.selectedWeaponId()),
                             () -> {
+                                wm.setEquippedWeapon(null);
                                 module.equipWeapon(weapon.id);
                                 module.setEnabled(true);
                                 saveVisual(module);
-                            }, getGroupModule()));
+                            }, getGroupModule(), wi));
                 }
                 break;
             }
@@ -906,7 +1097,7 @@ public class CosmeticsCategory extends Category {
                                 module.style.set(style);
                                 module.setEnabled(true);
                                 saveVisual(module);
-                            }, getGroupModule()));
+                            }, getGroupModule(), style.ordinal()));
                 }
                 break;
             }
@@ -957,6 +1148,10 @@ public class CosmeticsCategory extends Category {
 
     private void selectParticle(ParticlesModule module, ParticlesModule.Replacement replacement) {
         module.replacement.set(replacement);
+        if (replacement != ParticlesModule.Replacement.NONE) {
+            module.alwaysCrit.set(true);
+            module.alwaysTargets.set(ParticlesModule.Targets.PLAYERS_AND_MOBS);
+        }
         module.setEnabled(true);
         saveVisual(module);
     }
@@ -1176,10 +1371,17 @@ public class CosmeticsCategory extends Category {
         private final BooleanSupplier selected;
         private final Runnable select;
         private final Module settingsModule;
+        private final int styleOrdinal;
 
         private EffectEntry(String name, String description, PreviewKind preview,
                             Supplier<Color> color, BooleanSupplier selected,
                             Runnable select, Module settingsModule) {
+            this(name, description, preview, color, selected, select, settingsModule, -1);
+        }
+
+        private EffectEntry(String name, String description, PreviewKind preview,
+                            Supplier<Color> color, BooleanSupplier selected,
+                            Runnable select, Module settingsModule, int styleOrdinal) {
             this.name = name;
             this.description = description;
             this.preview = preview;
@@ -1187,6 +1389,7 @@ public class CosmeticsCategory extends Category {
             this.selected = selected;
             this.select = select;
             this.settingsModule = settingsModule;
+            this.styleOrdinal = styleOrdinal;
         }
     }
 

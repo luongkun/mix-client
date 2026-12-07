@@ -19,6 +19,7 @@ import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.resources.model.IBakedModel;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ItemSword;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 
@@ -76,9 +77,17 @@ public abstract class MixinRenderItem {
         this.textureManager.bindTexture(TextureMap.locationBlocksTexture);
     }
 	
-	@Inject(method = "renderItemAndEffectIntoGUI", at = @At("HEAD"))
+	@Inject(method = "renderItemAndEffectIntoGUI", at = @At("HEAD"), cancellable = true)
 	public void preRenderItemAndEffectIntoGUIhead(final ItemStack stack, int xPosition, int yPosition, CallbackInfo ci) {
         GlStateManager.enableDepth();
+        if (stack != null && stack.getItem() instanceof ItemSword) {
+            mix.client.mixui.management.wardrobe.WardrobeCosmeticManager.CustomWeapon cw =
+                    mix.client.mixui.management.wardrobe.WardrobeCosmeticManager.getInstance().getEquippedWeapon();
+            if (cw != null) {
+                mix.client.mixui.management.wardrobe.WardrobeCosmeticRenderer.renderCustomWeaponGuiIcon(cw, xPosition, yPosition);
+                ci.cancel();
+            }
+        }
 	}
 	
 	@Inject(method = "renderItemOverlayIntoGUI", at = @At("HEAD"))

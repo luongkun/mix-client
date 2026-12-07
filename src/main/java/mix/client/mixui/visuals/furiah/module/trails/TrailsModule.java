@@ -440,6 +440,20 @@ public final class TrailsModule extends Module {
       return this.previews;
    }
 
+   public int drawCardAtlas(List<TrailStyle> shown, int w, int h, int[] cells) {
+      return this.previews.drawCards(shown, w, h, cells);
+   }
+
+   public int drawBigPreview(int w, int h) {
+      return this.previews.drawBig(w, h);
+   }
+
+   public void orbitBigPreview(float dx, float dy) {
+      this.previews.orbitYaw += dx * 0.55F;
+      this.previews.orbitPitch = Math.max(-35.0F, Math.min(60.0F, this.previews.orbitPitch + dy * 0.45F));
+      this.previews.draggedAt = System.nanoTime();
+   }
+
    boolean drawsDark(TrailStyleBase s) {
       if (s == null) {
          return false;

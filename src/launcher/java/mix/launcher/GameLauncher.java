@@ -511,8 +511,19 @@ public final class GameLauncher {
 
         List<String> command = new ArrayList<>();
         command.add(javaExecutable);
+        int xmsMb = Math.max(512, Math.min(config.ramMb, 4096));
         command.add("-Xmx" + config.ramMb + "M");
-        command.add("-Xms512M");
+        command.add("-Xms" + xmsMb + "M");
+        command.add("-XX:+UseG1GC");
+        command.add("-XX:+UnlockExperimentalVMOptions");
+        command.add("-XX:G1NewSizePercent=20");
+        command.add("-XX:G1ReservePercent=20");
+        command.add("-XX:MaxGCPauseMillis=20");
+        command.add("-XX:G1HeapRegionSize=32M");
+        command.add("-XX:+ParallelRefProcEnabled");
+        command.add("-XX:+DisableExplicitGC");
+        command.add("-XX:-OmitStackTraceInFastThrow");
+        command.add("-Dhttp.keepAlive=false");
         command.add("-Dfile.encoding=UTF-8");
         command.add("-Dmixclient.profile=" + profile);
         String accentTheme = normalizeAccentTheme(config.accentTheme);

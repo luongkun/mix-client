@@ -15,6 +15,7 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.gui.mainmenu.AcrylicGlass;
 import mix.client.mixui.gui.mainmenu.GuiMixMainMenu;
 import mix.client.mixui.gui.mainmenu.MainMenuScene;
+import mix.client.mixui.gui.modmenu.GuiModMenu;
 import mix.client.mixui.management.account.Account;
 import mix.client.mixui.management.account.AccountManager;
 import mix.client.mixui.management.account.AccountType;
@@ -134,50 +135,75 @@ public class MainScene extends MainMenuScene {
      * one entry point the old card/dock used to own that comes back as a row,
      * with the same 26 px height, icon column, label and right-hand hint.
      */
+    private static final float BTN_FULL_W = 200.0F;
+    private static final float BTN_HALF_W = 97.5F;
+    private static final float BTN_H = 22.0F;
+    private static final float BTN_GAP = 5.0F;
+    private static final Color SILENT_BTN_BG = new Color(242, 242, 245, 242);
+    private static final Color SILENT_BTN_HOVER = new Color(255, 255, 255, 255);
+    private static final Color SILENT_BTN_BORDER = new Color(220, 220, 226, 255);
+    private static final Color SILENT_BTN_BORDER_HOVER = new Color(184, 184, 196, 255);
+    private static final Color SILENT_BTN_TEXT = new Color(24, 25, 31, 255);
+    private static final Color SILENT_QUIT_BG = new Color(232, 168, 174, 242);
+    private static final Color SILENT_QUIT_HOVER = new Color(242, 182, 188, 255);
+    private static final Color SILENT_QUIT_BORDER = new Color(217, 149, 156, 255);
+    private static final Color SILENT_QUIT_TEXT = new Color(107, 21, 32, 255);
+
+    private static final class SilentBtn {
+        final String label;
+        final int row;
+        final int col; // 0 = full, 1 = left half, 2 = right half
+        final boolean danger;
+        final Runnable action;
+
+        SilentBtn(String label, int row, int col, boolean danger, Runnable action) {
+            this.label = label;
+            this.row = row;
+            this.col = col;
+            this.danger = danger;
+            this.action = action;
+        }
+
+        float x(float centerX) {
+            if (col == 2) return centerX + BTN_GAP * 0.5F;
+            return centerX - BTN_FULL_W * 0.5F;
+        }
+
+        float w() {
+            return col == 0 ? BTN_FULL_W : BTN_HALF_W;
+        }
+
+        float y(float stackTopY) {
+            return stackTopY + row * (BTN_H + BTN_GAP);
+        }
+    }
+
+    private final List<SilentBtn> silentButtons = new ArrayList<SilentBtn>();
+
     private void buildItems() {
         items.clear();
+        silentButtons.clear();
 
-        items.add(new MenuItem(ICON_PERSON, "Singleplayer", "Worlds", new Runnable() {
-            @Override
-            public void run() {
-                mc.displayGuiScreen(new GuiSelectWorld(getParent()));
-            }
+        silentButtons.add(new SilentBtn("SINGLEPLAYER", 0, 0, false, new Runnable() {
+            @Override public void run() { mc.displayGuiScreen(new GuiSelectWorld(getParent())); }
         }));
-        items.add(new MenuItem(ICON_PUBLIC, "Multiplayer", "Servers", new Runnable() {
-            @Override
-            public void run() {
-                mc.displayGuiScreen(new GuiMultiplayer(getParent()));
-            }
+        silentButtons.add(new SilentBtn("MULTIPLAYER", 1, 0, false, new Runnable() {
+            @Override public void run() { mc.displayGuiScreen(new GuiMultiplayer(getParent())); }
         }));
-        items.add(new MenuItem(ICON_GROUP, "Accounts", "Switch", new Runnable() {
-            @Override
-            public void run() {
-                setCurrentScene(getSceneByClass(AccountScene.class));
-            }
+        silentButtons.add(new SilentBtn("MOD MENU", 2, 1, false, new Runnable() {
+            @Override public void run() { mc.displayGuiScreen(new GuiModMenu()); }
         }));
-        items.add(new MenuItem(ICON_SETTINGS, "Options", "", new Runnable() {
-            @Override
-            public void run() {
-                mc.displayGuiScreen(new GuiOptions(getParent(), mc.gameSettings));
-            }
+        silentButtons.add(new SilentBtn("WARDROBE", 2, 2, false, new Runnable() {
+            @Override public void run() { setCurrentScene(getSceneByClass(WardrobeScene.class)); }
         }));
-        items.add(new MenuItem(ICON_CHECKROOM, "Wardrobe", "Skins", new Runnable() {
-            @Override
-            public void run() {
-                setCurrentScene(getSceneByClass(WardrobeScene.class));
-            }
+        silentButtons.add(new SilentBtn("OPTIONS...", 3, 1, false, new Runnable() {
+            @Override public void run() { mc.displayGuiScreen(new GuiOptions(getParent(), mc.gameSettings)); }
         }));
-        items.add(new MenuItem(ICON_POWER, "Quit", "", new Runnable() {
-            @Override
-            public void run() {
-                mc.shutdown();
-            }
+        silentButtons.add(new SilentBtn("QUIT GAME", 3, 2, true, new Runnable() {
+            @Override public void run() { mc.shutdown(); }
         }));
 
         itemHoverSprings.clear();
-        for (int i = 0; i < items.size(); i++) {
-            itemHoverSprings.add(Spring.snappy(0.0F));
-        }
     }
 
     @Override
@@ -219,102 +245,32 @@ public class MainScene extends MainMenuScene {
 
         drawWordmark(nvg, width, enter, sr);
 
-        float stagger2 = staggerAlpha(enter, 2);
-        float cardX = width / 2.0F - CARD_WIDTH / 2.0F;
-        float cardY = contentTopY(sr) + wordmarkBlockHeight();
-        float cardOffset = (1.0F - stagger2) * 8.0F;
-        cardOffsetY = cardOffset;
-        float cardHeight = cardHeight();
+        float centerX = width * 0.5F;
+        float stackTopY = contentTopY(sr) + wordmarkBlockHeight();
+        cardOffsetY = 0.0F;
 
-        if (stagger2 > 0.01F) {
-            nvg.save();
-            nvg.setAlpha(stagger2);
-            AcrylicGlass.draw(nvg, cardX, cardY + cardOffset, CARD_WIDTH, cardHeight,
-                    CARD_RADIUS, 0.0F, 0.0F);
-            nvg.restore();
+        for (SilentBtn btn : silentButtons) {
+            float bx = btn.x(centerX);
+            float by = btn.y(stackTopY);
+            float bw = btn.w();
+            boolean hovered = MouseUtils.isInside(mouseX, mouseY, bx, by, bw, BTN_H);
+
+            Color bg = btn.danger
+                    ? (hovered ? SILENT_QUIT_HOVER : SILENT_QUIT_BG)
+                    : (hovered ? SILENT_BTN_HOVER : SILENT_BTN_BG);
+            Color border = btn.danger
+                    ? SILENT_QUIT_BORDER
+                    : (hovered ? SILENT_BTN_BORDER_HOVER : SILENT_BTN_BORDER);
+            Color textCol = btn.danger ? SILENT_QUIT_TEXT : SILENT_BTN_TEXT;
+
+            nvg.drawRoundedRect(bx, by, bw, BTN_H, 5.0F, bg);
+            nvg.drawOutlineRoundedRect(bx, by, bw, BTN_H, 5.0F, 1.0F, border);
+            nvg.drawCenteredTextMid(btn.label, bx + bw * 0.5F, by + BTN_H * 0.5F, textCol, 8.5F, Fonts.DEMIBOLD);
         }
 
-        int hovered = -1;
-        for (int i = 0; i < items.size(); i++) {
-            /* Rows are drawn at rowY + cardOffset, so the hover test has to use
-               the same shifted box while the card is still sliding in. */
-            float activeRowH = effectiveRowHeight(height);
-            if (MouseUtils.isInside(mouseX, mouseY, cardX + CARD_PAD, rowY(cardY, i) + cardOffset,
-                    CARD_WIDTH - CARD_PAD * 2.0F, activeRowH)) {
-                hovered = i;
-            }
-        }
-
-        if (hovered >= 0) {
-            if (lastHoveredIndex < 0) {
-                highlightYSpring.snap(rowY(cardY, hovered));
-            }
-            highlightYSpring.target(rowY(cardY, hovered));
-            lastHoveredIndex = hovered;
-        }
-
-        float highlightAlpha = clamp(highlightAlphaSpring.target(hovered >= 0 ? 1.0F : 0.0F).update());
-        float highlightY = highlightYSpring.update() + cardOffset;
-        float activeRowH = effectiveRowHeight(height);
-        if (highlightAlpha > 0.01F) {
-            boolean highlightQuit = lastHoveredIndex == items.size() - 1;
-            Color barColor = highlightQuit ? QUIT_HOVER : accent();
-            Color pillTint = blend(ROW_HIGHLIGHT, new Color(barColor.getRed(), barColor.getGreen(), barColor.getBlue(), 44), 0.45F);
-            nvg.drawRoundedRect(cardX + CARD_PAD, highlightY, CARD_WIDTH - CARD_PAD * 2.0F, activeRowH,
-                    6.5F, scaleAlpha(pillTint, stagger2 * highlightAlpha));
-            nvg.drawOutlineRoundedRect(cardX + CARD_PAD, highlightY, CARD_WIDTH - CARD_PAD * 2.0F, activeRowH,
-                    6.5F, 0.85F, scaleAlpha(new Color(barColor.getRed(), barColor.getGreen(), barColor.getBlue(), 92), stagger2 * highlightAlpha));
-            nvg.drawRoundedRect(cardX + CARD_PAD + 2.0F, highlightY + 5.0F, 2.0F, activeRowH - 10.0F,
-                    1.0F, scaleAlpha(barColor, stagger2 * highlightAlpha));
-        } else {
-            lastHoveredIndex = -1;
-        }
-
-        for (int i = 0; i < items.size(); i++) {
-            MenuItem item = items.get(i);
-            float rowAlpha = stagger2 * staggerAlpha(enter, 3 + i);
-            if (rowAlpha <= 0.01F) {
-                continue;
-            }
-            float rowY = rowY(cardY, i) + cardOffset;
-            float hover = clamp(itemHoverSprings.get(i).target(i == hovered ? 1.0F : 0.0F).update());
-            boolean quit = i == items.size() - 1;
-
-            if (quit) {
-                nvg.drawRect(cardX + CARD_PAD + 8.0F, rowY - effectiveQuitGap(height) / 2.0F,
-                        CARD_WIDTH - CARD_PAD * 2.0F - 8.0F * 2.0F, 0.5F,
-                        scaleAlpha(ROW_DIVIDER, rowAlpha));
-            }
-
-            float rowCenter = rowY + activeRowH / 2.0F;
-            Color iconColor = quit
-                    ? blend(ROW_ICON, QUIT_HOVER, hover)
-                    : blend(ROW_ICON, accent(), hover);
-            Color labelColor = blend(ROW_LABEL, Color.WHITE, hover);
-
-            nvg.save();
-            nvg.setAlpha(rowAlpha);
-            nvg.drawCenteredTextMid(item.icon, cardX + CARD_PAD + 14.0F, rowCenter,
-                    iconColor, ICON_SIZE, Fonts.MATERIAL);
-            nvg.drawText(item.label, cardX + CARD_PAD + 28.0F + hover * 1.5F,
-                    rowCenter - REGULAR_SIZE / 2.0F, labelColor, REGULAR_SIZE, Fonts.REGULAR);
-            if (!item.hint.isEmpty()) {
-                /* A world or server name can be long, so it is limited to the
-                   space left of the label instead of running under it. */
-                float hintMax = CARD_WIDTH - CARD_PAD * 2.0F - 42.0F
-                        - nvg.getTextWidth(item.label, REGULAR_SIZE, Fonts.REGULAR);
-                String hint = nvg.getLimitText(item.hint, SMALL_SIZE, Fonts.REGULAR, hintMax);
-                nvg.drawText(hint,
-                        cardX + CARD_WIDTH - CARD_PAD - 10.0F
-                                - nvg.getTextWidth(hint, SMALL_SIZE, Fonts.REGULAR),
-                        rowCenter - SMALL_SIZE / 2.0F, ROW_HINT, SMALL_SIZE, Fonts.REGULAR);
-            }
-            nvg.restore();
-        }
-
-        drawAccountPill(nvg, mouseX, mouseY, width, stagger2);
-        drawGreeting(nvg, enter);
-        drawFooter(nvg, width, height, enter);
+        drawAccountPill(nvg, mouseX, mouseY, width, 1.0F);
+        drawGreeting(nvg, 1.0F);
+        drawFooter(nvg, width, height, 1.0F);
     }
 
     private void drawWordmark(NanoVGManager nvg, float width, float enter, ScaledResolution sr) {
@@ -424,29 +380,6 @@ public class MainScene extends MainMenuScene {
         nvg.restore();
         nvg.restore();
         nvg.restore();
-
-        /* Compact glass wallpaper button sitting neatly to the left of the account pill. */
-        wallpaperBtnX = pillX - ACCOUNT_PILL_HEIGHT - 6.0F;
-        wallpaperBtnY = 12.0F;
-        float wpHover = clamp(wallpaperHoverSpring.target(
-                MouseUtils.isInside(mouseX, mouseY, wallpaperBtnX, wallpaperBtnY,
-                        ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT) ? 1.0F : 0.0F).update());
-        nvg.save();
-        nvg.setAlpha(alpha);
-        AcrylicGlass.draw(nvg, wallpaperBtnX, wallpaperBtnY, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT,
-                ACCOUNT_PILL_RADIUS, wpHover, 0.0F);
-        if (wpHover > 0.01F) {
-            nvg.drawRoundedRect(wallpaperBtnX, wallpaperBtnY, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT,
-                    ACCOUNT_PILL_RADIUS, scaleAlpha(ROW_HIGHLIGHT, wpHover));
-            Color ac = accent();
-            nvg.drawOutlineRoundedRect(wallpaperBtnX, wallpaperBtnY, ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT,
-                    ACCOUNT_PILL_RADIUS, 0.9F, scaleAlpha(new Color(ac.getRed(), ac.getGreen(), ac.getBlue(), 130), wpHover));
-        }
-        nvg.drawCenteredTextMid(ICON_WALLPAPER,
-                wallpaperBtnX + ACCOUNT_PILL_HEIGHT / 2.0F,
-                wallpaperBtnY + ACCOUNT_PILL_HEIGHT / 2.0F,
-                blend(ROW_ICON, accent(), wpHover), ICON_SIZE * 1.05F, Fonts.MATERIAL);
-        nvg.restore();
     }
 
     private void drawGreeting(NanoVGManager nvg, float enter) {
@@ -524,8 +457,7 @@ public class MainScene extends MainMenuScene {
     }
 
     private float cardHeight() {
-        return CARD_PAD * 2.0F + items.size() * effectiveRowHeight(lastScaledHeight)
-                + effectiveQuitGap(lastScaledHeight);
+        return 4 * BTN_H + 3 * BTN_GAP;
     }
 
     private float contentTopY(ScaledResolution sr) {
@@ -598,20 +530,12 @@ public class MainScene extends MainMenuScene {
             return;
         }
 
-        if (MouseUtils.isInside(mouseX, mouseY, wallpaperBtnX, wallpaperBtnY,
-                ACCOUNT_PILL_HEIGHT, ACCOUNT_PILL_HEIGHT)) {
-            setCurrentScene(getSceneByClass(BackgroundScene.class));
-            return;
-        }
-
         ScaledResolution sr = new ScaledResolution(mc);
-        float cardX = sr.getScaledWidth() / 2.0F - CARD_WIDTH / 2.0F;
-        float cardY = contentTopY(sr) + wordmarkBlockHeight();
-        for (int i = 0; i < items.size(); i++) {
-            /* Same box the frame drew: rowY plus the entrance slide. */
-            if (MouseUtils.isInside(mouseX, mouseY, cardX + CARD_PAD,
-                    rowY(cardY, i) + cardOffsetY, CARD_WIDTH - CARD_PAD * 2.0F, effectiveRowHeight(sr.getScaledHeight()))) {
-                items.get(i).action.run();
+        float centerX = sr.getScaledWidth() * 0.5F;
+        float stackTopY = contentTopY(sr) + wordmarkBlockHeight();
+        for (SilentBtn btn : silentButtons) {
+            if (MouseUtils.isInside(mouseX, mouseY, btn.x(centerX), btn.y(stackTopY), btn.w(), BTN_H)) {
+                btn.action.run();
                 return;
             }
         }

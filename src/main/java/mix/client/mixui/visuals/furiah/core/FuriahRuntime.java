@@ -112,14 +112,16 @@ public final class FuriahRuntime {
     }
 
     public void frameStart(float partialTicks) {
-        if (initialized && !frameStarted && Bridge.active()) {
+        // When FvProfiler is installed, Sections already calls Bridge.frameStart();
+        // calling onRenderTickStart a second time in the same frame resets GameClock.dt() to 0!
+        if (initialized && !frameStarted && Bridge.active() && !Install.profilerHooks()) {
             frameStarted = true;
             Bridge.events().onRenderTickStart(partialTicks);
         }
     }
 
     public void frameEnd() {
-        if (initialized && frameStarted && Bridge.active()) {
+        if (initialized && frameStarted && Bridge.active() && !Install.profilerHooks()) {
             frameStarted = false;
             Bridge.frameEnd();
         }

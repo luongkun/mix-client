@@ -249,7 +249,17 @@ public final class SpotifyRenderer {
 
     public void draw(SpotifyMod mod, SpotifyMediaSession media, float scale, int accent,
                      boolean editor, float width, float height, float open, boolean island) {
-        drawInternal(mod, media, scale, accent, editor, width, height, open, island, null, null);
+        drawInternal(mod, media, mod.getX(), mod.getY(), scale, accent, editor, width, height, open, island, null, null, null);
+    }
+
+    public void draw(SpotifyMod mod, SpotifyMediaSession media, float scale, int accent,
+                     boolean editor, float width, float height, float open, boolean island, String liveLyric) {
+        drawInternal(mod, media, mod.getX(), mod.getY(), scale, accent, editor, width, height, open, island, null, null, liveLyric);
+    }
+
+    public void drawAt(SpotifyMod mod, SpotifyMediaSession media, float x, float y, float scale, int accent,
+                       boolean editor, float width, float height, float open, boolean island, String liveLyric) {
+        drawInternal(mod, media, x, y, scale, accent, editor, width, height, open, island, null, null, liveLyric);
     }
 
     /**
@@ -260,12 +270,12 @@ public final class SpotifyRenderer {
     public void drawPlaceholder(SpotifyMod mod, float scale, int accent, boolean editor,
                                 float width, float height, float open, boolean island,
                                 String title, String subtitle) {
-        drawInternal(mod, null, scale, accent, editor, width, height, open, island, title, subtitle);
+        drawInternal(mod, null, mod.getX(), mod.getY(), scale, accent, editor, width, height, open, island, title, subtitle, null);
     }
 
-    private void drawInternal(SpotifyMod mod, SpotifyMediaSession media, float scale, int accent,
+    private void drawInternal(SpotifyMod mod, SpotifyMediaSession media, float x, float y, float scale, int accent,
                               boolean editor, float width, float height, float open, boolean island,
-                              String placeholderTitle, String placeholderSubtitle) {
+                              String placeholderTitle, String placeholderSubtitle, String liveLyric) {
         boolean placeholder = placeholderTitle != null;
         if (!placeholder) {
             trackChange(media);
@@ -273,8 +283,6 @@ public final class SpotifyRenderer {
         lastOpen = open;
         NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
         long context = nvg.getContext();
-        float x = mod.getX();
-        float y = mod.getY();
 
         remember(x, y, width, height);
 
@@ -346,12 +354,14 @@ public final class SpotifyRenderer {
                     placeholder ? 0xFFB9BEC6 : 0xFFDDDDDE);
         }
 
-        String artistText = placeholder ? placeholderSubtitle : media.artist();
+        boolean showIslandLyric = island && !placeholder && liveLyric != null && !liveLyric.isEmpty();
+        String artistText = showIslandLyric ? liveLyric : (placeholder ? placeholderSubtitle : media.artist());
         if (detail > 0.01F) {
             String artist = fit(context, artistSize, artistText, titleMax);
             if (!artist.isEmpty()) {
+                int subColor = showIslandLyric ? lerpToWhite(accent, 0.72F) : 0xFF999999;
                 text(context, artistSize, artist, textX, artistY,
-                        withAlpha(0xFF999999, Math.round(255.0F * detail)));
+                        withAlpha(subColor, Math.round(255.0F * detail)));
             }
         }
 

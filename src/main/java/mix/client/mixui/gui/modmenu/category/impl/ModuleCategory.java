@@ -56,9 +56,9 @@ public class ModuleCategory extends Category {
 	// 分类标签外面那座悬浮小岛，逻辑在 CategoryIslandRenderer 里，四个页面共用
 	private final CategoryIslandRenderer chipIsland = new CategoryIslandRenderer();
 
-	private static final float CARD_HEIGHT = 136F;
-	private static final float CARD_FOOTER = 36F;
-	private static final float CARD_GAP = 18F;
+	private static final float CARD_HEIGHT = 116F;
+	private static final float CARD_FOOTER = 34F;
+	private static final float CARD_GAP = 14F;
 	private static final float CONTENT_MARGIN = 24F;
 	private static final float CHIP_HEIGHT = 26F;
 	private static final float ROW_HEIGHT = 46F;
@@ -378,221 +378,40 @@ public class ModuleCategory extends Category {
 
 	private void drawCard(NanoVGManager nvg, Mod m, float x, float y, float width, boolean bodyHovered, boolean footerHovered, boolean starHovered, boolean hasSettings, int index) {
 
-		AccentColor accent = Mix.getInstance().getColorManager().getCurrentColor();
-		float bodyHeight = CARD_HEIGHT - CARD_FOOTER;
-		float animation = m.getAnimation().getValue();
-		long now = System.currentTimeMillis();
-
-		// 16 档的时间常数约 89ms，肉眼只觉得「闪一下」；11 档约 145ms，
-		// 20 帧（333ms）走完 93.6%，正好是用户要的 330ms 量级。
-		m.getAnimation().setAnimation(m.isToggled() ? 1.0F : 0.0F, 11);
-
-		// 状态翻转那一下的瞬时脉冲（1 -> 0），跟上面那条「当前是否开启」的
-		// 双向动画是两回事：这条只在用户真的按下去的那一帧点亮。
-		float pulse = togglePulse(m);
-		float pulseProgress = togglePulseProgress(m);
-
-		// Eased hover progress so the outer glow fades in instead of popping.
+		boolean on = m.isToggled();
 		boolean hovered = bodyHovered || footerHovered || starHovered;
-		Float cachedHover = cardHover.get(m);
-		float hover = cachedHover == null ? 0F : cachedHover.floatValue();
-		float hoverTarget = hovered ? 1F : 0F;
 
-		hover += (hoverTarget - hover) * 0.2F;
+		/* Silent Client 1:1 4-column card: clean soft surface, centered large icon, centered name, full-width Enabled/Disabled button */
+		nvg.drawRoundedRect(x, y, width, CARD_HEIGHT, 10F,
+				hovered ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
 
-		if(Math.abs(hoverTarget - hover) < 0.005F) {
-			hover = hoverTarget;
-		}
+		/* Centered bold Material icon */
+		float iconY = y + 28F;
+		nvg.drawCenteredTextMid(getModIcon(m), x + (width / 2F), iconY, ModMenuTheme.onSurface(), 26F, Fonts.MATERIAL);
 
-		cardHover.put(m, hover);
+		/* Centered Module Name */
+		String name = trimText(nvg, m.getName(), width - 20F, 11.5F, Fonts.DEMIBOLD);
+		nvg.drawCenteredText(name, x + (width / 2F), y + 54F, ModMenuTheme.onSurface(), 11.5F, Fonts.DEMIBOLD);
 
-		// Hover feedback lives on the outside only: a band of light with real thickness
-		// (~10px) that breathes, so the hovered card is unmistakably fatter than the
-		// 1px accent line an enabled mod keeps.
-		if(hover > 0.01F) {
-
-			float flow = 0.84F + 0.16F * (float) Math.sin((now / 300.0) + index * 0.7F);
-
-			for(int layer = 3; layer >= 1; layer--) {
-
-				float grow = layer * 2.2F;
-				float falloff = 1F - ((layer - 1) * 0.28F);
-				int alpha = (int) (42F * hover * flow * falloff);
-
-				if(alpha <= 2) {
-					continue;
-				}
-
-				Color layerColor = (layer % 2 == 0) ? accent.getColor2() : accent.getColor1();
-
-				nvg.drawOutlineRoundedRect(x - grow, y - grow, width + (grow * 2F), CARD_HEIGHT + (grow * 2F),
-						12F + grow, 1.8F, ModMenuTheme.applyAlpha(layerColor, Math.min(alpha, 75)));
-			}
-
-			nvg.drawOutlineRoundedRect(x - 0.8F, y - 0.8F, width + 1.6F, CARD_HEIGHT + 1.6F, 12.8F, 1.3F,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (155F * hover)));
-		}
-
-		// 开关切换时从卡片边缘扩散出去的一圈环。
-		//
-		// 为什么画在卡片外侧而不是内部：卡片内部已经被 hover 光晕、开启染色和
-		// 图标 tile 占满，任何新增的填充都会把已经调好的层次搅浑；而「向外扩散」
-		// 在语义上也正好对应「这个功能被推开了」。半径跟着 pulseProgress 线性
-		// 增长，透明度跟 pulse（三次方）衰减，所以环边往外跑边消失。
-		if(pulse > 0.01F) {
-
-			float ringGrow = pulseProgress * 11F;
-			int ringAlpha = (int) (135F * pulse);
-
-			nvg.drawOutlineRoundedRect(x - ringGrow, y - ringGrow, width + (ringGrow * 2F),
-					CARD_HEIGHT + (ringGrow * 2F), 12F + ringGrow, 1.6F,
-					ColorUtils.applyAlpha(accent.getColor1(), ringAlpha));
-
-			// 第二条错开 22% 出发，两层叠起来才有"波"的厚度，单圈看着像描边闪了一下。
-			float secondProgress = pulseProgress - 0.22F;
-
-			if(secondProgress > 0F) {
-				float secondGrow = secondProgress * 11F;
-				float secondPulse = 1F - secondProgress;
-				int secondAlpha = (int) (110F * secondPulse * secondPulse * secondPulse);
-
-				if(secondAlpha > 2) {
-					nvg.drawOutlineRoundedRect(x - secondGrow, y - secondGrow, width + (secondGrow * 2F),
-							CARD_HEIGHT + (secondGrow * 2F), 12F + secondGrow, 1.6F,
-							ColorUtils.applyAlpha(accent.getColor2(), secondAlpha));
-				}
-			}
-		}
-
-		GlassSurface.draw(nvg, x, y, width, CARD_HEIGHT, 12F, hover, animation);
-		nvg.drawRoundedRectVarying(x, y + bodyHeight, width, CARD_FOOTER, 0, 0, 12, 12,
-				new Color(255, 255, 255, 8));
-
-		// Enabled mods keep the thin accent line - this is the state that has to stay
-		// distinguishable from the thick hover halo.
-		if(animation > 0.01F) {
-			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (22 * animation)),
-					ColorUtils.applyAlpha(accent.getColor2(), (int) (22 * animation)));
-			nvg.drawOutlineRoundedRect(x, y, width, CARD_HEIGHT, 12, 1F,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (115 * animation)));
-			float barW = Math.max(18F, width * 0.28F) * animation;
-			nvg.drawGradientRoundedRect(x + (width - barW) / 2F, y + 1F, barW, 2.2F, 1.1F,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (230 * animation)),
-					ColorUtils.applyAlpha(accent.getColor2(), (int) (230 * animation)));
-		}else if(hover > 0.01F) {
-			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (10 * hover)),
-					ColorUtils.applyAlpha(accent.getColor2(), (int) (10 * hover)));
-		}
-
-		// 切换瞬间在卡片内部铺一层薄染色。
-		//
-		// 单独一段而不是并进上面的 if(animation > 0.01F)：那段只在"开启"分支里
-		// 生效，关掉功能时整个分支都不进 —— 而关掉恰恰是最需要视觉回应的一侧。
-		// 这一层跟开关方向无关，只跟"刚刚被点过"有关，最多 26/255 的 alpha，
-		// 不会盖住卡片底色。
-		if(pulse > 0.01F) {
-			nvg.drawGradientRoundedRectVarying(x, y, width, bodyHeight, 12, 12, 0, 0,
-					ColorUtils.applyAlpha(accent.getColor1(), (int) (26F * pulse)),
-					ColorUtils.applyAlpha(accent.getColor2(), (int) (26F * pulse)));
-		}
-
-		// The icon and the mod name are one centred group: the name belongs to the
-		// icon, not to the footer.
-		float iconSize = Math.min(48F, width * 0.27F);
-		float iconX = x + ((width - iconSize) / 2F);
-		float iconY = y + 15F;
-
-		// 灰色遮罩 → 紫色必须跟着 animation 一起走，不能用「animation > 0.01F ? 紫 : 灰」。
-		// 三元表达式在 animation 跨过 0.01 的那一帧从灰直接跳成紫，就是用户说的
-		// 「生硬的变成紫色」：动画其实一直在跑，但只有 tile 底色这一项没接上它。
-		// 这里先按 animation 在「灰 → 紫」之间插值，再把 hover 的 22% 提亮叠在后面。
-		Color tileColor = ModMenuTheme.mix(
-				ModMenuTheme.mix(ModMenuTheme.surfaceContainerHigh(), ModMenuTheme.primaryContainer(), animation),
-				ModMenuTheme.surfaceContainerHighest(), hover * 0.22F);
-
-		// 图标 tile 在切换瞬间轻微放大再回落 —— 用 scale 包住 tile 与图标本身，
-		// 只放大背景不放大图标会露边。放大 9%，460ms 内回落到 1.0。
-		// 缩放到圆角半径一起放，否则放大后圆角看起来会变"方"。
-		float tileScale = 1F + 0.09F * pulse;
-		boolean tileScaled = tileScale > 1.001F;
-
-		if(tileScaled) {
-			nvg.save();
-			nvg.scale(iconX, iconY, iconSize, iconSize, tileScale);
-		}
-
-		nvg.drawRoundedRect(iconX, iconY, iconSize, iconSize, 15, tileColor);
-
-		// No bright wash over the tile any more: hovering only adds a hairline edge.
-		if(hover > 0.01F) {
-			nvg.drawOutlineRoundedRect(iconX - 0.5F, iconY - 0.5F, iconSize + 1F, iconSize + 1F, 15F, 1F,
-					ModMenuTheme.applyAlpha(accent.getColor1(), (int) (95F * hover)));
-		}
-
-		// 图标前景色同理：按 animation 从「灰字」走到「深紫字」，hover 提亮系数也用
-		// animation 在 0.10 ~ 0.28 之间插值，不再根据开关状态二选一。
-		Color iconColor = ModMenuTheme.mix(ModMenuTheme.onSurfaceVariant(), ModMenuTheme.onPrimaryContainer(), animation);
-
-		iconColor = ModMenuTheme.mix(iconColor, Color.WHITE, hover * (0.28F - 0.18F * animation));
-
-		// 原来这里是 drawCenteredText 加一段手写的「- iconSize * 0.2F」经验偏移：
-		// drawCenteredText 走的是 drawText 的 y += size/2 基线约定，图标字形盒的中心
-		// 从来就没有落在 tile 中心上，那个 0.2 只是把某一种字形的偏差勉强对上了。
-		// drawCenteredTextMid 会先用 nvgTextBounds 拿字形包围盒、把盒中心对到 tile 中心，
-		// 所以偏移量可以直接删掉 —— 换字体（Icon.ttf 换成 Material Symbols）也不用重调。
-		nvg.drawCenteredTextMid(getModIcon(m), iconX + (iconSize / 2F), iconY + (iconSize / 2F),
-				iconColor, iconSize * 0.52F, Fonts.MATERIAL);
-
-		if(tileScaled) {
-			nvg.restore();
-		}
-
-		String name = trimText(nvg, m.getName(), width - 24F, 11.5F, Fonts.DEMIBOLD);
-		float nameY = iconY + iconSize + 8F;
-
-		nvg.drawCenteredText(name, x + (width / 2F), nameY,
-				ModMenuTheme.mix(ModMenuTheme.onSurface(), accent.getColor1(), hover * 0.45F), 11.5F, Fonts.DEMIBOLD);
-
-		if(hasSettings) {
-			float gearX = x + width - 28F;
-			float gearY = y + 8F;
-			// Hovering the body used to wash the gear out into a light grey tile; keep it
-			// readable by tinting the tile with the accent and darkening the glyph.
-			Color gearTile = bodyHovered
-					? ModMenuTheme.mix(ModMenuTheme.surfaceContainer(), accent.getColor1(), 0.18F)
-					: ModMenuTheme.applyAlpha(ModMenuTheme.surfaceContainer(), 90);
-			Color gearGlyph = bodyHovered ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant();
-			nvg.drawRoundedRect(gearX, gearY, 20, 20, 10, gearTile);
-			nvg.drawCenteredTextMid(MaterialIcons.SETTINGS, gearX + 10, gearY + 10, gearGlyph, 12, Fonts.MATERIAL);
-		}
-
-		float footerY = y + bodyHeight;
-		float switchX = x + width - 48F;
-		float switchY = footerY + ((CARD_FOOTER - 18F) / 2F);
-		float starX = getStarCenterX(x, width);
-		float starY = getStarCenterY(y);
-
-		nvg.drawText(trimText(nvg, m.getCategory().getName(), width - 92F, 9.5F, Fonts.REGULAR), x + 14F, footerY + 13F,
-				ModMenuTheme.onSurfaceVariant(), 9.5F, Fonts.REGULAR);
-
+		/* Optional top-right star pin when favorited or hovered */
 		boolean favorite = MenuPrefs.getInstance().isFavorite(m.getNameKey());
-		Color starColor = favorite ? ModMenuTheme.primary() : (starHovered ? ModMenuTheme.onSurface() : ModMenuTheme.onSurfaceVariant());
-
-		nvg.drawCenteredTextMid(favorite ? MaterialIcons.STAR : MaterialIcons.STAR_OUTLINE, starX, starY, starColor, 15F, Fonts.MATERIAL);
-
-		if(hover > 0.01F) {
-			nvg.drawOutlineRoundedRect(switchX - 1.5F, switchY - 1.5F, 37F, 21F, 10.5F, 1F,
-					ColorUtils.applyAlpha(accent.getColor2(), (int) (110 * hover)));
+		if(favorite || hovered) {
+			Color starColor = favorite ? new Color(245, 166, 35) : ModMenuTheme.onSurfaceVariant();
+			nvg.drawCenteredTextMid(favorite ? MaterialIcons.STAR : MaterialIcons.STAR_OUTLINE,
+					x + width - 16F, y + 14F, starColor, 13F, Fonts.MATERIAL);
 		}
 
-		nvg.drawRoundedRect(switchX, switchY, 34, 18, 9,
-				ModMenuTheme.mix(ModMenuTheme.surfaceContainerHighest(), ModMenuTheme.primary(), animation));
-		nvg.drawOutlineRoundedRect(switchX, switchY, 34, 18, 9, 0.85F,
-				ModMenuTheme.mix(ModMenuTheme.outline(), ModMenuTheme.primaryBorder(165), animation));
-		nvg.drawRoundedRect(switchX + 2 + (animation * 16), switchY + 2, 14, 14, 7,
-				ModMenuTheme.mix(new Color(210, 218, 230), Color.WHITE, animation));
+		/* Full-width bottom Enabled / Disabled pill button */
+		float btnX = x + 12F;
+		float btnY = y + CARD_HEIGHT - 32F;
+		float btnW = width - 24F;
+		float btnH = 22F;
+		nvg.drawRoundedRect(btnX, btnY, btnW, btnH, 6F,
+				on ? ModMenuTheme.silentBtnEnabledBg() : ModMenuTheme.silentBtnDisabledBg());
+		nvg.drawCenteredTextMid(on ? "Enabled" : "Disabled",
+				btnX + (btnW / 2F), btnY + (btnH / 2F),
+				on ? ModMenuTheme.silentBtnEnabledText() : ModMenuTheme.silentBtnDisabledText(),
+				10F, Fonts.MEDIUM);
 	}
 	private String trimText(NanoVGManager nvg, String text, float maxWidth, float size, mix.client.mixui.management.nanovg.font.Font font) {
 
@@ -1210,8 +1029,7 @@ public class ModuleCategory extends Category {
 	}
 
 	private int getColumns() {
-
-		return Math.max(1, (int) ((getWidth() - (CONTENT_MARGIN * 2F) + CARD_GAP) / 232F));
+		return 4;
 	}
 
 	public String getModIconFor(Mod m) {

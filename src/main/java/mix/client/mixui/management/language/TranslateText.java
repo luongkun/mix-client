@@ -103,7 +103,7 @@ public enum TranslateText {
 	CLOUD("text.cloud"), SOUND("text.sound"), EFFECT("text.effect"), NAMETAG("text.nametag.name"), NAMETAG_DESCRIPTION("text.nametag.description"),
 	OVERLAY("text.overlay"),
 	APPEARANCE("text.appearance"), APPEARANCE_DESCRIPTION("text.appearance.description"), LANGUAGE_DESCRIPTION("text.language.description"),
-	KEYBINDS("text.keybinds"), KEYBINDS_DESCRIPTION("text.keybinds.description"), ACCENT_COLOR("text.accentcolor"), HUD_THEME("text.hudtheme"),
+	KEYBINDS("text.keybinds"), KEYBINDS_DESCRIPTION("text.keybinds.description"), ACCENT_COLOR("text.accentcolor"), HUD_THEME("text.hudtheme"), HUD_STYLE("text.hudstyle"),
 	THEME("text.theme"), GLOW("text.glow"), OUTLINE_GLOW("text.outlineglow"), VANILLA_GLOW("text.vanillaglow"), ENGLISH_US("text.englishus"),
 	WELCOME_TO_MIX("text.welcometomix"), CALENDAR("text.calendar.name"), CALENDAR_DESCRIPTION("text.calendar.description"),
 	RAW_INPUT("text.rawinput.name"), RAW_INPUT_DESCRIPTION("text.rawinput.description"), ARMOR_STATUS("text.armorstatus.name"),
@@ -182,6 +182,8 @@ public enum TranslateText {
 	// (sources: local playback + system media detection)
 	MEDIA_SONG_CARD("text.media.songcard"), MEDIA_SONG_CARD_DESCRIPTION("text.media.songcard.description"),
 	MEDIA_CARD_MODE("text.media.cardmode"), MEDIA_ISLAND_MODE("text.media.islandmode"),
+	MEDIA_BOTH_MODE("text.media.bothmode"),
+	MEDIA_ISLAND_TIME("text.media.islandtime"), MEDIA_ISLAND_PING("text.media.islandping"),
 	MEDIA_ADAPT_MODE("text.media.adaptmode"), MEDIA_LYRIC_MODE("text.media.lyricmode"), MEDIA_ADAPT_COVER("text.media.adaptcover"),
 	MEDIA_ADAPT_LYRICS("text.media.adaptlyrics"), MEDIA_ADAPT_PROGRESS("text.media.adaptprogress"),
 	MEDIA_AUTO_COLLAPSE("text.media.autocollapse"), MEDIA_COLOUR("text.media.colour"),
@@ -216,7 +218,13 @@ public enum TranslateText {
 	WARDROBE_PASTE_ERROR("text.wardrobe.pasteerror"), WARDROBE_PASTED("text.wardrobe.pasted"),
 	WARDROBE_NO_IMAGE("text.wardrobe.noimage"), WARDROBE_ACCOUNT("text.wardrobe.account"),
 	WARDROBE_LAUNCHER_SESSION("text.wardrobe.launchersession"),
-	WARDROBE_PLAYER("text.wardrobe.player");
+	WARDROBE_PLAYER("text.wardrobe.player"),
+	BLOCK_ENTITY_CULLING("text.entityculling.blockentity"),
+	CULL_ARMOR_STANDS("text.entityculling.armorstands"),
+	GENERAL_PERFORMANCE("text.settings.performance"),
+	GENERAL_PERFORMANCE_DESCRIPTION("text.settings.performance.description"),
+	LEFT_HAND_MODE("text.settings.lefthand"),
+	HUD_CACHING("text.settings.hudcaching");
 	
 	private String key, text, fallback;
 	

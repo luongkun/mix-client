@@ -59,6 +59,14 @@ public final class AmbienceModule extends Module {
    private final AmbientStyleBase[] drawOrder;
    final AmbientEnv env = new AmbientEnv();
    final AmbiencePreviews previews = new AmbiencePreviews(this);
+
+   public int drawCardAtlas(List<AmbientStyle> shown, int w, int h, int[] cells) {
+      return this.previews.drawCards(shown, w, h, cells);
+   }
+
+   public int drawBigPreview(AmbientStyle style, int w, int h, boolean day) {
+      return this.previews.drawBig(style, w, h, day);
+   }
    private final Atmosphere air = new Atmosphere();
    private final Camera camera = new Camera();
    private final ViewFrustum frustum = new ViewFrustum();

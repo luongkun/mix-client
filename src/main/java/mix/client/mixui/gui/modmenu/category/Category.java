@@ -47,6 +47,8 @@ public class Category {
 	// 子页面打开时滚轮交给子页面处理，父级不再滚动分类列表。
 	public boolean isSubPageOpen() { return false; }
 	
+	public void preRender(int mouseX, int mouseY, float partialTicks) {}
+
 	public void drawScreen(int mouseX, int mouseY, float partialTicks) {}
 	
 	public void mouseClicked(int mouseX, int mouseY, int mouseButton) {}

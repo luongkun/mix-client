@@ -225,44 +225,49 @@ public class HUDMod extends Mod {
 		boolean isLight = theme.getTranslate().equals(TranslateText.LIGHT);
 		boolean isLiquidGlass = theme.getTranslate().equals(TranslateText.LIQUID_GLASS);
 		
+		boolean vanillaBox = GlobalSettingsMod.getInstance() != null && GlobalSettingsMod.getInstance().isVanillaHudStyle();
+		float effectiveRadius = vanillaBox ? 0.0F : radius;
+		float outlineRadius = vanillaBox ? 0.0F : (radius + 1.0F);
+		float outlineShadowRadius = vanillaBox ? 0.0F : (radius + 2.0F);
+
 		float lastWidth = width * scale;
 		float lastHeight = height * scale;
 		float x = this.x + (addX * scale);
 		float y = this.y + (addY * scale);
 
 		if (isLiquidGlass) {
-			GlassSurface.drawHud(nvg, x, y, lastWidth, lastHeight, radius * scale, alpha);
+			GlassSurface.drawHud(nvg, x, y, lastWidth, lastHeight, vanillaBox ? 0.0F : (radius * scale), alpha);
 			return;
 		}
 
 		if(alpha > 0.01F && (isNormal || isVanilla || isShadow || isDark || isLight || isLiquidGlass)) {
-			nvg.drawShadow(x, y, lastWidth, lastHeight, radius, Math.max(1, Math.round(7.0F * alpha)));
+			nvg.drawShadow(x, y, lastWidth, lastHeight, effectiveRadius, Math.max(1, Math.round(7.0F * alpha)));
 		}else if(alpha > 0.01F && (isGlow || isVanillaGlow)) {
-			nvg.drawGradientShadow(x, y, lastWidth, lastHeight, radius, currentColor.getColor1(), currentColor.getColor2());
+			nvg.drawGradientShadow(x, y, lastWidth, lastHeight, effectiveRadius, currentColor.getColor1(), currentColor.getColor2());
 		}else if(alpha > 0.01F && (isOutline || isOutlineGlow)) {
 			if(isOutline) {
-				nvg.drawShadow(x - 2, y - 2, lastWidth + 4, lastHeight + 4, radius + 2, Math.max(1, Math.round(7.0F * alpha)));
+				nvg.drawShadow(x - 2, y - 2, lastWidth + 4, lastHeight + 4, outlineShadowRadius, Math.max(1, Math.round(7.0F * alpha)));
 			}else if(isOutlineGlow) {
-				nvg.drawGradientShadow(x - 2, y - 2, lastWidth + 4, lastHeight + 4, radius + 2, currentColor.getColor1(), currentColor.getColor2());
+				nvg.drawGradientShadow(x - 2, y - 2, lastWidth + 4, lastHeight + 4, outlineShadowRadius, currentColor.getColor1(), currentColor.getColor2());
 			}
 		}
 
 		if(isOutline || isOutlineGlow) {
-			nvg.drawGradientOutlineRoundedRect(x - 1, y - 1, lastWidth + 2, lastHeight + 2, radius + 1, 1.5F,
+			nvg.drawGradientOutlineRoundedRect(x - 1, y - 1, lastWidth + 2, lastHeight + 2, outlineRadius, 1.5F,
 					ColorUtils.applyAlpha(currentColor.getColor1(), (int)(255 * alpha)),
 					ColorUtils.applyAlpha(currentColor.getColor2(), (int)(255 * alpha)));
 		}
 		
 		if(isVanilla || isVanillaGlow || isOutline || isOutlineGlow) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(0, 0, 0, (int)(100 * alpha)));
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, effectiveRadius, new Color(0, 0, 0, (int)(100 * alpha)));
 		}else if(isNormal || isGlow) {
-			nvg.drawGradientRoundedRect(x, y, lastWidth, lastHeight, radius,
+			nvg.drawGradientRoundedRect(x, y, lastWidth, lastHeight, effectiveRadius,
 					ColorUtils.applyAlpha(currentColor.getColor1(), (int)(220 * alpha)),
 					ColorUtils.applyAlpha(currentColor.getColor2(), (int)(220 * alpha)));
 		} else if(isLight) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(240, 240, 240, (int)(220 * alpha)));
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, effectiveRadius, new Color(240, 240, 240, (int)(220 * alpha)));
 		} else if(isDark) {
-			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, radius, new Color(20, 20, 20, (int)(220 * alpha)));
+			nvg.drawRoundedRect(x, y, lastWidth, lastHeight, effectiveRadius, new Color(20, 20, 20, (int)(220 * alpha)));
 		}
 	}
 	

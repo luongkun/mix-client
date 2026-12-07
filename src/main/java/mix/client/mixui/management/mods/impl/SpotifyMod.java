@@ -22,7 +22,7 @@ public class SpotifyMod extends HUDMod {
     private final ComboSetting designSetting = new ComboSetting(TranslateText.DESIGN, this,
             TranslateText.MEDIA_CARD_MODE, new ArrayList<Option>(Arrays.asList(
             new Option(TranslateText.MEDIA_CARD_MODE), new Option(TranslateText.MEDIA_ISLAND_MODE),
-            new Option(TranslateText.MEDIA_ADAPT_MODE), new Option(TranslateText.MEDIA_LYRIC_MODE))));
+            new Option(TranslateText.MEDIA_BOTH_MODE))));
     private final BooleanSetting autoCollapseSetting =
             new BooleanSetting(TranslateText.MEDIA_AUTO_COLLAPSE, this, false);
     /**
@@ -38,12 +38,10 @@ public class SpotifyMod extends HUDMod {
             new BooleanSetting(TranslateText.MEDIA_BLUR_BACKGROUND, this, true);
     private final BooleanSetting hidePausedSetting =
             new BooleanSetting(TranslateText.MEDIA_HIDE_WHEN_PAUSED, this, true);
-    private final BooleanSetting adaptCoverSetting =
-            new BooleanSetting(TranslateText.MEDIA_ADAPT_COVER, this, true);
-    private final BooleanSetting adaptLyricsSetting =
-            new BooleanSetting(TranslateText.MEDIA_ADAPT_LYRICS, this, true);
-    private final BooleanSetting adaptProgressSetting =
-            new BooleanSetting(TranslateText.MEDIA_ADAPT_PROGRESS, this, true);
+    private final BooleanSetting islandTimeSetting =
+            new BooleanSetting(TranslateText.MEDIA_ISLAND_TIME, this, true);
+    private final BooleanSetting islandPingSetting =
+            new BooleanSetting(TranslateText.MEDIA_ISLAND_PING, this, true);
 
     private final SpotifyMediaSession media = new SpotifyMediaSession();
     private final SpotifyRenderer renderer = new SpotifyRenderer();
@@ -94,16 +92,25 @@ public class SpotifyMod extends HUDMod {
         return lyricRenderer;
     }
 
+    public boolean isIslandTimeEnabled() {
+        return islandTimeSetting.isToggled();
+    }
+
+    public boolean isIslandPingEnabled() {
+        return islandPingSetting.isToggled();
+    }
+
+    /** Kept for UiCapture compatibility; not registered as separate settings. */
     public BooleanSetting getAdaptCoverSetting() {
-        return adaptCoverSetting;
+        return islandTimeSetting;
     }
 
     public BooleanSetting getAdaptLyricsSetting() {
-        return adaptLyricsSetting;
+        return islandTimeSetting;
     }
 
     public BooleanSetting getAdaptProgressSetting() {
-        return adaptProgressSetting;
+        return islandPingSetting;
     }
 
     public SpotifyMediaSession getMediaSession() {
@@ -114,12 +121,16 @@ public class SpotifyMod extends HUDMod {
         return designSetting.getOption().getTranslate().equals(TranslateText.MEDIA_ISLAND_MODE);
     }
 
+    public boolean isBothMode() {
+        return designSetting.getOption().getTranslate().equals(TranslateText.MEDIA_BOTH_MODE);
+    }
+
     public boolean isAdaptMode() {
-        return designSetting.getOption().getTranslate().equals(TranslateText.MEDIA_ADAPT_MODE);
+        return false;
     }
 
     public boolean isLyricMode() {
-        return designSetting.getOption().getTranslate().equals(TranslateText.MEDIA_LYRIC_MODE);
+        return isIslandMode();
     }
 
     public boolean isBlurEnabled() {
@@ -159,13 +170,10 @@ public class SpotifyMod extends HUDMod {
 
         media.update();
         boolean editor = isEditing();
-        boolean adapt = isAdaptMode();
-        boolean island = !adapt && isIslandMode();
-        boolean lyric = !adapt && !island && isLyricMode();
+        boolean both = isBothMode();
+        boolean island = !both && isIslandMode();
         boolean nothingToShow = !media.hasTrack()
                 || (hidePausedSetting.isToggled() && !media.playing());
-        // In the HUD editor the module has to stay visible even with no media at
-        // all, otherwise there is nothing to grab and no way to place it.
         boolean placeholder = editor && nothingToShow;
         if (nothingToShow && !placeholder) {
             return;
@@ -186,35 +194,29 @@ public class SpotifyMod extends HUDMod {
 
         float scale = getScale();
         float open;
-        // Only the non-lyric modes size themselves here; the lyric pill is sized
-        // by applyLyricSize() inside the NanoVG pass, where its text is measured.
+        float islandOpen = 1.0F;
         float designWidth = 0.0F;
         float designHeight = 0.0F;
         AdaptLyricsClient.LyricCue cue = null;
-        if (adapt) {
-            open = 1.0F;
-            // The Adapt panel sizes itself inside the NanoVG pass (layout() then
-            // applyAdaptSize): its width comes from the measured title, which
-            // needs the font context that only exists in that pass.
-        } else if (lyric) {
+
+        if (island) {
             lyricsClient.update(media);
             cue = lyricsClient.currentCue(media.positionSeconds());
             lyricRenderer.setArtHandle(media.artHandle());
             open = lyricRenderer.updateOpen(editor, !nothingToShow || placeholder);
         } else {
-            open = renderer.updateIsland(editor, island);
+            if (both && !placeholder) {
+                lyricsClient.update(media);
+                cue = lyricsClient.currentCue(media.positionSeconds());
+                lyricRenderer.setArtHandle(media.artHandle());
+                islandOpen = lyricRenderer.updateOpen(false, true);
+            }
+            open = 1.0F;
             designWidth = SpotifyRenderer.WIDTH;
-            // The placeholder always keeps the full card height so its size does not
-            // jump between "no media" (compact) and "paused" (full) in the editor.
             designHeight = placeholder
                     ? SpotifyRenderer.HEIGHT_FULL
                     : renderer.designHeight(media, autoCollapseSetting.isToggled());
-            if (island) {
-                designWidth = lerp(SpotifyRenderer.ISLAND_W, SpotifyRenderer.WIDTH, open);
-                designHeight = lerp(SpotifyRenderer.ISLAND_H, designHeight, open);
-            }
-        }
-        if (!lyric && !adapt) {
+
             setWidth(Math.round(designWidth));
             setHeight((int) Math.ceil(designHeight));
 
@@ -223,11 +225,6 @@ public class SpotifyMod extends HUDMod {
                 super.setX(Math.round(resolution.getScaledWidth() * 0.9922F - getWidth()));
                 super.setY(Math.round(resolution.getScaledHeight() * 0.0783F));
             }
-
-            // Island growth is one-way in x (the pill's left edge stays put), so a
-            // card that was placed near the right edge can hang off the screen once
-            // it expands from 214 to 240 px. HUDMod.reanchor only fixes that when the
-            // mod sits within ANCHOR_SNAP of the edge, so clamp here as well.
             int maxX = Math.max(0, resolution.getScaledWidth() - getWidth());
             if (getX() > maxX) {
                 super.setX(maxX);
@@ -236,43 +233,19 @@ public class SpotifyMod extends HUDMod {
             }
         }
 
-        // A placeholder has no cover to take an accent from, so it always uses the
-        // client accent instead of the media session's fallback colour.
         boolean albumAccent = colourSetting.getOption().getTranslate().equals(TranslateText.MEDIA_ALBUM);
         int accent = albumAccent && !placeholder
                 ? media.accentColour()
                 : Mix.getInstance().getColorManager().getCurrentColor().getColor1().getRGB();
 
-        if (blurSetting.isToggled() && !placeholder && !adapt && !lyric) {
+        if (blurSetting.isToggled() && !placeholder && !island) {
             renderer.captureBackdrop(getX(), getY(), getWidth(), getHeight());
         }
 
         NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
-        if (adapt) {
-            if (placeholder) {
-                boolean known = media.hasTrack() && !media.title().isEmpty();
-                String title = known ? media.title() : TranslateText.MEDIA_SONG_CARD.getText();
-                String subtitle = known ? media.artist() : TranslateText.MEDIA_SYSTEM_EMPTY.getText();
-                nvg.setupAndDraw(() -> {
-                    adaptRenderer.layout(null, false, adaptCoverSetting.isToggled(),
-                            adaptProgressSetting.isToggled());
-                    applyAdaptSize();
-                    adaptRenderer.draw(this, null, scale, accent, editor,
-                            getWidth(), getHeight(), adaptCoverSetting.isToggled(),
-                            adaptProgressSetting.isToggled(), title, subtitle);
-                });
-            } else {
-                nvg.setupAndDraw(() -> {
-                    adaptRenderer.layout(media, adaptLyricsSetting.isToggled(),
-                            adaptCoverSetting.isToggled(), adaptProgressSetting.isToggled());
-                    applyAdaptSize();
-                    adaptRenderer.draw(this, media, scale, accent, editor,
-                            getWidth(), getHeight(), adaptCoverSetting.isToggled(),
-                            adaptProgressSetting.isToggled(), null, null);
-                });
-            }
-        } else if (lyric) {
-            final AdaptLyricsClient.LyricCue finalCue = cue;
+        final AdaptLyricsClient.LyricCue finalCue = cue;
+        final float finalIslandOpen = islandOpen;
+        if (island) {
             if (placeholder) {
                 boolean known = media.hasTrack() && !media.title().isEmpty();
                 String title = known ? media.title() : TranslateText.MEDIA_SONG_CARD.getText();
@@ -291,16 +264,27 @@ public class SpotifyMod extends HUDMod {
                 });
             }
         } else if (placeholder) {
-            // Paused-but-hidden still has a real track: show its text dimmed rather
-            // than claiming nothing is playing.
             boolean known = media.hasTrack() && !media.title().isEmpty();
             String title = known ? media.title() : TranslateText.MEDIA_SONG_CARD.getText();
             String subtitle = known ? media.artist() : TranslateText.MEDIA_SYSTEM_EMPTY.getText();
             nvg.setupAndDraw(() -> renderer.drawPlaceholder(this, scale, accent, editor,
-                    getWidth(), getHeight(), open, island, title, subtitle));
+                    getWidth(), getHeight(), 1.0F, false, title, subtitle));
+        } else if (both) {
+            ScaledResolution res = new ScaledResolution(mc);
+            nvg.setupAndDraw(() -> {
+                renderer.draw(this, media, scale, accent, editor,
+                        getWidth(), getHeight(), 1.0F, false, null);
+                lyricRenderer.prepare(media, finalCue);
+                float islandW = lyricRenderer.designWidth() * scale;
+                float islandH = lyricRenderer.designHeight() * scale;
+                float islandX = (res.getScaledWidth() - islandW) * 0.5F;
+                float islandY = 6.0F;
+                lyricRenderer.drawAt(this, islandX, islandY, scale, accent, false,
+                        islandW, islandH, finalIslandOpen, isIslandTimeEnabled(), isIslandPingEnabled());
+            });
         } else {
             nvg.setupAndDraw(() -> renderer.draw(this, media, scale, accent, editor,
-                    getWidth(), getHeight(), open, island));
+                    getWidth(), getHeight(), 1.0F, false, null));
         }
         if (!anchorCaptured) {
             captureAnchor();

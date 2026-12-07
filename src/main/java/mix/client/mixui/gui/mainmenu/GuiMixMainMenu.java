@@ -115,6 +115,7 @@ public class GuiMixMainMenu extends GuiScreen {
 	
 	@Override
 	public void initGui() {
+		MainMenuVideoBackground.setActive(true);
 		currentScene.initGui();
 		
 		// 主菜单一露脸就静音，但**不在这里恢复**：关掉主菜单只代表玩家点了「单人游戏」
@@ -147,12 +148,14 @@ public class GuiMixMainMenu extends GuiScreen {
 		backgroundAnimations[0].setAnimation(Mouse.getX(), 16);
 		backgroundAnimations[1].setAnimation(Mouse.getY(), 16);
 		
+		MainMenuVideoBackground.draw(sr);
 		nvg.setupAndDraw(() -> drawBackground(sr, instance, nvg));
 		BlurUtils.clearFrostMask();
 		BlurUtils.drawBlurScreen(8.0F);
-		AcrylicGlass.prepare(instance.getProfileManager().getBackgroundManager().getCurrentBackground(),
+		AcrylicGlass.prepare(null,
 				sr, backgroundAnimations[0].getValue(), backgroundAnimations[1].getValue(),
 				BlurUtils.getBlurredTexture(), mc.displayWidth, mc.displayHeight);
+		MainMenuVideoBackground.draw(sr);
 		nvg.setupAndDraw(() -> drawNanoVG(sr, instance, nvg));
 		
 		/* The ported Adapt menus (main, accounts, wardrobe) draw their own header,
@@ -200,25 +203,7 @@ public class GuiMixMainMenu extends GuiScreen {
 	}
 
 	private void drawBackground(ScaledResolution sr, Mix instance, NanoVGManager nvg) {
-		Background currentBackground = instance.getProfileManager().getBackgroundManager().getCurrentBackground();
-
-		/* Adapt+ blurs the backdrop only inside its panels (Glass.drawPanel calls
-		   drawBackdropBlur); the wallpaper itself stays as the artist made it, so
-		   the blurred copy is drawn by the cards, never over the whole screen. */
-		if(currentBackground instanceof DefaultBackground) {
-
-			DefaultBackground bg = (DefaultBackground) currentBackground;
-
-			nvg.drawImage(bg.getImage(), -21 + backgroundAnimations[0].getValue() / 90, backgroundAnimations[1].getValue() * -1 / 90, sr.getScaledWidth() + 21, sr.getScaledHeight() + 20);
-		}else if(currentBackground instanceof CustomBackground) {
-
-			CustomBackground bg = (CustomBackground) currentBackground;
-
-			nvg.drawImage(bg.getImage(), -21 + backgroundAnimations[0].getValue() / 90, backgroundAnimations[1].getValue() * -1 / 90, sr.getScaledWidth() + 21, sr.getScaledHeight() + 20);
-		}
-
-		// AdaptMainMenuScreen.extractBackground: a 45% black wash over the bottom
-		// 45% and a 28/255 black one over the top quarter, nothing else.
+		// Subtle top & bottom gradient scrims over the animated video background for crisp contrast.
 		nvg.drawVerticalGradientRect(0, sr.getScaledHeight() * 0.55F, sr.getScaledWidth(),
 				sr.getScaledHeight() * 0.45F, new Color(0, 0, 0, 0), new Color(0, 0, 0, 48));
 		nvg.drawVerticalGradientRect(0, 0, sr.getScaledWidth(), sr.getScaledHeight() * 0.25F,
@@ -520,6 +505,7 @@ public class GuiMixMainMenu extends GuiScreen {
 	
 	@Override
 	public void onGuiClosed() {
+		MainMenuVideoBackground.setActive(false);
 		currentScene.onGuiClosed();
 		
 		// 这里以前会把暂停的音乐恢复回去，那是错的：点「单人游戏」进的是存档列表，

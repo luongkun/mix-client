@@ -42,7 +42,7 @@ public class ModeSetting<E extends Enum<E>> extends Setting {
       return this.constants;
    }
 
-   void setQuietly(Object value) {
+   public void setQuietly(Object value) {
       this.value = this.type.cast(value);
    }
 

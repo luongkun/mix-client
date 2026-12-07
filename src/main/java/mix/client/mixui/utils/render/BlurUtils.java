@@ -1,6 +1,7 @@
 package mix.client.mixui.utils.render;
 
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 import mix.client.mixui.injection.interfaces.IMixinMinecraft;
 import mix.client.mixui.injection.interfaces.IMixinShaderGroup;
@@ -98,8 +99,8 @@ public class BlurUtils {
 	 */
 	private static void rebuild() {
 
-		int width = Math.max(1, mc.displayWidth);
-		int height = Math.max(1, mc.displayHeight);
+		int width = Math.max(1, mc.displayWidth / 2);
+		int height = Math.max(1, mc.displayHeight / 2);
 
 		if (source != null && (sourceWidth != width || sourceHeight != height)) {
 			source.deleteFramebuffer();
@@ -163,9 +164,11 @@ public class BlurUtils {
 		int factor = sr.getScaleFactor();
 		int displayWidth = Math.max(1, mc.displayWidth);
 		int displayHeight = Math.max(1, mc.displayHeight);
+		int halfW = Math.max(1, displayWidth / 2);
+		int halfH = Math.max(1, displayHeight / 2);
 
 		if (blurShader == null || source == null
-				|| sourceWidth != displayWidth || sourceHeight != displayHeight) {
+				|| sourceWidth != halfW || sourceHeight != halfH) {
 			int restore = ScreenTarget.capture();
 			try {
 				rebuild();
@@ -182,7 +185,7 @@ public class BlurUtils {
 		int target = ScreenTarget.capture();
 
 		try {
-			copyLiveFrame(displayWidth, displayHeight);
+			copyLiveFrameDownsampled(target, displayWidth, displayHeight, halfW, halfH);
 
 			float halfScale = factor / 2.0F;
 			Shader horizontal = ((IMixinShaderGroup) blurShader).getListShaders().get(0);
@@ -190,10 +193,10 @@ public class BlurUtils {
 
 			setUniform(horizontal.getShaderManager(), "BlurXY", 0F, 0F);
 			setUniform(vertical.getShaderManager(), "BlurXY", 0F, 0F);
-			setUniform(horizontal.getShaderManager(), "BlurCoord", displayWidth * halfScale, displayHeight * halfScale);
-			setUniform(vertical.getShaderManager(), "BlurCoord", displayWidth * halfScale, displayHeight * halfScale);
-			setUniform(horizontal.getShaderManager(), "Radius", radius);
-			setUniform(vertical.getShaderManager(), "Radius", radius);
+			setUniform(horizontal.getShaderManager(), "BlurCoord", halfW * halfScale, halfH * halfScale);
+			setUniform(vertical.getShaderManager(), "BlurCoord", halfW * halfScale, halfH * halfScale);
+			setUniform(horizontal.getShaderManager(), "Radius", Math.max(1.0F, radius * 0.5F));
+			setUniform(vertical.getShaderManager(), "Radius", Math.max(1.0F, radius * 0.5F));
 
 			applyFrostUniforms();
 			blurShader.loadShaderGroup(((IMixinMinecraft) mc).getTimer().renderPartialTicks);
@@ -236,20 +239,19 @@ public class BlurUtils {
 	 * 正常情况下是主帧缓冲，两者尺寸都等于 displayWidth x displayHeight，
 	 * 所以一次整幅拷贝就够，不需要判断游戏到底用了哪条路径。</p>
 	 */
-	private static void copyLiveFrame(int width, int height) {
+	/**
+	 * Silent-Client-style 2x2 downsampled backdrop copy via glBlitFramebuffer (75% less GPU fill-rate).
+	 */
+	private static void copyLiveFrameDownsampled(int srcFbo, int srcW, int srcH, int dstW, int dstH) {
 
 		if (source == null || source.framebufferTexture <= 0) {
 			throw new IllegalStateException("Blur source texture is not available");
 		}
 
-		GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
-		GlStateManager.bindTexture(source.framebufferTexture);
-		try {
-			GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-		} finally {
-			GlStateManager.bindTexture(0);
-			GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
-		}
+		GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, srcFbo);
+		GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, source.framebufferObject);
+		GL30.glBlitFramebuffer(0, 0, srcW, srcH, 0, 0, dstW, dstH, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_LINEAR);
+		GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, srcFbo);
 	}
 
 	/**

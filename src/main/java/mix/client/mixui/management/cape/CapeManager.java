@@ -11,6 +11,7 @@ import javax.imageio.ImageIO;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.logger.MixLogger;
+import mix.client.mixui.management.cape.impl.AnimatedCape;
 import mix.client.mixui.management.cape.impl.Cape;
 import mix.client.mixui.management.cape.impl.CustomCape;
 import mix.client.mixui.management.cape.impl.NormalCape;
@@ -51,6 +52,19 @@ public class CapeManager {
 		add("Minecon 2013", "minecon/2013-sample.png", "minecon/2013.png", false, CapeCategory.MINECON);
 		add("Minecon 2015", "minecon/2015-sample.png", "minecon/2015.png", false, CapeCategory.MINECON);
 		add("Minecon 2016", "minecon/2016-sample.png", "minecon/2016.png", false, CapeCategory.MINECON);
+		addAnimated("Aurora Wave", "animated/aurora_wave", 16, 85L, false, CapeCategory.ALL);
+		addAnimated("Cyber Pulse", "animated/cyber_pulse", 16, 80L, false, CapeCategory.ALL);
+		addAnimated("Galaxy Flow", "animated/galaxy_flow", 16, 95L, false, CapeCategory.ALL);
+		addAnimated("Crimson Flame", "animated/crimson_flame", 16, 75L, false, CapeCategory.ALL);
+		addAnimated("Sakura Drift", "animated/sakura_drift", 16, 95L, false, CapeCategory.ALL);
+		add("Starlight", "mix/starlight-sample.png", "mix/starlight.png", false, CapeCategory.ALL);
+		add("Crimson", "mix/crimson-sample.png", "mix/crimson.png", false, CapeCategory.ALL);
+		add("Sakura", "mix/sakura-sample.png", "mix/sakura.png", false, CapeCategory.ALL);
+		add("Cyber", "mix/cyber-sample.png", "mix/cyber.png", false, CapeCategory.ALL);
+		add("Samurai", "mix/samurai-sample.png", "mix/samurai.png", false, CapeCategory.ALL);
+		add("Galaxy", "mix/galaxy-sample.png", "mix/galaxy.png", false, CapeCategory.ALL);
+		add("Emerald", "mix/emerald-sample.png", "mix/emerald.png", false, CapeCategory.ALL);
+		add("Obsidian", "mix/obsidian-sample.png", "mix/obsidian.png", false, CapeCategory.ALL);
 		add("Canada", "flag/canada-sample.png", "flag/canada.png", true, CapeCategory.FLAG);
 		add("France", "flag/france-sample.png", "flag/france.png", true, CapeCategory.FLAG);
 		add("Germany", "flag/germany-sample.png", "flag/germany.png", true, CapeCategory.FLAG);
@@ -150,6 +164,15 @@ public class CapeManager {
 		String cosmeticPath = "mixclient/cosmetics/cape/";
 		
 		capes.add(new NormalCape(name, new ResourceLocation(cosmeticPath + samplePath), new ResourceLocation(cosmeticPath + capePath), premium, category));
+	}
+
+	private void addAnimated(String name, String folder, int frameCount, long frameDurationMs, boolean premium, CapeCategory category) {
+		String base = "mixclient/cosmetics/cape/" + folder + "/";
+		ResourceLocation[] frames = new ResourceLocation[frameCount];
+		for (int i = 0; i < frameCount; i++) {
+			frames[i] = new ResourceLocation(base + i + ".png");
+		}
+		capes.add(new AnimatedCape(name, new ResourceLocation(base + "sample.png"), frames, frameDurationMs, premium, category));
 	}
 	
 	private void addCustomCape(String name, File sample, ResourceLocation cape, boolean premium, CapeCategory category) {

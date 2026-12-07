@@ -564,8 +564,9 @@ public final class LandingImpactModule extends Module {
             }
 
             if (this.trigger.get().landing()) {
-               t.lastLandingEffect = GameClock.nanos();
-               this.pending.add(new LandingImpactModule.Pending(p, self, surface, (float)Math.max(0.0, fall), GameClock.nanos()));
+               long now = GameClock.nanos();
+               t.lastLandingEffect = now;
+               this.pending.add(new LandingImpactModule.Pending(p, self, surface, (float)Math.max(0.0, fall), now, false, 1.0F, x, z));
             }
          }
       }
@@ -667,7 +668,7 @@ public final class LandingImpactModule extends Module {
          EntityPlayer pl = p.player;
          if (!pl.isDead && pl.worldObj == world) {
             double drawnY = pl.lastTickPosY + (pl.posY - pl.lastTickPosY) * partialTicks;
-            boolean ready = p.jump ? drawnY >= p.surface + 0.05 : drawnY <= p.surface + 0.03;
+            boolean ready = p.jump ? drawnY >= p.surface + 0.05 : (p.self || drawnY <= p.surface + 0.03);
             if (ready || now - p.since > 200000000L) {
                this.pending.remove(i);
                if (!p.self || mc.gameSettings.thirdPersonView != 0 || mc.getRenderViewEntity() != pl || this.firstPerson.get()) {

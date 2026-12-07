@@ -596,6 +596,9 @@ public final class WeaponsModule extends Module {
       return n;
    }
 
+   private final List<WeaponViews.Card> menuCards = new ArrayList<>();
+   private long bigPreviewLastNanos;
+
    WeaponViews views() {
       this.ensureRenderers();
       if (this.views == null) {
@@ -603,6 +606,50 @@ public final class WeaponsModule extends Module {
       }
 
       return this.views;
+   }
+
+   public int drawCardAtlas(int w, int h, int[] outCells, int[] outRows) {
+      List<WeaponDef> list = this.weapons();
+      while (this.menuCards.size() < list.size()) {
+         this.menuCards.add(new WeaponViews.Card());
+      }
+      if (this.menuCards.size() > list.size()) {
+         this.menuCards.subList(list.size(), this.menuCards.size()).clear();
+      }
+      float angle = (float) ((System.currentTimeMillis() * 0.025D) % 360.0D);
+      for (int i = 0; i < list.size(); i++) {
+         WeaponViews.Card c = this.menuCards.get(i);
+         c.def = list.get(i);
+         c.angle = angle + i * 17.0F;
+         c.style = -1;
+      }
+      WeaponViews v = this.views();
+      int tex = v.drawCards(this.menuCards, w, h);
+      int n = Math.min(list.size(), outCells.length);
+      for (int i = 0; i < n; i++) {
+         outCells[i] = this.menuCards.get(i).cell;
+      }
+      if (outRows != null && outRows.length > 0) {
+         outRows[0] = v.cardAtlasRows();
+      }
+      return tex;
+   }
+
+   public int drawBigPreview(int w, int h) {
+      long now = System.nanoTime();
+      float dt = this.bigPreviewLastNanos == 0L ? 0.016F
+              : Math.min(0.1F, (float) (now - this.bigPreviewLastNanos) / 1.0E9F);
+      this.bigPreviewLastNanos = now;
+      this.stage.tab = WeaponViews.Tab.MODEL;
+      this.stage.yaw += dt * 18.0F;
+      WeaponDef def = this.selectedDef();
+      WeaponSettings s = def != null ? this.settings.get(def.id) : null;
+      return this.views().drawPreview(this.stage, def, s, w, h, dt);
+   }
+
+   public void orbitBigPreview(float dx, float dy) {
+      this.stage.yaw += dx * 0.65F;
+      this.stage.pitch = Math.max(-65.0F, Math.min(65.0F, this.stage.pitch + dy * 0.5F));
    }
 
    float[] iconOf(WeaponDef def) {
