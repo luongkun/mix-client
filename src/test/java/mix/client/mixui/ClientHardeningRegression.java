@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.util.Map;
 
 import mix.client.mixui.gui.modmenu.ModMenuTheme;
+import mix.client.mixui.management.badge.BadgeManager;
 import mix.client.mixui.management.account.microsoft.MicrosoftAuthentication;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.nanovg.NanoVGManager;
@@ -124,6 +125,30 @@ public final class ClientHardeningRegression {
                 !colorManager.applyLauncherAccent("invalid")
                         && !colorManager.applyLauncherAccent(null)
                         && "Solar Amber".equals(colorManager.getCurrentColor().getName()));
+
+        File badgeDir = Files.createTempDirectory("mix-badges-").toFile();
+        try {
+            File badgeFile = new File(badgeDir, "badge.json");
+            BadgeManager badges = new BadgeManager(badgeFile, "founder");
+            check("Badge catalogue has nine stable entries", badges.badges().size() == 9);
+            check("Launch selection reaches the badge manager", "founder".equals(badges.current().id));
+            for (mix.client.mixui.management.badge.Badge badge : badges.badges()) {
+                check("Launcher accepts badge " + badge.id,
+                        badge.id.equals(GameLauncher.normalizeBadge(badge.id.toUpperCase(java.util.Locale.ROOT))));
+            }
+            check("Launcher rejects unknown badge ids", GameLauncher.normalizeBadge("unknown") == null
+                    && GameLauncher.normalizeBadge(null) == null);
+            badges.wear(badges.byId("champion"));
+            check("Badge replacement is saved", "champion".equals(new BadgeManager(badgeFile, null).current().id));
+            badges.wear(null);
+            check("Badge removal survives restart", new BadgeManager(badgeFile, null).current() == null
+                    && new String(Files.readAllBytes(badgeFile.toPath()), StandardCharsets.UTF_8).contains("null"));
+            new BadgeManager(badgeFile, "beta");
+            check("Explicit none overrides a saved selection", new BadgeManager(badgeFile, "none").current() == null);
+            check("Unknown badge lookup is empty", badges.byId("unknown") == null);
+        } finally {
+            deleteRecursively(badgeDir);
+        }
 
         // ModMenuTheme luminance contrast helper picks dark ink on light accents and white on deep accents
         Color darkInk = ModMenuTheme.onColor(new Color(252, 211, 77)); // Solar Amber

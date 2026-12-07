@@ -76,6 +76,7 @@ public class UiCapture {
     private static final boolean VISUALS = Boolean.getBoolean("mixclient.uicapture.visuals");
     private static final boolean SPOTIFY = Boolean.getBoolean("mixclient.uicapture.spotify");
     private static final boolean MAINMENU_ONLY = Boolean.getBoolean("mixclient.uicapture.mainmenu");
+    private static final boolean BADGES = Boolean.getBoolean("mixclient.uicapture.badges");
     private static final boolean ACCOUNT_ONLY = Boolean.getBoolean("mixclient.uicapture.account");
     private static final boolean VANILLA_GUI = Boolean.getBoolean("mixclient.uicapture.vanillagui");
 
@@ -170,6 +171,39 @@ public class UiCapture {
                 MixLogger.info("[uicapture] live glass texture size OK");
             }
             shot("ui-mainmenu");
+        }
+
+        if (BADGES && !worldRequested && tick >= 48 && tick < 92) {
+            GuiMixMainMenu menu = (GuiMixMainMenu) mc.currentScreen;
+            if (tick == 48) {
+                menu.setCurrentScene(menu.getSceneByClass(WardrobeScene.class));
+                ((WardrobeScene) menu.getCurrentScene()).selectFamilyForTest("Badges");
+            } else if (tick == 62) {
+                WardrobeScene wardrobe = (WardrobeScene) menu.getCurrentScene();
+                if (wardrobe.visibleEntryCount() != 10
+                        || !wardrobe.setEntryWornForTest("Badges", "Founder", true)) {
+                    fail("Badge inventory or equip action failed");
+                    return;
+                }
+            } else if (tick == 70) {
+                shot("ui-wardrobe-badge-founder");
+            } else if (tick == 74) {
+                if (!((WardrobeScene) menu.getCurrentScene()).setEntryWornForTest("Badges", "Champion", true)) {
+                    fail("Badge replacement failed");
+                    return;
+                }
+            } else if (tick == 82) {
+                shot("ui-wardrobe-badge-champion");
+            } else if (tick == 86) {
+                if (!((WardrobeScene) menu.getCurrentScene()).setEntryWornForTest("Badges", "Champion", false)
+                        || Mix.getInstance().getBadgeManager().current() != null) {
+                    fail("Badge removal failed");
+                    return;
+                }
+            } else if (tick == 90) {
+                shot("ui-wardrobe-badge-none");
+            }
+            return;
         }
 
         if (MAINMENU_ONLY) {
@@ -347,7 +381,9 @@ public class UiCapture {
             }
 
             seq++;
-            if (SPOTIFY) {
+            if (BADGES) {
+                runBadgeSequence(mc, seq);
+            } else if (SPOTIFY) {
                 runSpotifySequence(mc, seq);
             } else if (VISUALS) {
                 runVisualSequence(mc, seq);
@@ -358,6 +394,78 @@ public class UiCapture {
         }
 
         runSequence(mc, tick);
+    }
+
+    private static void runBadgeSequence(Minecraft mc, int step) {
+        mix.client.mixui.management.badge.BadgeManager badges = Mix.getInstance().getBadgeManager();
+        switch (step) {
+            case 10:
+                openMenu(mc);
+                gotoCategory(mc, CosmeticsCategory.class);
+                selectCosmeticsTab(mc, CosmeticsTab.BADGE);
+                break;
+            case 20: {
+                CosmeticsCategory category = getCosmeticsCategory(mc);
+                float top = mix.client.mixui.gui.modmenu.CategoryIslandRenderer.contentTop(category.getY() + 10F, 26F);
+                int columns = category.getWidth() < 360F ? 1 : 2;
+                float width = (category.getWidth() - 48F - (columns - 1) * 10F) / columns;
+                int x = (int) (category.getX() + 24F + (1 % columns) * (width + 10F) + width / 2F);
+                int y = (int) (top + 42F + (1 / columns) * 52F + 22F);
+                category.mouseClicked(x, y, 0);
+                if (badges.current() == null || !"founder".equals(badges.current().id)) {
+                    fail("Cosmetics badge card click did not equip Founder");
+                    return;
+                }
+                break;
+            }
+            case 30:
+                shot("ui-cosmetics-badges");
+                break;
+            case 34:
+                mc.displayGuiScreen(null);
+                mc.gameSettings.thirdPersonView = 2;
+                mc.thePlayer.rotationPitch = 0F;
+                mix.client.mixui.management.mods.impl.NametagsMod.getInstance().setToggled(false);
+                mix.client.mixui.management.mods.impl.NametagMod.getInstance().setToggled(true);
+                break;
+            case 48:
+                shot("ui-badge-vanilla-nametag");
+                break;
+            case 52:
+                try {
+                    mix.client.mixui.management.mods.impl.NametagsMod mod = mix.client.mixui.management.mods.impl.NametagsMod.getInstance();
+                    java.lang.reflect.Field ownName = mod.getClass().getDeclaredField("ownNameSetting");
+                    ownName.setAccessible(true);
+                    ((mix.client.mixui.management.mods.settings.impl.BooleanSetting) ownName.get(mod)).setToggled(true);
+                    mod.setToggled(true);
+                } catch (ReflectiveOperationException exception) {
+                    fail("Could not enable own-name preview: " + exception);
+                    return;
+                }
+                break;
+            case 68:
+                shot("ui-badge-custom-nametag");
+                break;
+            case 72:
+                badges.wear(badges.byId("champion"));
+                break;
+            case 84:
+                shot("ui-badge-custom-champion");
+                break;
+            case 88:
+                badges.wear(null);
+                break;
+            case 100:
+                shot("ui-badge-custom-none");
+                break;
+            case 106:
+                MixLogger.info("[uicapture] badges equip=true replace=true clear=true cosmeticsClick=true");
+                System.out.println("[MixClient] MIXCLIENT_SMOKE_OK");
+                mc.shutdown();
+                break;
+            default:
+                break;
+        }
     }
 
     private static void runSpotifySequence(Minecraft mc, int step) {

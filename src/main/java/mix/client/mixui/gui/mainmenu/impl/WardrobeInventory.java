@@ -9,6 +9,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 import mix.client.mixui.Mix;
+import mix.client.mixui.management.badge.Badge;
+import mix.client.mixui.management.badge.BadgeManager;
 import mix.client.mixui.management.cape.CapeManager;
 import mix.client.mixui.management.cape.impl.Cape;
 import mix.client.mixui.management.cape.impl.CustomCape;
@@ -31,9 +33,12 @@ final class WardrobeInventory {
 
     static final String CAPES = "Capes";
 
+    static final String BADGES = "Badges";
+
     private String category = ALL;
     private List<String> categoryNames;
-       private final List<Entry> capeEntries = new ArrayList<Entry>();
+    private final List<Entry> capeEntries = new ArrayList<Entry>();
+    private final List<Entry> badgeEntries = new ArrayList<Entry>();
     private final Map<String, List<Entry>> effectSections = new HashMap<String, List<Entry>>();
     private final StringBuilder searchQuery = new StringBuilder();
     private boolean wornOnly;
@@ -101,7 +106,21 @@ final class WardrobeInventory {
         if (capeEntries.isEmpty()) {
             buildCapes();
         }
+        if (badgeEntries.isEmpty()) {
+            buildBadges();
+        }
         return true;
+    }
+
+    private void buildBadges() {
+        final BadgeManager manager = Mix.getInstance().getBadgeManager();
+        badgeEntries.add(new Entry(BADGES, TranslateText.NONE.getText(), "Remove your nametag badge",
+                0, null, () -> manager.current() == null, () -> manager.wear(null)));
+        for (final Badge badge : manager.badges()) {
+            badgeEntries.add(new Entry(BADGES, badge.name, badge.hint, badge.tint, badge,
+                    () -> manager.isWorn(badge),
+                    () -> manager.wear(manager.isWorn(badge) ? null : badge)));
+        }
     }
 
     private void buildCapes() {
@@ -139,13 +158,14 @@ final class WardrobeInventory {
     int wornTotal() {
         Cape current = Mix.getInstance().getCapeManager().getCurrentCape();
         return WardrobeItems.wornCount()
+                + (Mix.getInstance().getBadgeManager().current() != null ? 1 : 0)
                 + (current != null && !"None".equals(current.getName()) ? 1 : 0);
     }
 
     int inventoryTotal() {
         /* Must match what the All section lists: capes plus every effect card,
            including each family's None card. */
-        return capeEntries.size()
+        return capeEntries.size() + badgeEntries.size()
                 + WardrobeItems.effects().size() + WardrobeItems.families().size();
     }
 
@@ -155,6 +175,9 @@ final class WardrobeInventory {
         }
         if (CAPES.equals(name)) {
             return capeEntries.size();
+        }
+        if (BADGES.equals(name)) {
+            return badgeEntries.size();
         }
         List<Entry> section = effectSections.get(name);
         if (section != null) {
@@ -173,6 +196,7 @@ final class WardrobeInventory {
         if (categoryNames == null) {
             List<String> out = new ArrayList<String>();
             out.add(ALL);
+            out.add(BADGES);
             out.add(CAPES);
             out.addAll(WardrobeItems.families());
             categoryNames = out;
@@ -186,9 +210,12 @@ final class WardrobeInventory {
         List<List<Entry>> out = new ArrayList<List<Entry>>();
         if (CAPES.equals(category)) {
             out.add(filtered(capeEntries, query));
+        } else if (BADGES.equals(category)) {
+            out.add(filtered(badgeEntries, query));
         } else if (!ALL.equals(category)) {
             out.add(filtered(effectSection(category), query));
         } else {
+            addSection(out, filtered(badgeEntries, query));
             addSection(out, filtered(capeEntries, query));
             for (String family : WardrobeItems.families()) {
                 addSection(out, filtered(effectSection(family), query));
@@ -200,6 +227,7 @@ final class WardrobeInventory {
     /** Every entry, regardless of the active filter. */
     List<Entry> entries() {
         List<Entry> out = new ArrayList<Entry>();
+        out.addAll(badgeEntries);
         out.addAll(capeEntries);
         for (String family : WardrobeItems.families()) {
             out.addAll(effectSection(family));

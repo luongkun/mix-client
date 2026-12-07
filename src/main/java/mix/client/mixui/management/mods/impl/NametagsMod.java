@@ -13,6 +13,8 @@ import org.lwjgl.nanovg.NanoVGGL2;
 import org.lwjgl.opengl.GL11;
 
 import mix.client.mixui.Mix;
+import mix.client.mixui.management.badge.Badge;
+import mix.client.mixui.management.badge.BadgeRenderer;
 import mix.client.mixui.management.color.AccentColor;
 import mix.client.mixui.management.event.EventTarget;
 import mix.client.mixui.management.event.impl.EventRender3D;
@@ -350,7 +352,15 @@ public class NametagsMod extends Mod {
 		float centerX = width / 2.0F;
 		float currentY = PADDING;
 
-		this.drawNameText(nvg, player.getName(), centerX, currentY, NAME_SIZE);
+		Badge badge = Mix.getInstance().getBadgeManager().forEntity(player);
+		float extra = badge == null ? 0F : 14F;
+		float nameWidth = nvg.getTextWidth(player.getName(), NAME_SIZE, Fonts.MEDIUM);
+		if (badge != null) {
+			float left = centerX - (nameWidth + extra) / 2F;
+			BadgeRenderer.draw(nvg, badge, left, currentY - 1F, 11F);
+			nvg.drawRect(left + 12.5F, currentY, 0.5F, NAME_SIZE, new Color(255, 255, 255, 50));
+		}
+		this.drawNameText(nvg, player.getName(), centerX + extra / 2F, currentY, NAME_SIZE);
 
 		currentY += NAME_SIZE + BAR_GAP;
 
@@ -378,7 +388,8 @@ public class NametagsMod extends Mod {
 	private float getPanelWidth(EntityPlayer player, String info) {
 
 		Tag tag = this.tags.get(player);
-		String key = player.getName() + "|" + String.valueOf(info);
+		Badge badge = Mix.getInstance().getBadgeManager().forEntity(player);
+		String key = player.getName() + "|" + String.valueOf(info) + "|" + (badge == null ? "" : badge.id);
 
 		if (tag != null && key.equals(tag.widthKey)) {
 			return tag.widthCache;
@@ -387,6 +398,7 @@ public class NametagsMod extends Mod {
 		NanoVGManager nvg = Mix.getInstance().getNanoVGManager();
 
 		float nameWidth = nvg.getTextWidth(player.getName(), NAME_SIZE, Fonts.MEDIUM);
+		if (badge != null) nameWidth += 14F;
 		float infoWidth = info == null ? 0.0F : nvg.getTextWidth(info, INFO_SIZE, Fonts.REGULAR);
 		float width = Math.max(nameWidth, infoWidth) + PADDING * 2.0F;
 
@@ -428,7 +440,8 @@ public class NametagsMod extends Mod {
 		// 把同一个档位判成两档、导致每帧反复重烘。
 		int ratioKey = Math.round(pixelRatio * 10.0F);
 
-		return player.getName() + "|" + health + "|" + String.valueOf(info) + "|" + theme.getName() + "|"
+		Badge badge = Mix.getInstance().getBadgeManager().forEntity(player);
+		return player.getName() + "|" + (badge == null ? "" : badge.id) + "|" + health + "|" + String.valueOf(info) + "|" + theme.getName() + "|"
 				+ currentColor.getColor1().getRGB() + "|" + currentColor.getColor2().getRGB() + "|" + backgroundSetting.isToggled()
 				+ "|" + ratioKey;
 	}

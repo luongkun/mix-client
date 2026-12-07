@@ -107,7 +107,6 @@ body,
 
 body {
   margin: 0;
-  color-scheme: dark;
   background: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -117,6 +116,98 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+/* ── Colour mode ──────────────────────────────────────────────────────────
+   `data-mode` sits on <html> (main.jsx seeds it before the first paint, App
+   mirrors the saved state onto it). Only substrate tokens move between the two
+   modes — accents get a darker twin below so a light surface still has a
+   readable primary, and every component rule reads tokens, never literals. */
+
+:root {
+  color-scheme: dark;
+  /* Chrome pieces that sit on the shell rather than on a surface: the hover
+     wash and the hairline around an active tab. Dark shells lighten, light
+     shells darken, so both are driven by one rgb triple. */
+  --chrome-hover-rgb: 255 255 255;
+  --chrome-line-rgb: 255 255 255;
+  /* Recessed well under a text field: dark shells need a real shadow to read
+     as cut-in, paper shells only need the faintest inner line. */
+  --field-inset: rgba(0, 0, 0, 0.45);
+}
+
+[data-mode='dark'] {
+  color-scheme: dark;
+}
+
+[data-mode='light'] {
+  color-scheme: light;
+  --chrome-hover-rgb: 15 23 32;
+  --chrome-line-rgb: 15 23 32;
+  --field-inset: rgba(15, 23, 32, 0.09);
+
+  --color-canvas: #eef1f5;
+  --color-surface: rgba(255, 255, 255, 0.76);
+  --color-elevated: rgba(255, 255, 255, 0.94);
+  --color-hover: rgba(222, 228, 236, 0.94);
+  --color-line: rgba(15, 23, 32, 0.12);
+  --color-line-soft: rgba(15, 23, 32, 0.065);
+  --color-ink: #101820;
+  --color-ink-2: #33404e;
+  --color-ink-3: #64717f;
+  --color-placeholder: #86909c;
+  --color-online: #0f9d70;
+}
+
+/* Accent twins: the dark palette is built to glow on black, which reads as
+   near-white on paper. Light mode darkens each accent to its 600-weight
+   sibling so text and icons keep their contrast. */
+[data-mode='light'] [data-theme='silver'] {
+  --accent-rgb: 77, 92, 107;
+  --glow-rgb: 100, 116, 139;
+  --color-accent: #4d5c6b;
+  --color-accent-soft: rgba(77, 92, 107, 0.13);
+  --color-accent-text: #3f4c5a;
+}
+
+[data-mode='light'] [data-theme='cobalt'] {
+  --accent-rgb: 37, 99, 235;
+  --glow-rgb: 59, 130, 246;
+  --color-accent: #2563eb;
+  --color-accent-soft: rgba(37, 99, 235, 0.12);
+  --color-accent-text: #1d4ed8;
+}
+
+[data-mode='light'] [data-theme='emerald'] {
+  --accent-rgb: 5, 150, 105;
+  --glow-rgb: 16, 185, 129;
+  --color-accent: #059669;
+  --color-accent-soft: rgba(5, 150, 105, 0.12);
+  --color-accent-text: #047857;
+}
+
+[data-mode='light'] [data-theme='amethyst'] {
+  --accent-rgb: 124, 58, 237;
+  --glow-rgb: 139, 92, 246;
+  --color-accent: #7c3aed;
+  --color-accent-soft: rgba(124, 58, 237, 0.12);
+  --color-accent-text: #6d28d9;
+}
+
+[data-mode='light'] [data-theme='crimson'] {
+  --accent-rgb: 225, 29, 72;
+  --glow-rgb: 244, 63, 94;
+  --color-accent: #e11d48;
+  --color-accent-soft: rgba(225, 29, 72, 0.12);
+  --color-accent-text: #be123c;
+}
+
+[data-mode='light'] [data-theme='amber'] {
+  --accent-rgb: 180, 83, 9;
+  --glow-rgb: 245, 158, 11;
+  --color-accent: #b45309;
+  --color-accent-soft: rgba(180, 83, 9, 0.12);
+  --color-accent-text: #92400e;
 }
 
 /* Layered Liquid Glass ambient backdrop driven by the active accent theme. */
@@ -132,6 +223,22 @@ body {
 select option {
   background-color: #121217;
   color: #f4f7fb;
+}
+
+/* Paper gets its own ambient mesh: white specular bloom on white is a no-op,
+   so the light shell leans on the accent/glow tints and a soft paper grain. */
+[data-mode='light'] .app-shell {
+  background:
+    radial-gradient(640px circle at 10% 4%, rgba(255, 255, 255, 0.92), transparent 58%),
+    radial-gradient(680px circle at 92% 10%, rgba(var(--glow-rgb), 0.16), transparent 56%),
+    radial-gradient(760px circle at 78% 96%, rgba(var(--accent-rgb), 0.12), transparent 60%),
+    radial-gradient(ellipse 68% 36% at 28% 114%, rgba(var(--glow-rgb), 0.1), transparent 68%),
+    var(--color-canvas);
+}
+
+[data-mode='light'] select option {
+  background-color: #ffffff;
+  color: #101820;
 }
 
 ::selection {
@@ -154,6 +261,18 @@ select option {
   background-clip: content-box;
 }
 
+[data-mode='light'] ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 32, 0.18);
+  border: 2.5px solid transparent;
+  background-clip: content-box;
+}
+
+[data-mode='light'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 32, 0.3);
+  border: 2.5px solid transparent;
+  background-clip: content-box;
+}
+
 .bg-surface {
   backdrop-filter: blur(24px) saturate(135%);
   -webkit-backdrop-filter: blur(24px) saturate(135%);
@@ -167,6 +286,22 @@ select option {
   backdrop-filter: blur(18px) saturate(125%);
   -webkit-backdrop-filter: blur(18px) saturate(125%);
   box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.065);
+}
+
+/* On paper the specular rim disappears and the ambient drop needs to carry the
+   card instead, plus a hairline so a white card on an off-white shell reads. */
+[data-mode='light'] .bg-surface {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 46%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    0 1px 2px rgba(15, 23, 32, 0.06),
+    0 14px 34px -24px rgba(15, 23, 32, 0.5);
+}
+
+[data-mode='light'] .bg-elevated {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95),
+    0 8px 22px -18px rgba(15, 23, 32, 0.45);
 }
 
 .drag-region {

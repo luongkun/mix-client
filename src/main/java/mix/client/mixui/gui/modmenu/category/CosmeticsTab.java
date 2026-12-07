@@ -4,6 +4,7 @@ import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.nanovg.font.Icon;
 
 public enum CosmeticsTab {
+    BADGE("Badges", Icon.STAR),
     CAPE(TranslateText.COSMETICS_TAB_CAPE, Icon.SHOPPING),
     TARGET_AURA(TranslateText.COSMETICS_TAB_TARGET_AURA, Icon.ACTIVITY),
     KILL_EFFECT(TranslateText.COSMETICS_TAB_KILL_EFFECT, Icon.SHIELD_FILL),
@@ -18,6 +19,13 @@ public enum CosmeticsTab {
 
     private final TranslateText name;
     private final String icon;
+    private String literal;
+
+    CosmeticsTab(String name, String icon) {
+        this.name = null;
+        this.literal = name;
+        this.icon = icon;
+    }
 
     CosmeticsTab(TranslateText name, String icon) {
         this.name = name;
@@ -25,7 +33,7 @@ public enum CosmeticsTab {
     }
 
     public String getName() {
-        return name.getText();
+        return name == null ? literal : name.getText();
     }
 
     public String getIcon() {

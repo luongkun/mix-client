@@ -9,6 +9,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import mix.client.bootstrap.MixTweaker;
 import mix.client.mixui.logger.MixLogger;
 import mix.client.mixui.management.account.AccountManager;
+import mix.client.mixui.management.badge.BadgeManager;
 import mix.client.mixui.management.cape.CapeManager;
 import mix.client.mixui.management.color.ColorManager;
 import mix.client.mixui.management.command.CommandManager;
@@ -47,6 +48,7 @@ public class Mix {
 	private EventManager eventManager;
 	private ModManager modManager;
 	private CapeManager capeManager;
+	private BadgeManager badgeManager;
 	private ColorManager colorManager;
 	private ProfileManager profileManager;
 	private MusicManager musicManager;
@@ -93,6 +95,7 @@ public class Mix {
 		colorManager = new ColorManager();
 		profileManager = new ProfileManager();
 		colorManager.applyLauncherAccent(System.getProperty("mixclient.accent"));
+		badgeManager = new BadgeManager();
 		musicManager = new MusicManager();
 		
 		api = new MixAPI();
@@ -257,6 +260,10 @@ public class Mix {
 
 	public CapeManager getCapeManager() {
 		return capeManager;
+	}
+
+	public BadgeManager getBadgeManager() {
+		return badgeManager;
 	}
 
 	public CommandManager getCommandManager() {

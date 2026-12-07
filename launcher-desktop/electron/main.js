@@ -62,14 +62,21 @@ const DEFAULTS = {
   /* the launcher app updates itself the same way: staged, then swapped when
      the app closes */
   autoUpdateLauncher: true,
+  colorMode: 'light',
   accentTheme: 'silver',
+  /* equipped cosmetic badge; null means the account chip shows no badge */
+  badge: null,
   syncThemeInGame: true,
   /* one profile, created fresh: the old built-in trio is gone and the player's
      settings live in launcher.json under this name */
   profiles: [{ name: 'Default', note: 'Balanced settings, every visual module available.' }]
 };
 
+const VALID_COLOR_MODES = new Set(['light', 'dark']);
 const VALID_ACCENT_THEMES = new Set(['silver', 'cobalt', 'emerald', 'amethyst', 'crimson', 'amber']);
+/* Mirrors launcher-desktop/src/data/badges.ts - the ids are the contract with
+   the in-game Wardrobe, so the list has to be validated on the way out. */
+const VALID_BADGES = new Set(['founder', 'beta', 'pvp', 'builder', 'speedrun', 'veteran', 'nightowl', 'collector', 'champion']);
 
 /* The manifest URL of a release is written into electron/update-config.json by
    tools/release.mjs when MIXCLIENT_UPDATE_URL is set at packaging time, so the
@@ -119,6 +126,15 @@ function servers() {
 }
 
 const stateFile = () => path.join(app.getPath('userData'), 'launcher.json');
+const badgeFile = () => path.join(app.getPath('userData'), 'badge.json');
+
+function readBadge(fallback = null) {
+  try {
+    const { badge } = JSON.parse(fs.readFileSync(badgeFile(), 'utf8'));
+    if (badge === null || VALID_BADGES.has(badge)) return badge;
+  } catch { /* First launch or an incomplete external write: keep the saved choice. */ }
+  return VALID_BADGES.has(fallback) ? fallback : null;
+}
 const sessionFile = () => path.join(app.getPath('userData'), 'session.bin');
 /* staged launcher downloads live next to the state, not in the install folder:
    the install folder is read-only for a per-machine installation */
@@ -314,6 +330,9 @@ function readState() {
     const raw = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
     const merged = { ...DEFAULTS, ...raw };
     merged.loader = normalizeLoader(raw);
+    /* Old installs have no appearance mode; light is the new default. A stale or
+       malformed value on disk must not replace the rest of the saved preferences. */
+    merged.colorMode = VALID_COLOR_MODES.has(raw.colorMode) ? raw.colorMode : DEFAULTS.colorMode;
     Object.assign(merged, normalizeProfiles(merged));
     /* the two loader booleans are gone from the model; do not carry them on */
     delete merged.optifine;
@@ -326,13 +345,20 @@ function readState() {
         /* read-only user data: the normalised in-memory state still works */
       }
     }
+    merged.badge = readBadge(merged.badge);
     return merged;
   } catch {
-    return { ...DEFAULTS };
+    return { ...DEFAULTS, badge: readBadge() };
   }
 }
 
 function writeState(patch) {
+  if (Object.hasOwn(patch, 'badge') && patch.badge !== null && !VALID_BADGES.has(patch.badge)) {
+    throw new Error('Unknown badge.');
+  }
+  if (Object.hasOwn(patch, 'colorMode') && !VALID_COLOR_MODES.has(patch.colorMode)) {
+    throw new Error('Color mode must be light or dark.');
+  }
   const previous = readState();
   const next = { ...previous, ...patch };
   Object.assign(next, runtimeSettings(next));
@@ -360,6 +386,7 @@ function writeState(patch) {
   }
   try {
     writeJson(stateFile(), next);
+    if (Object.hasOwn(patch, 'badge')) writeJson(badgeFile(), { badge: patch.badge });
     if (patch.activeProfile || patch.javaPath !== undefined || patch.profiles) lastJava = null;
   } catch (error) {
     if (targetBefore) {
@@ -902,6 +929,11 @@ async function launchGame(options, { id, controller }) {
     const theme = String(state.accentTheme ?? 'silver').trim().toLowerCase();
     launchConfig.accentTheme = VALID_ACCENT_THEMES.has(theme) ? theme : 'silver';
   }
+  /* The equipped badge rides the same channel as the accent theme: one JVM
+     property, id checked against the catalogue before it leaves the launcher. */
+  const badge = String(state.badge ?? '').trim().toLowerCase();
+  launchConfig.badge = VALID_BADGES.has(badge) ? badge : 'none';
+  launchConfig.badgeFile = badgeFile();
   if (options.server) {
     launchConfig.server = options.server;
     launchConfig.port = options.port;
@@ -1390,7 +1422,7 @@ function createWindow() {
     minHeight: 620,
     frame: false,
     show: false,
-    backgroundColor: '#0F0F23',
+    backgroundColor: readState().colorMode === 'dark' ? '#11171C' : '#F4F6F9',
     webPreferences: {
       preload: path.join(here, 'preload.cjs'),
       contextIsolation: true,

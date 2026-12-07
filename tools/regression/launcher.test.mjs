@@ -163,6 +163,30 @@ async function launcher(t, overrides = {}) {
   return { api, work, children, window, handlers, messages, failSpawn(value) { spawnFailure = value; } };
 }
 
+test('badge selection shares a cosmetic-only file with the game and survives unrelated settings saves', async t => {
+  const f = await launcher(t);
+  f.api.writeState({ badge: 'founder' });
+  const file = path.join(f.work, 'badge.json');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { badge: 'founder' });
+  fs.writeFileSync(file, JSON.stringify({ badge: 'champion' }));
+  assert.equal(f.api.readState().badge, 'champion');
+  assert.equal(f.api.writeState({ ramMb: 3072 }).badge, 'champion');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).badge, 'champion');
+  f.api.writeState({ badge: null });
+  assert.equal(f.api.readState().badge, null);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { badge: null });
+  assert.throws(() => f.api.writeState({ badge: 'invalid' }), /Unknown badge/);
+});
+
+test('launch stdin carries the validated badge selection and shared state path', async t => {
+  const f = await launcher(t);
+  f.api.writeState({ badge: 'beta' });
+  assert.equal((await f.api.launch()).ok, true);
+  const config = JSON.parse(f.children[0].stdin.read().toString());
+  assert.equal(config.badge, 'beta');
+  assert.equal(config.badgeFile, path.join(f.work, 'badge.json'));
+});
+
 test('Play refuses a second launch while downloads are in flight', async t => {
   const install = deferred();
   const started = deferred();

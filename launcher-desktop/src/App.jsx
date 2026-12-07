@@ -1,22 +1,19 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import TopBar from './ui/TopBar.tsx';
-import Sidebar from './ui/Sidebar.tsx';
 import HomeView from './views/HomeView.tsx';
 import ModsView from './views/ModsView.tsx';
 import AccountsView from './views/AccountsView.tsx';
 import VersionsView from './views/VersionsView.tsx';
 import SettingsView from './views/SettingsView.tsx';
 import LaunchCenterView from './views/LaunchCenterView.tsx';
-import BackupsView from './views/BackupsView.tsx';
-import ProfilesView from './views/ProfilesView.tsx';
-import ServersView from './views/ServersView.tsx';
 import UpdateDialog from './ui/UpdateDialog.tsx';
 import Toast from './ui/Toast.tsx';
 
 const WardrobeView = lazy(() => import('./views/WardrobeView.tsx'));
 
-/* App shell: top bar + floating sidebar + the current view. All launcher state
-   and IPC lives here; the views only receive props. */
+/* App shell: top bar + the current view. Navigation lives in the top bar, so
+   there is no side rail; every destination is a page swap under it. All
+   launcher state and IPC lives here; the views only receive props. */
 
 const api = window.mixclient;
 
@@ -34,6 +31,8 @@ const FALLBACK_STATE = {
   autoUpdateLauncher: true,
   checkUpdatesBeforePlay: true,
   accentTheme: 'silver',
+  colorMode: 'light',
+  badge: null,
   syncThemeInGame: true,
   /* a fresh install carries exactly one profile; the player's settings are
      saved into it as they change them */
@@ -47,10 +46,7 @@ const TITLES = {
   versions: 'Versions',
   account: 'Accounts',
   settings: 'Settings',
-  'launch-center': 'Launch Center',
-  backups: 'Backup & Restore',
-  profiles: 'Profiles',
-  servers: 'Servers'
+  'launch-center': 'Launch Center'
 };
 
 const EMPTY_RUNTIME = { revision: -1, job: null, history: { sessions: 0, playtimeMs: 0, lastPlayedAt: null, recents: [] }, lastCheck: null };
@@ -83,10 +79,6 @@ export default function App() {
   const [fileOperation, setFileOperation] = useState(false);
   const fileOperationPending = useRef(false);
   const [settingsSection, setSettingsSection] = useState('general');
-  const [servers, setServers] = useState({ favorites: [], defaultId: null });
-  const [serverStatuses, setServerStatuses] = useState({});
-  const [serverBusy, setServerBusy] = useState(false);
-  const serverPending = useRef(false);
   const [updateState, setUpdateState] = useState({ phase: 'idle' });
   const [updateProgress, setUpdateProgress] = useState(null);
   const [updating, setUpdating] = useState(false);
@@ -97,12 +89,50 @@ export default function App() {
   const updateRevision = useRef(-1);
   const firstStatus = useRef(true);
 
+  /* Colour mode lives in the persisted state, so the renderer only mirrors it
+     onto <html> for CSS: no component reads it, and the media-independent
+     tokens in tailwind.css do the rest. Mirroring into localStorage lets the
+     next boot paint the right frame before the state IPC resolves. */
+  useEffect(() => {
+    const mode = state?.colorMode === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.mode = mode;
+    try {
+      localStorage.setItem('mixclient:colorMode', mode);
+    } catch {
+      /* storage can be unavailable in a sandboxed frame; the frame just keeps
+         the seeded mode for this session */
+    }
+  }, [state?.colorMode]);
+
   function revealUpdate(event) {
     if (['downloading', 'launcher-downloading', 'launcher-ready', 'launcher-countdown', 'launcher-restarting',
       'launcher-retry', 'launcher-manual', 'restart-deferred'].includes(event?.phase)) setUpdateOpen(true);
     else if (event?.phase === 'error' && event.automatic) setUpdateOpen(true);
     else if (['idle', 'current', 'cached'].includes(event?.phase)) setUpdateOpen(false);
   }
+
+  useEffect(() => {
+    if (!api) return undefined;
+    let disposed = false;
+    const refreshBadge = async () => {
+      const revision = preferenceRevision.current;
+      try {
+        await preferenceQueue.current.catch(() => {});
+        const payload = await api.state();
+        if (disposed || revision !== preferenceRevision.current) return;
+        const badge = payload.state?.badge ?? null;
+        confirmedState.current = { ...confirmedState.current, badge };
+        setState(previous => previous ? { ...previous, badge } : previous);
+      } catch { /* A failed refresh must not replace optimistic preferences. */ }
+    };
+    window.addEventListener('focus', refreshBadge);
+    const offExit = api.onExit(refreshBadge);
+    return () => {
+      disposed = true;
+      window.removeEventListener('focus', refreshBadge);
+      offExit?.();
+    };
+  }, []);
 
   function receiveUpdateSnapshot(snapshot) {
     if (!snapshot || Number(snapshot.revision ?? 0) < updateRevision.current) return;
@@ -251,7 +281,6 @@ export default function App() {
       return undefined;
     }
     refreshAccounts();
-    api.servers?.list().then(setServers).catch(error => setStatus({ tone: 'error', text: String(error?.message ?? error) }));
     return undefined;
   }, [api]);
 
@@ -354,7 +383,7 @@ export default function App() {
      uses the one Mojang reports. Picking Classic/Slim by hand wins. */
   const selectedLocal = localSkins.find((entry) => entry.id === selectedSkin);
   const slim = slimOverride ?? (selectedLocal ? selectedLocal.variant === 'slim' : accountSlim);
-   const busy = launching || fileOperation || serverBusy || ['preparing', 'running'].includes(runtime.job?.status)
+   const busy = launching || fileOperation || ['preparing', 'running'].includes(runtime.job?.status)
      || ['launcher-countdown', 'launcher-restarting', 'launcher-installing'].includes(updateState.phase);
 
   const update = async (patch) => {
@@ -383,29 +412,9 @@ export default function App() {
     }
   };
 
-  const saveProfile = async (name, note) => {
-    if (!api || busy || modBusy || profilePending.current) return;
-    profilePending.current = true;
-    const revision = ++preferenceRevision.current;
-    setModBusy(true);
-    const operation = preferenceQueue.current.catch(() => {}).then(() => api.saveProfile({ name, note }));
-    preferenceQueue.current = operation.then(result => result.state, () => undefined);
-    try {
-      const result = await operation;
-      confirmedState.current = result.state;
-      if (revision === preferenceRevision.current) setState(result.state);
-      setMods(result.mods);
-      setStatus({ tone: 'ok', text: `Profile ${result.state.activeProfile} saved` });
-    } catch (error) {
-      setStatus({ tone: 'error', text: `Could not save profile: ${String(error?.message ?? error)}` });
-    } finally {
-      profilePending.current = false;
-      setModBusy(false);
-    }
-  };
 
   const launch = async (request = {}) => {
-    if (!api || launchPending.current || launching || fileOperationPending.current || profilePending.current || modBusy || serverPending.current) {
+    if (!api || launchPending.current || launching || fileOperationPending.current || profilePending.current || modBusy) {
       return;
     }
     launchPending.current = true;
@@ -414,18 +423,10 @@ export default function App() {
     try {
       await preferenceQueue.current.catch(() => {});
       const configured = confirmedState.current;
-      const result = request.serverConnection ? await api.servers.connect(request.serverConnection) : await api.launch({
+      const result = await api.launch({
         profile: request.profile ?? configured.activeProfile,
         ...(request.server ? { server: request.server } : {})
       });
-      if (request.serverConnection) {
-        const payload = await api.state();
-        confirmedState.current = payload.state;
-        setState(payload.state);
-        setMods(payload.mods ?? { dir: '', mods: [] });
-        setInfo(previous => ({ ...previous, ...payload }));
-        receiveRuntime(payload.runtime);
-      }
       if (!result?.ok) {
         setLaunching(false);
         setStatus({ tone: 'error', text: result?.message ?? 'Could not start the game' });
@@ -447,39 +448,6 @@ export default function App() {
       launchPending.current = false;
     }
   };
-
-  async function serverAction(payload) {
-    if (!api?.servers || busy || serverPending.current) return false;
-    serverPending.current = true;
-    setServerBusy(true);
-    try {
-      await preferenceQueue.current.catch(() => {});
-      setServers(await api.servers.change(payload));
-      setStatus({ tone: 'ok', text: payload.operation === 'remove' ? 'Favorite removed.' : payload.operation === 'default' ? 'Home Quick Connect target updated.' : 'Favorite saved.' });
-      return true;
-    } catch (error) {
-      setStatus({ tone: 'error', text: String(error?.message ?? error) });
-      throw error;
-    } finally { serverPending.current = false; setServerBusy(false); }
-  }
-
-  async function checkServer(entry) {
-    if (!api?.servers) return;
-    setServerStatuses(previous => ({ ...previous, [entry.id]: { address: entry.address, checking: true } }));
-    try {
-      const result = await api.servers.status({ id: entry.id });
-      setServerStatuses(previous => ({ ...previous, [entry.id]: result }));
-    } catch (error) {
-      setServerStatuses(previous => ({ ...previous, [entry.id]: { address: entry.address, online: false, message: String(error?.message ?? error) } }));
-    }
-  }
-
-  async function refreshServers() {
-    const pending = [...servers.favorites];
-    await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
-      while (pending.length) await checkServer(pending.shift());
-    }));
-  }
 
   const signIn = async () => {
     if (!api) {
@@ -707,47 +675,6 @@ export default function App() {
   };
 
   const openDir = (target) => api?.openDir(target);
-
-  const backupAction = async (action, id) => {
-    if (!api?.backups) throw new Error('Launcher backup bridge unavailable.');
-    if (action === 'list') return api.backups.list();
-    if (profilePending.current || launchPending.current || fileOperationPending.current || busy || modBusy) throw new Error('Wait for the current operation to finish.');
-    profilePending.current = true;
-    setModBusy(true);
-    try {
-      await preferenceQueue.current.catch(() => {});
-      const result = await api.backups[action](id);
-      if (result?.state) {
-        confirmedState.current = result.state;
-        setState(result.state);
-        setInfo(previous => ({ ...previous, javaRuntime: null }));
-        setMods(result.mods);
-      }
-      if (result?.ok) setStatus({ tone: 'ok', text: action === 'restore' ? 'Snapshot restored' : 'Snapshot created' });
-      return result;
-    } finally { profilePending.current = false; setModBusy(false); }
-  };
-
-  const profileAction = async (action, payload) => {
-    if (!api?.profiles) throw new Error('Launcher profile bridge unavailable.');
-    if (busy || modBusy || profilePending.current || launchPending.current) throw new Error('Wait for the current operation to finish.');
-    profilePending.current = true;
-    setModBusy(true);
-    const revision = ++preferenceRevision.current;
-    try {
-      await preferenceQueue.current.catch(() => {});
-      const result = await api.profiles[action](payload);
-      if (result?.state) {
-        confirmedState.current = result.state;
-        if (revision === preferenceRevision.current) setState(result.state);
-        setInfo(previous => ({ ...previous, javaRuntime: null }));
-        setMods(result.mods);
-      }
-      if (result?.ok) setStatus({ tone: 'ok', text: result.message ?? 'Profile operation completed' });
-      return result;
-    } finally { profilePending.current = false; setModBusy(false); }
-  };
-
   const activeProfile = state.profiles?.find(profile => profile.name === state.activeProfile);
   const effective = { ramMb: state.ramMb, loader: state.loader, ...activeProfile?.runtime };
 
@@ -808,14 +735,14 @@ export default function App() {
         pending={info.pendingLauncher} onClose={() => setUpdateOpen(false)} onRetry={info.pendingLauncher ? restartUpdate : installUpdate}
         onRestart={restartUpdate} onLogs={() => openDir('updates')} />
       <TopBar
-        title={TITLES[page] ?? 'Home'}
+        page={page}
         account={account}
         skin={skin ?? skinForName(account?.name)}
+        badge={state.badge}
+        onNavigate={setPage}
         onMinimize={() => api?.window('minimize')}
         onMaximize={() => api?.window('maximize')}
         onClose={() => api?.window('close')}
-        onQuickLaunch={account ? launch : () => setPage('account')}
-        onCreate={() => setPage('mods')}
         onSettings={() => setPage('settings')}
         onOpenAccounts={() => setPage('account')}
       />
@@ -828,9 +755,9 @@ export default function App() {
       </div> : null}
 
       <div className="flex min-h-0 flex-1">
-        <Sidebar page={page} onNavigate={setPage} />
-
-        <main className="ml-4 min-h-0 flex-1 pt-2">
+        {/* Home draws its own full-bleed artwork, so it gets the whole width;
+           the other views keep the right padding they already declare. */}
+        <main className={`min-h-0 flex-1 ${page === 'home' ? '' : 'pl-6 pt-2'}`}>
           <div key={page} className="page-enter h-full min-h-0">
           {page === 'home' ? (
             <HomeView
@@ -851,13 +778,11 @@ export default function App() {
               onLaunch={launch}
               onOpenAccounts={() => setPage('account')}
               onOpenWardrobe={() => setPage('wardrobe')}
-              onSelectProfile={name => name !== state.activeProfile && update({ activeProfile: name })}
+              onVersion={(id) => update({ version: id })}
+              onOpenVersions={() => setPage('versions')}
               onOpenCenter={() => setPage('launch-center')}
-              onOpenGame={() => openDir('game')}
               onOpenSettings={() => setPage('settings')}
-              quickServer={servers.favorites.find(entry => entry.id === servers.defaultId)}
-              onServers={() => setPage('servers')}
-              onQuickConnect={id => launch({ serverConnection: { id } })}
+              onOpenGame={() => openDir('game')}
             />
           ) : null}
 
@@ -874,12 +799,7 @@ export default function App() {
               onSearchModrinth={searchModrinth}
               onInstallModrinth={installModrinth}
               onOpenUrl={(url) => api?.openUrl?.(url)}
-              onUseAsProfile={saveProfile}
-              profileName={state.activeProfile}
-              version={state.version ?? '1.8.9'}
               loader={effective.loader ?? 'forge'}
-              status={status.text}
-              statusTone={status.tone}
             />
           ) : null}
 
@@ -917,11 +837,14 @@ export default function App() {
                 slim={slim}
                 localSkins={localSkins}
                 selected={selectedSkin}
+                badge={state.badge}
+                username={account?.name ?? state.username ?? 'Player'}
                 onSelect={(id) => {
                   setSelectedSkin(id);
                   setSlimOverride(null);
                 }}
                 onVariant={(variant) => setSlimOverride(variant === 'slim')}
+                onBadge={(id) => update({ badge: id })}
                 onAdd={addSkin}
               />
             </Suspense>
@@ -949,9 +872,6 @@ export default function App() {
             />
           ) : null}
           {page === 'launch-center' ? <LaunchCenterView {...centerProps} /> : null}
-          {page === 'backups' ? <BackupsView profile={state.profiles.find(profile => profile.name === state.activeProfile)} busy={busy || modBusy} onAction={backupAction} /> : null}
-          {page === 'profiles' ? <ProfilesView profiles={state.profiles} active={state.activeProfile} defaults={state} busy={busy || modBusy} error={status.tone === 'error' ? status.text : undefined} onSelect={name => update({ activeProfile: name })} onAction={profileAction} /> : null}
-          {page === 'servers' ? <ServersView servers={servers} statuses={serverStatuses} profiles={state.profiles} busy={busy || modBusy} account={Boolean(account)} notice={status.text} onAccounts={() => setPage('account')} onChange={serverAction} onCheck={checkServer} onRefresh={refreshServers} onConnect={payload => launch({ serverConnection: payload })} /> : null}
           </div>
         </main>
       </div>

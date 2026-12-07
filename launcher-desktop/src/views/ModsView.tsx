@@ -9,18 +9,18 @@ import {
   ExternalLink,
   Globe,
   Loader2,
-  Package,
   Plus,
   RefreshCw,
   ScanSearch,
   Search,
   ShieldCheck,
-  Trash2,
   Upload
 } from 'lucide-react';
 
-/* Modpack builder: pack editor on the left, installed mods + drag-and-drop JAR
-   dropzone + Modrinth 1.8.9 Forge browser on the right. */
+/* Mods: one full-width pane holding the installed JAR list (with the drag-and-
+   drop target and the compatibility report) or the Modrinth 1.8.9 Forge
+   browser. The pack editor that used to sit on the left is gone: a pack is
+   saved from the profile it belongs to, not from a form in this view. */
 
 type Mod = {
   file: string;
@@ -93,11 +93,7 @@ type Props = {
   onSearchModrinth?: (payload: { query: string; sort: string; offset: number; limit: number }) => Promise<ModrinthSearchResult>;
   onInstallModrinth?: (payload: { projectId: string; versionId?: string }) => Promise<ModrinthInstallResult>;
   onOpenUrl?: (url: string) => void;
-  onUseAsProfile: (name: string, note: string) => void;
-  profileName: string;
   loader: string;
-  status?: string;
-  statusTone?: string;
 };
 
 const PAGE_SIZE = 8;
@@ -125,18 +121,12 @@ export default function ModsView({
   filePathFor,
   onToggle,
   onRemove,
-  onUseAsProfile,
   onCheck,
   onSearchModrinth,
   onInstallModrinth,
   onOpenUrl,
-  profileName,
-  loader,
-  status,
-  statusTone
+  loader
 }: Props) {
-  const [packName, setPackName] = useState('');
-  const [summary, setSummary] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [dragging, setDragging] = useState(false);
@@ -264,116 +254,12 @@ export default function ModsView({
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 content-start gap-5 overflow-auto pb-6 pr-6 min-[1000px]:grid-cols-[minmax(0,340px)_minmax(0,1fr)] min-[1000px]:content-stretch min-[1000px]:overflow-hidden">
-      <section className="flex min-w-0 flex-col overflow-visible rounded-card border border-line bg-surface p-5 min-[1000px]:min-h-0 min-[1000px]:overflow-auto">
-        <header className="mb-4 flex items-center justify-between gap-2">
-          <h2 className="page-title text-[19px] text-ink">New pack</h2>
-          <button
-            type="button"
-            onClick={() => {
-              setPackName('');
-              setSummary('');
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-elevated px-2.5 py-1.5 text-[12px] font-medium text-ink transition hover:border-white/15 hover:bg-hover active:scale-95"
-          >
-            <Plus size={13.5} strokeWidth={1.8} />
-            Start a new pack
-          </button>
-        </header>
-
-        <div className="flex flex-col gap-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">Pack name</span>
-            <input
-              value={packName}
-              maxLength={64}
-              onChange={(event) => setPackName(event.target.value)}
-              placeholder={profileName || 'My 1.8.9 pack'}
-              className="h-10 rounded-[10px] border border-line bg-canvas/85 px-3 text-[13px] text-ink shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] outline-none placeholder:text-placeholder transition focus:border-accent/60"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">Summary</span>
-            <textarea
-              value={summary}
-              onChange={(event) => setSummary(event.target.value)}
-              rows={3}
-              placeholder="What is this pack for?"
-              className="resize-none rounded-[10px] border border-line bg-canvas/85 px-3 py-2 text-[13px] text-ink shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] outline-none placeholder:text-placeholder transition focus:border-accent/60"
-            />
-          </label>
-
-          <div className="flex items-center justify-between rounded-[10px] border border-line bg-canvas/55 px-3 py-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">Minecraft</span>
-            <span className="inline-flex items-center gap-1.5 rounded-md border border-accent/25 bg-accent-soft px-2 py-0.5 text-[11.5px] font-semibold text-accent-text">
-              <Package size={11.5} aria-hidden="true" />
-              1.8.9 · Forge
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-5 flex items-center justify-between">
-          <span className="text-[12.5px] font-medium text-ink-2">Contents</span>
-          <span className="rounded-md border border-line bg-elevated px-2 py-0.5 text-[11.5px] tabular-nums text-ink-2">
-            {enabled.length}
-          </span>
-        </div>
-
-        <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
-          {enabled.length === 0 ? (
-            <li className="rounded-xl border border-dashed border-white/12 bg-canvas/35 px-3 py-6 text-center text-[12px] text-ink-3">
-              Nothing added yet — pick mods on the right.
-            </li>
-          ) : (
-            enabled.slice(0, 8).map((mod) => (
-              <li
-                key={mod.file}
-                className="flex items-center gap-2 rounded-lg border border-line-soft bg-elevated/60 px-2.5 py-2 transition hover:border-line"
-              >
-                <span className="grid h-7 w-7 flex-none place-items-center rounded-md border border-line bg-canvas text-[10px] font-bold text-accent-text">
-                  {(mod.title || mod.name).slice(0, 2).toUpperCase()}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink">{mod.title || mod.name}</span>
-                <button
-                  type="button"
-                  onClick={() => onRemove(mod.file)}
-                  disabled={busy}
-                  title="Remove"
-                  className="grid h-7 w-7 place-items-center rounded-md text-ink-3 transition hover:bg-hover hover:text-rose-300"
-                >
-                  <Trash2 size={13} strokeWidth={1.7} />
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-
-        <div className="mt-auto pt-4">
-          <button
-            type="button"
-            onClick={() => onUseAsProfile(packName.trim() || profileName, summary)}
-            disabled={busy}
-            className="h-10 w-full rounded-[10px] border border-accent/30 bg-accent-soft text-[13px] font-semibold text-ink transition hover:border-accent/50 hover:bg-accent/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Use as profile
-          </button>
-          <p className="mt-2.5 text-[11px] leading-relaxed text-ink-3">
-            Saves enabled mods, versions and SHA-256 locks. If a JAR changes under the same name, Play reports it until you restore it or explicitly save the new mod set. Storage follows the active profile.
-          </p>
-          {status ? (
-            <p role="status" className={`mt-2 text-[11.5px] leading-snug ${statusTone === 'error' ? 'text-rose-300' : 'text-accent-text'}`}>
-              {status}
-            </p>
-          ) : null}
-        </div>
-      </section>
-
+    <div className="flex h-full min-h-0 flex-col overflow-hidden pb-6 pr-6">
       <section
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="relative flex min-h-[300px] min-w-0 flex-col min-[1000px]:min-h-0"
+        className="relative flex min-h-[300px] min-w-0 flex-1 flex-col overflow-hidden min-[1000px]:min-h-0"
       >
         {dragging ? (
           <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-card border-2 border-dashed border-accent bg-canvas/85 backdrop-blur-md">

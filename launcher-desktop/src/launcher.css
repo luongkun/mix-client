@@ -1,0 +1,1140 @@
+/* Launcher chrome — the pieces the redesign gave semantic class names to.
+   Every colour here comes from a theme token (tailwind.css @theme / [data-theme])
+   so the light/dark switch only has to move tokens, never these rules.
+
+   Kept out of tailwind.css on purpose: this file is component CSS, not a utility
+   layer, and loading it after the Tailwind import lets a plain class rule win
+   over a utility of equal specificity without !important. */
+
+/* ── Top bar ─────────────────────────────────────────────────────────────── */
+
+/* Shared with .launcher-home, which pulls up under the bar so the hero art is
+   full-bleed the way the design calls for. */
+:root {
+  --launcher-topbar-height: 64px;
+}
+
+.launcher-topbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  height: var(--launcher-topbar-height);
+  padding: 0 12px 0 22px;
+  position: relative;
+  z-index: 40;
+}
+
+.launcher-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.launcher-brand-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.launcher-brand-icon img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  display: block;
+}
+
+.launcher-wordmark {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.launcher-navigation {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+}
+
+.launcher-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.launcher-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-ink-2);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.launcher-nav-link:hover {
+  color: var(--color-ink);
+  background-color: rgb(var(--chrome-hover-rgb) / 0.06);
+}
+
+.launcher-nav-link.is-active {
+  color: var(--color-ink);
+  border-color: rgb(var(--chrome-line-rgb) / 0.26);
+  background-color: rgb(var(--chrome-hover-rgb) / 0.045);
+}
+
+.launcher-tools {
+  position: relative;
+  display: flex;
+}
+
+.launcher-tools-trigger svg {
+  transition: transform 0.18s ease;
+}
+
+.launcher-tools-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 272px;
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: var(--color-elevated);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  box-shadow: 0 22px 54px -22px rgba(0, 0, 0, 0.9);
+}
+
+.launcher-menu-caption {
+  margin: 4px 8px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+
+.launcher-tool-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--color-ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.launcher-tool-item:hover {
+  background-color: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.launcher-tool-item.is-active {
+  background-color: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+.launcher-tool-item span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.launcher-tool-item strong {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.launcher-tool-item small {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--color-ink-3);
+}
+
+.launcher-tool-create {
+  margin-top: 4px;
+  border-top: 1px solid var(--color-line-soft);
+  border-radius: 0 0 6px 6px;
+  padding-top: 11px;
+}
+
+.launcher-utilities {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.launcher-account {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px 0 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.launcher-account:hover {
+  background-color: rgb(var(--chrome-hover-rgb) / 0.06);
+  color: var(--color-ink);
+}
+
+.launcher-account-name {
+  max-width: 12ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.launcher-account-placeholder {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--color-elevated);
+  color: var(--color-ink-3);
+}
+
+.launcher-icon-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.launcher-icon-button:hover {
+  background-color: rgb(var(--chrome-hover-rgb) / 0.07);
+  color: var(--color-ink);
+}
+
+.launcher-icon-button.is-active {
+  color: var(--color-accent);
+  background-color: var(--color-accent-soft);
+}
+
+.launcher-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.launcher-window-button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 30px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--color-ink-2);
+  cursor: pointer;
+  transition: background-color 0.13s ease, color 0.13s ease;
+}
+
+.launcher-window-button:hover {
+  background-color: rgb(var(--chrome-hover-rgb) / 0.09);
+  color: var(--color-ink);
+}
+
+.launcher-window-close:hover {
+  background-color: #d93a45;
+  color: #ffffff;
+}
+
+/* ── Home ────────────────────────────────────────────────────────────────── */
+
+.launcher-home {
+  --hero-ink: #ffffff;
+  --hero-wash-rgb: 4 8 12;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* The top bar is transparent, so the artwork runs underneath it and the
+     content pads back down by the same amount. */
+  height: calc(100% + var(--launcher-topbar-height));
+  margin-top: calc(-1 * var(--launcher-topbar-height));
+  min-height: 0;
+  isolation: isolate;
+}
+
+.home-artwork {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.home-artwork img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  display: block;
+  transform: scale(1.02);
+}
+
+.home-artwork-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  /* A photographic plate needs more weight than the flat SVG did: the left
+     third carries the heading, so it is pulled nearly solid, and the bottom
+     band keeps the footer legible over bright terrain. */
+  background:
+    linear-gradient(
+      90deg,
+      rgb(var(--hero-wash-rgb) / 0.9) 0%,
+      rgb(var(--hero-wash-rgb) / 0.74) 26%,
+      rgb(var(--hero-wash-rgb) / 0.38) 52%,
+      rgb(var(--hero-wash-rgb) / 0.12) 74%,
+      rgb(var(--hero-wash-rgb) / 0.34) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgb(var(--hero-wash-rgb) / 0.82) 0%,
+      rgb(var(--hero-wash-rgb) / 0.16) 22%,
+      rgb(var(--hero-wash-rgb) / 0.1) 48%,
+      rgb(var(--hero-wash-rgb) / 0.72) 82%,
+      rgb(var(--hero-wash-rgb) / 0.94) 100%
+    );
+}
+
+.home-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  padding: var(--launcher-topbar-height) 44px 22px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.home-hero {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: clamp(30px, 7vh, 78px);
+}
+
+.home-hero-main {
+  min-width: 0;
+  max-width: 760px;
+}
+
+.home-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.7);
+}
+
+.home-edition-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.16);
+}
+
+.home-edition-version {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.14);
+  color: rgb(255 255 255 / 0.94);
+  letter-spacing: 0.06em;
+}
+
+.home-profile-title {
+  margin: 10px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(38px, 5.2vw, 64px);
+  font-weight: 900;
+  line-height: 0.96;
+  letter-spacing: -0.015em;
+  color: var(--hero-ink);
+  text-shadow: 0 6px 32px rgb(0 0 0 / 0.55);
+  overflow-wrap: anywhere;
+}
+
+.home-profile-subtitle {
+  margin: 13px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.62);
+}
+
+.home-profile-subtitle span {
+  margin: 0 6px;
+  opacity: 0.5;
+}
+
+.home-profile-description {
+  margin: 12px 0 0;
+  max-width: 54ch;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgb(255 255 255 / 0.76);
+}
+
+.home-launch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.home-play-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  min-width: 196px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-accent);
+  color: #0a0d11;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.015em;
+  cursor: pointer;
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+
+.home-play-button:hover:not(:disabled) {
+  filter: brightness(1.09);
+}
+
+.home-play-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.home-play-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.home-play-arrow {
+  margin-left: auto;
+  opacity: 0.72;
+}
+
+.home-square-button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.07);
+  color: var(--hero-ink);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.home-square-button:hover {
+  background: rgb(255 255 255 / 0.15);
+  border-color: rgb(255 255 255 / 0.34);
+}
+
+.home-session-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-top: 18px;
+}
+
+.home-session-details span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgb(255 255 255 / 0.62);
+}
+
+.home-task {
+  max-width: 560px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 6px;
+  background: rgb(8 12 18 / 0.62);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.home-task-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.home-task-heading p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--hero-ink);
+}
+
+.home-task-heading button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.6);
+  cursor: pointer;
+}
+
+.home-task-heading button:hover {
+  color: var(--hero-ink);
+}
+
+.home-task-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: 4px;
+  background: rgb(var(--accent-rgb) / 0.18);
+  color: var(--color-accent);
+}
+
+.home-task-progress {
+  position: relative;
+  height: 5px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  overflow: hidden;
+}
+
+.home-task-progress > div {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: var(--color-accent);
+  transition: width 0.3s ease;
+}
+
+.home-task-progress > .home-task-indeterminate {
+  width: 38%;
+  animation: home-task-sweep 1.15s ease-in-out infinite;
+}
+
+@keyframes home-task-sweep {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(330%);
+  }
+}
+
+.home-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 0.58);
+}
+
+.home-task-meta button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.78);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-task-meta button:hover {
+  color: var(--hero-ink);
+}
+
+.home-task-failed {
+  border-color: rgb(248 113 113 / 0.42);
+}
+
+.home-task-failed .home-task-icon {
+  background: rgb(248 113 113 / 0.16);
+  color: #fca5a5;
+}
+
+.home-task-diagnosis {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+
+.home-task-diagnosis p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 0.82);
+}
+
+.home-task-diagnosis button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.14);
+  color: var(--hero-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-status-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 16px;
+  padding: 8px 11px;
+  border-radius: 4px;
+  background: rgb(248 113 113 / 0.16);
+  color: #fecaca;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.home-sign-in-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: rgb(255 255 255 / 0.58);
+}
+
+.home-quick-connect {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  width: 304px;
+  padding: 12px 14px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 6px;
+  background: rgb(8 12 18 / 0.55);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.home-quick-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 5px;
+  background: rgb(var(--accent-rgb) / 0.16);
+  color: var(--color-accent);
+}
+
+.home-quick-connect > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-quick-connect p {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.52);
+}
+
+.home-quick-connect h2 {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--hero-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-quick-connect > div > span {
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 0.58);
+}
+
+.home-quick-connect > button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: var(--color-accent);
+  color: #0a0d11;
+  cursor: pointer;
+}
+
+.home-quick-connect > button:hover {
+  filter: brightness(1.09);
+}
+
+.home-quick-connect > .home-server-manage {
+  background: none;
+  color: rgb(255 255 255 / 0.62);
+}
+
+.home-quick-connect > .home-server-manage:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--hero-ink);
+  filter: none;
+}
+
+.home-profiles {
+  margin-top: auto;
+}
+
+.home-section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.home-section-kicker {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.48);
+}
+
+.home-section-heading h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--hero-ink);
+}
+
+.home-section-heading h2 span {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.42);
+}
+
+.home-section-heading > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 0 2px;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-section-heading > button:hover {
+  color: var(--hero-ink);
+}
+
+.home-profile-strip {
+  display: grid;
+  /* One rail, like the launcher's own build picker: six across on a desktop
+     window, folding to three then two as the window narrows. */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 980px) {
+  .home-profile-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  .home-profile-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.home-profile-card {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 11;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 10px;
+  background: rgb(8 12 18 / 0.5);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.2s ease, opacity 0.15s ease;
+}
+
+.home-profile-card:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 0.36);
+}
+
+.home-profile-card:disabled {
+  cursor: default;
+}
+
+/* Selected build: a bright hairline plus a soft halo, so the active card reads
+   at a glance without the hard 2px band the old ring painted. */
+.home-profile-card.is-selected {
+  border-color: rgb(232 238 245 / 0.92);
+  box-shadow:
+    0 0 0 1px rgb(232 238 245 / 0.32),
+    0 0 26px -6px rgb(210 221 232 / 0.5),
+    0 18px 34px -18px rgb(0 0 0 / 0.85);
+}
+
+.home-profile-card.is-locked {
+  opacity: 0.72;
+}
+
+.home-profile-card.is-locked:hover {
+  border-color: rgb(255 255 255 / 0.14);
+  opacity: 0.82;
+}
+
+.home-profile-card.is-locked img {
+  filter: saturate(0.4) brightness(0.66);
+}
+
+.home-profile-card.is-selected img {
+  filter: saturate(1.06);
+}
+
+.home-profile-card img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.home-profile-card-wash {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgb(4 8 12 / 0.42) 0%,
+    rgb(4 8 12 / 0.06) 28%,
+    rgb(4 8 12 / 0.16) 52%,
+    rgb(4 8 12 / 0.86) 100%
+  );
+}
+
+.home-profile-card-top {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 0.86);
+  text-shadow: 0 1px 6px rgb(0 0 0 / 0.55);
+}
+
+.home-profile-card-top > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-selected-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: #0a0d11;
+  letter-spacing: 0.06em;
+}
+
+.home-new-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.42);
+  background: rgb(4 8 12 / 0.45);
+  color: rgb(255 255 255 / 0.92);
+  letter-spacing: 0.08em;
+}
+
+.home-profile-card-content {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.home-profile-card-content strong {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: -0.005em;
+  color: var(--hero-ink);
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.6);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-profile-card-content > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: rgb(255 255 255 / 0.66);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-new-profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  aspect-ratio: 16 / 12;
+  border: 1px dashed rgb(255 255 255 / 0.26);
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.03);
+  color: rgb(255 255 255 / 0.62);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.home-new-profile:hover:not(:disabled) {
+  border-color: rgb(255 255 255 / 0.5);
+  background: rgb(255 255 255 / 0.07);
+  color: var(--hero-ink);
+}
+
+.home-new-profile:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.home-new-profile > span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px dashed currentColor;
+  border-radius: 50%;
+}
+
+.home-new-profile strong {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.home-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 0.54);
+}
+
+.home-footer > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.home-footer-divider {
+  width: 1px;
+  height: 11px;
+  background: rgb(255 255 255 / 0.22);
+}
+
+.home-footer-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.home-footer-right > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.home-footer-right button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgb(255 255 255 / 0.72);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-footer-right button:hover {
+  color: var(--hero-ink);
+}
+
+/* ── Motion ──────────────────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .home-task-progress > .home-task-indeterminate {
+    animation: none;
+    width: 60%;
+  }
+
+  .home-profile-card,
+  .home-play-button,
+  .launcher-tool-item,
+  .launcher-nav-link {
+    transition: none;
+  }
+}
+
+/* The home view slides up under the bar and paints full-bleed artwork, so the
+   chrome that floats on it has to keep the hero's light ink whatever the shell
+   mode is: a paper-mode bar would otherwise print near-black on dark art. */
+.app-shell:has(.launcher-home) .launcher-topbar {
+  --color-ink: #f4f7fb;
+  --color-ink-2: #d6dfe9;
+  --color-ink-3: #92a0b0;
+  --chrome-hover-rgb: 255 255 255;
+  --chrome-line-rgb: 255 255 255;
+}
+
+/* Narrow windows: drop the wordmark and the account name before the nav wraps. */
+@media (max-width: 960px) {
+  .launcher-wordmark {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .launcher-account-name {
+    display: none;
+  }
+
+  .home-content {
+    padding: var(--launcher-topbar-height) 20px 18px;
+  }
+
+  .home-quick-connect {
+    display: none;
+  }
+}

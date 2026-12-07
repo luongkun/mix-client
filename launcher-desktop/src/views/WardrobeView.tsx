@@ -1,32 +1,30 @@
 import { useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Check,
   ChevronRight,
   Crown,
-  Frame,
-  Palette,
   Pencil,
   Plus,
   RotateCw,
   Shirt,
-  Sparkles,
   Store,
   Upload,
-  Feather
+  Feather,
+  X
 } from 'lucide-react';
 import Skin3D from '../ui/Skin3D.jsx';
 import SkinPreview from '../SkinPreview.jsx';
+import BadgeChip from '../ui/BadgeChip';
+import { BADGES, badgeById } from '../data/badges';
 
 /* Wardrobe: 3D preview on the left, skins and cosmetics on the right. */
 
 const COSMETICS = [
-  { id: 'frame', name: 'Avatar frame', Icon: Frame },
   { id: 'badge', name: 'Badge', Icon: Award },
   { id: 'cape', name: 'Cape', Icon: Shirt },
   { id: 'headwear', name: 'Headwear', Icon: Crown },
-  { id: 'theme', name: 'Launcher theme', Icon: Palette },
-  { id: 'effect', name: 'Profile effect', Icon: Sparkles },
   { id: 'wings', name: 'Wings', Icon: Feather }
 ];
 
@@ -35,14 +33,19 @@ type Props = {
   slim: boolean;
   localSkins: { id: string; name: string; url: string; variant?: 'slim' | 'classic' }[];
   selected: string;
+  badge?: string | null;
+  username?: string;
   onSelect: (id: string) => void;
   onVariant: (variant: 'classic' | 'slim') => void;
+  onBadge: (id: string | null) => void;
   onAdd: () => void;
 };
 
-export default function WardrobeView({ skin, slim, localSkins, selected, onSelect, onVariant, onAdd }: Props) {
+export default function WardrobeView({ skin, slim, localSkins, selected, badge, username = 'Player', onSelect, onVariant, onBadge, onAdd }: Props) {
   const [spin, setSpin] = useState(true);
   const [openType, setOpenType] = useState<string | null>(null);
+  const equipped = badgeById(badge);
+  const openEntry = COSMETICS.find((entry) => entry.id === openType) ?? null;
 
   const entries = [
     ...(skin ? [{ id: 'account', name: 'Account skin', note: 'Minecraft', url: skin }] : []),
@@ -86,7 +89,29 @@ export default function WardrobeView({ skin, slim, localSkins, selected, onSelec
         </header>
 
         <div className="relative grid min-h-0 flex-1 place-items-center py-2">
-          <Skin3D skin={current?.url ?? null} slim={slim} spin={spin} width={300} height={400} zoom={0.86} />
+          <div className="relative">
+            <Skin3D skin={current?.url ?? null} slim={slim} spin={spin} width={300} height={400} zoom={0.86} />
+
+            {/* In-game nametag: a camera-facing overlay pinned just above the
+                head, so it stays readable while the model turns and previews
+                exactly how a picked badge reads in game. */}
+            {openType ? (
+              <div className="pointer-events-none absolute inset-x-0 -top-2 flex justify-center">
+                <div className="flex max-w-[92%] items-center gap-0 overflow-hidden rounded-[7px] bg-[rgba(8,12,18,0.64)] ring-1 ring-white/15 [text-shadow:0_1px_2px_rgba(0,0,0,0.75)]">
+                  {openType === 'badge' && equipped ? (
+                    <>
+                      <span className="grid h-[26px] w-[26px] flex-none place-items-center bg-white/[0.07]">
+                        <BadgeChip id={badge} size={16} />
+                      </span>
+                      <span className="h-[14px] w-px flex-none bg-white/20" aria-hidden="true" />
+                    </>
+                  ) : null}
+                  <span className="truncate px-2.5 py-[5px] text-[12.5px] font-semibold leading-none text-white">{username}</span>
+                </div>
+              </div>
+            ) : null}
+          </div>
+
           <span className="pointer-events-none absolute bottom-5 h-4 w-2/5 rounded-full bg-[radial-gradient(closest-side,rgba(0,0,0,0.55),transparent_72%)]" />
         </div>
 
@@ -110,6 +135,76 @@ export default function WardrobeView({ skin, slim, localSkins, selected, onSelec
       </section>
 
       <section className="flex min-h-0 flex-col overflow-auto pr-1">
+        {openType ? (
+          /* One cosmetic type open: the picker owns the column, so neither the
+             skins rail nor the type grid pushes it below the fold. */
+          <div className="flex min-h-0 flex-1 flex-col">
+            <header className="mb-4 flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setOpenType(null)}
+                aria-label="Back to cosmetics"
+                title="Back"
+                className="grid h-9 w-9 flex-none place-items-center rounded-[10px] border border-line bg-elevated text-ink-2 transition hover:bg-hover hover:text-ink"
+              >
+                <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+              <div className="grid min-w-0 gap-0.5">
+                <h2 className="truncate text-[15px] font-semibold text-ink">{openEntry?.name ?? 'Cosmetics'}</h2>
+                <span className="truncate text-[12px] text-ink-3">
+                  {openType === 'badge'
+                    ? 'Shown beside your name in the launcher. One at a time.'
+                    : 'Nothing owned yet — unlocks from the store and events.'}
+                </span>
+              </div>
+              <div className="flex-1" />
+              {openType === 'badge' ? (
+                <button
+                  type="button"
+                  onClick={() => onBadge(null)}
+                  disabled={!equipped}
+                  className="inline-flex h-9 flex-none items-center gap-2 rounded-[10px] border border-line bg-elevated px-3.5 text-[12.5px] font-semibold text-ink transition hover:bg-hover disabled:opacity-45"
+                >
+                  <X size={13} strokeWidth={2.2} aria-hidden="true" />
+                  Clear badge
+                </button>
+              ) : null}
+            </header>
+
+            {openType === 'badge' ? (
+              <div className="grid grid-cols-1 gap-2 min-[820px]:grid-cols-2">
+                {BADGES.map(({ id, name, hint }) => {
+                  const active = badge === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onBadge(active ? null : id)}
+                      aria-pressed={active}
+                      className={`flex items-center gap-3 rounded-[12px] border px-3.5 py-3 text-left transition ${
+                        active
+                          ? 'border-accent bg-[rgba(210,221,232,0.12)]'
+                          : 'border-line bg-surface hover:bg-elevated'
+                      }`}
+                    >
+                      <BadgeChip id={id} size={26} />
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <b className="truncate text-[13px] font-semibold text-ink">{name}</b>
+                        <small className="truncate text-[11.5px] text-ink-3">{hint}</small>
+                      </span>
+                      {active ? <Check size={15} strokeWidth={2.4} className="flex-none text-accent-text" aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="rounded-[12px] border border-line bg-surface px-4 py-6 text-center text-[12.5px] text-ink-3">
+                No {openEntry?.name.toLowerCase()} owned yet. Cosmetics unlock from the store and from events.
+              </p>
+            )}
+          </div>
+        ) : (
+          <>
         <header className="mb-3 flex items-center gap-2">
           <h2 className="text-[15px] font-semibold text-ink">Skins</h2>
           <span className="text-[13px] text-ink-3">{entries.length}</span>
@@ -176,42 +271,32 @@ export default function WardrobeView({ skin, slim, localSkins, selected, onSelec
         </header>
 
         <div className="grid grid-cols-1 gap-3 min-[820px]:grid-cols-2">
-          {COSMETICS.map(({ id, name, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setOpenType(openType === id ? null : id)}
-              className={`flex h-16 items-center gap-3 rounded-[12px] border px-3.5 text-left transition ${
-                openType === id ? 'border-accent/60 bg-elevated' : 'border-line bg-surface hover:bg-elevated'
-              }`}
-            >
-              <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-elevated text-ink-2">
-                <Icon size={16} strokeWidth={1.6} />
-              </span>
-              <span className="grid min-w-0 flex-1 gap-0.5">
-                <b className="truncate text-[12.5px] font-semibold text-ink">{name}</b>
-                <small className="text-[11.5px] text-ink-3">None owned</small>
-              </span>
-              <ChevronRight size={15} className="flex-none text-ink-3" />
-            </button>
-          ))}
+          {COSMETICS.map(({ id, name, Icon }) => {
+            const summary = id === 'badge' ? equipped?.name ?? 'None equipped' : 'None owned';
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setOpenType(openType === id ? null : id)}
+                className={`flex h-16 items-center gap-3 rounded-[12px] border px-3.5 text-left transition ${
+                  openType === id ? 'border-accent/60 bg-elevated' : 'border-line bg-surface hover:bg-elevated'
+                }`}
+              >
+                <span className="grid h-8 w-8 flex-none place-items-center rounded-lg bg-elevated text-ink-2">
+                  {id === 'badge' && equipped ? <BadgeChip id={badge} size={20} /> : <Icon size={16} strokeWidth={1.6} />}
+                </span>
+                <span className="grid min-w-0 flex-1 gap-0.5">
+                  <b className="truncate text-[12.5px] font-semibold text-ink">{name}</b>
+                  <small className="truncate text-[11.5px] text-ink-3">{summary}</small>
+                </span>
+                <ChevronRight size={15} className="flex-none text-ink-3" />
+              </button>
+            );
+          })}
         </div>
 
-        {openType ? (
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-[12px] border border-line bg-surface px-4 py-3 text-[12.5px] text-ink-2">
-            <span>
-              Nothing owned in {COSMETICS.find((entry) => entry.id === openType)?.name} yet — cosmetics unlock from
-              the store and from events.
-            </span>
-            <button
-              type="button"
-              onClick={() => setOpenType(null)}
-              className="h-8 flex-none rounded-lg bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-            >
-              Close
-            </button>
-          </div>
-        ) : null}
+          </>
+        )}
       </section>
     </div>
   );

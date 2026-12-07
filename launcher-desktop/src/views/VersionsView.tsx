@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Play, Search } from 'lucide-react';
+import { DEFAULT_ART, VERSIONS, type Version } from '../data/versions';
 /* Official Mojang key art and loader logos, bundled in public/assets. */
-const ART = (id: string) => `./assets/versions/${id}.jpg`;
+const FALLBACK_ART = DEFAULT_ART;
 const LOGO = (name: string) => `./assets/loaders/${name}`;
 
 /* Versions: pick the game build. Only 1.8.9 ships today; the others are shown
@@ -17,69 +18,6 @@ type Props = {
   onLoader: (loader: Loader) => void;
   onLaunch: () => void;
 };
-
-type Version = {
-  id: string;
-  label: string;
-  available: boolean;
-  badge?: string;
-  notes: string;
-  shot: string;
-};
-
-const FALLBACK_ART = ART('1.8.9');
-
-const VERSIONS: Version[] = [
-  {
-    id: '1.8.9',
-    label: 'MIX 1.8.9',
-    available: true,
-    notes:
-      'Minecraft 1.8, the Bountiful Update, reworked combat, added slime blocks, armour stands and the new launcher. 1.8.9 is its final bug-fix build and the one every PvP server still runs, which is why Mix Client is built on it.',
-    shot: ART('1.8.9')
-  },
-  {
-    id: '1.7.10',
-    label: 'MIX 1.7.10',
-    available: false,
-    notes:
-      'The modding golden age: 1.7.10 still carries the largest mod library ever assembled for Minecraft, at the cost of a much older renderer and no off-hand slot.',
-    shot: ART('1.7.10')
-  },
-  {
-    id: '1.12.2',
-    label: 'MIX 1.12.2',
-    available: false,
-    notes:
-      'The World of Color Update brought concrete, parrots and the recipe book, and with them the second great era of modpacks.',
-    shot: ART('1.12.2')
-  },
-  {
-    id: '1.16.5',
-    label: 'MIX 1.16.5',
-    available: false,
-    notes:
-      'Nether Update: new biomes, ancient debris and netherite gear, running on a modern renderer with far better chunk performance.',
-    shot: ART('1.16.5')
-  },
-  {
-    id: '1.20.1',
-    label: 'MIX 1.20.1',
-    available: false,
-    badge: 'NEW',
-    notes:
-      'Trails & Tales: archaeology, cherry groves, camels and the sniffer. The current modding baseline for new packs.',
-    shot: ART('1.20.1')
-  },
-  {
-    id: '1.21',
-    label: 'MIX 1.21',
-    available: false,
-    notes:
-      'Tricky Trials: trial chambers, the breeze and the mace, with the new combat balance pass on top.',
-    shot: ART('1.21')
-  }
-];
 
 /* Forge is the only loader: it runs full Mix Client + OptiFine + 1.8.9 Forge
    mods on Java 8. The Fabric/Ornithe loader was retired. */
@@ -125,9 +63,15 @@ export default function VersionsView({
                 type="button"
                 disabled={!entry.available}
                 onClick={() => entry.available && onVersion(entry.id)}
-                className={`group relative h-[150px] overflow-hidden rounded-2xl text-left transition ${
+                className={`group relative h-[150px] overflow-hidden rounded-2xl text-left transition duration-200 ${
                   entry.available ? 'cursor-pointer' : 'cursor-not-allowed'
-                } ${selected ? 'ring-2 ring-[#d2dde8]' : 'ring-1 ring-[rgba(255,255,255,0.06)]'}`}
+                } ${
+                  selected
+                    ? 'ring-2 ring-[#f1f6fb] shadow-[0_0_0_4px_rgba(190,208,226,0.4),0_18px_40px_-16px_rgba(0,0,0,0.75)]'
+                    : entry.available
+                      ? 'ring-1 ring-[rgba(255,255,255,0.08)] hover:ring-[rgba(255,255,255,0.4)] hover:shadow-[0_16px_34px_-18px_rgba(0,0,0,0.8)]'
+                      : 'ring-1 ring-[rgba(255,255,255,0.05)]'
+                }`}
               >
                 <img
                   src={entry.shot}
@@ -139,13 +83,13 @@ export default function VersionsView({
                   }}
                   className={`absolute inset-0 h-full w-full object-cover transition-all duration-200 ${
                     selected
-                      ? 'grayscale-0'
+                      ? 'grayscale-0 saturate-[1.05]'
                       : entry.available
-                        ? 'grayscale brightness-50 group-hover:brightness-75 group-hover:grayscale-[40%]'
-                        : 'grayscale brightness-[0.55]'
+                        ? 'grayscale-[20%] brightness-[0.9] group-hover:brightness-100 group-hover:grayscale-0'
+                        : 'saturate-[0.45] brightness-[0.68]'
                   }`}
                 />
-                <span className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-black/10" />
+                <span className={`absolute inset-0 bg-gradient-to-t transition-opacity ${selected ? 'from-black/70 via-black/20 to-transparent' : 'from-black/78 via-black/30 to-black/10'}`} />
 
                 {entry.badge ? (
                   <span className="absolute right-3 top-3 rounded-full bg-[#d2dde8] px-2 py-[3px] font-display text-[9px] font-extrabold uppercase tracking-wider text-[#0b0b0c]">

@@ -16,6 +16,9 @@ import mix.client.mixui.management.event.impl.EventRendererLivingEntity;
 import mix.client.mixui.management.mods.impl.NametagMod;
 import mix.client.mixui.management.mods.impl.NametagsMod;
 import mix.client.mixui.management.mods.impl.Skin3DMod;
+import mix.client.mixui.Mix;
+import mix.client.mixui.management.badge.Badge;
+import mix.client.mixui.management.badge.BadgeRenderer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
 import net.minecraft.client.gui.FontRenderer;
@@ -77,7 +80,10 @@ public abstract class MixinRendererLivingEntity <T extends EntityLivingBase> ext
 					GlStateManager.enableBlend();
 					GlStateManager.disableTexture2D();
 					GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-					int i = fontrenderer.getStringWidth(s) / 2;
+					Badge badge = Mix.getInstance().getBadgeManager() == null ? null
+							: Mix.getInstance().getBadgeManager().forEntity(entity);
+					int extra = badge == null ? 0 : BadgeRenderer.LABEL_SPACE;
+					int i = (fontrenderer.getStringWidth(s) + extra) / 2;
 					Tessellator tessellator = Tessellator.getInstance();
 					WorldRenderer worldrenderer = tessellator.getWorldRenderer();
 					worldrenderer.begin(7, DefaultVertexFormats.POSITION_COLOR);
@@ -89,7 +95,8 @@ public abstract class MixinRendererLivingEntity <T extends EntityLivingBase> ext
 					GlStateManager.enableTexture2D();
 					GlStateManager.depthMask(true);
 
-					fontrenderer.drawString(s, -fontrenderer.getStringWidth(s) / 2 + 0, 0, 553648127);
+					BadgeRenderer.drawVanilla(badge, -i + 1, -1, 0.25F);
+					fontrenderer.drawString(s, -i + extra, 0, 553648127);
 					GlStateManager.enableLighting();
 					GlStateManager.disableBlend();
 					GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);

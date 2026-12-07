@@ -11,6 +11,9 @@ import java.util.function.Supplier;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.MixAPI;
+import mix.client.mixui.management.badge.Badge;
+import mix.client.mixui.management.badge.BadgeManager;
+import mix.client.mixui.management.badge.BadgeRenderer;
 import mix.client.mixui.gui.modmenu.CategoryIslandRenderer;
 import mix.client.mixui.gui.modmenu.CosmeticsPreviewRenderer;
 import mix.client.mixui.gui.modmenu.CosmeticsPreviewRenderer.PreviewKind;
@@ -210,6 +213,8 @@ public class CosmeticsCategory extends Category {
         nvg.intersectScissor(getX(), viewportTop, getWidth(), viewportHeight);
         if (capeTab) {
             drawCapes(nvg, accent, mouseX, mouseY, cardsTop, chipStartX, chipY, chipRowWidth);
+        } else if (currentTab == CosmeticsTab.BADGE) {
+            drawBadges(nvg, mouseX, mouseY, cardsTop);
         } else if (isInlineSettingsTab()) {
             scroll.setMaxScroll(0F);
             inlineSettings.drawInline(nvg, getGroupModule(), mouseX, mouseY, partialTicks,
@@ -256,7 +261,7 @@ public class CosmeticsCategory extends Category {
             return;
         }
         if (mouseButton == 1) {
-            if (currentTab != CosmeticsTab.CAPE) {
+            if (currentTab != CosmeticsTab.CAPE && currentTab != CosmeticsTab.BADGE) {
                 groupClicked(mouseX, mouseY, 1);
             }
             return;
@@ -330,6 +335,8 @@ public class CosmeticsCategory extends Category {
                 filterX += width + 6F;
             }
             capeClicked(mouseX, mouseY);
+        } else if (currentTab == CosmeticsTab.BADGE) {
+            badgeClicked(mouseX, mouseY);
         } else if (isInlineSettingsTab()) {
             inlineSettings.mouseClickedInline(mouseX, mouseY, mouseButton);
         } else {
@@ -502,7 +509,7 @@ public class CosmeticsCategory extends Category {
             furiahSettings.preRender();
             return;
         }
-        if (currentTab == CosmeticsTab.CAPE || settingsMod != null) {
+        if (currentTab == CosmeticsTab.CAPE || currentTab == CosmeticsTab.BADGE || settingsMod != null) {
             return;
         }
         try {
@@ -617,6 +624,63 @@ public class CosmeticsCategory extends Category {
                 return false;
             default:
                 return false;
+        }
+    }
+
+    private void drawBadges(NanoVGManager nvg, int mouseX, int mouseY, float top) {
+        BadgeManager manager = Mix.getInstance().getBadgeManager();
+        Badge equipped = manager.current();
+        String name = net.minecraft.client.Minecraft.getMinecraft().getSession().getUsername();
+        float nameWidth = nvg.getTextWidth(name, 11F, Fonts.MEDIUM);
+        float extra = equipped == null ? 0F : 22F;
+        float center = getX() + getWidth() / 2F;
+        float left = center - (nameWidth + extra) / 2F;
+        nvg.drawRoundedRect(left - 10F, top, nameWidth + extra + 20F, 28F, 6F, ModMenuTheme.surfaceContainer());
+        if (equipped != null) BadgeRenderer.draw(nvg, equipped, left, top + 5F, 18F);
+        nvg.drawText(name, left + extra, top + 8F, ModMenuTheme.onSurface(), 11F, Fonts.MEDIUM);
+        int columns = getWidth() < 360F ? 1 : 2;
+        float width = (getWidth() - MARGIN * 2F - (columns - 1) * 10F) / columns;
+        int count = manager.badges().size() + 1;
+        int rows = (count + columns - 1) / columns;
+        scroll.setMaxScroll(Math.max(0F, 42F + rows * 52F - (getY() + getHeight() - 12F - top)));
+        for (int i = 0; i < count; i++) {
+            Badge badge = i == 0 ? null : manager.badges().get(i - 1);
+            boolean active = badge == equipped;
+            float x = getX() + MARGIN + (i % columns) * (width + 10F);
+            float y = top + 42F + (i / columns) * 52F + scroll.getValue();
+            nvg.save();
+            nvg.intersectScissor(getX(), top + 36F, getWidth(), Math.max(0F, getY() + getHeight() - top - 48F));
+            boolean hover = mouseY >= top + 36F && MouseUtils.isInside(mouseX, mouseY, x, y, width, 44F);
+            nvg.drawRoundedRect(x, y, width, 44F, 8F,
+                    hover ? ModMenuTheme.surfaceContainerHigh() : ModMenuTheme.surfaceContainer());
+            nvg.drawOutlineRoundedRect(x, y, width, 44F, 8F, active ? 1.5F : 0.5F,
+                    active ? ModMenuTheme.primary() : ModMenuTheme.outlineVariant());
+            if (badge != null) BadgeRenderer.draw(nvg, badge, x + 10F, y + 10F, 24F);
+            String title = badge == null ? "None" : badge.name;
+            nvg.drawText(nvg.getLimitText(title, 10F, Fonts.MEDIUM, width - 70F),
+                    x + 44F, y + 11F, ModMenuTheme.onSurface(), 10F, Fonts.MEDIUM);
+            nvg.drawText(badge == null ? "Remove badge" : "Nametag badge", x + 44F, y + 26F,
+                    ModMenuTheme.onSurfaceVariant(), 8F, Fonts.REGULAR);
+            if (active) nvg.drawText(Icon.CHECK, x + width - 18F, y + 17F,
+                    ModMenuTheme.primary(), 10F, Fonts.ICON);
+            nvg.restore();
+        }
+    }
+
+    private void badgeClicked(int mouseX, int mouseY) {
+        float top = CategoryIslandRenderer.contentTop(getY() + 10F, CHIP_HEIGHT);
+        if (mouseY < top + 36F || mouseY > getY() + getHeight() - 12F) return;
+        BadgeManager manager = Mix.getInstance().getBadgeManager();
+        int columns = getWidth() < 360F ? 1 : 2;
+        float width = (getWidth() - MARGIN * 2F - (columns - 1) * 10F) / columns;
+        for (int i = 0; i <= manager.badges().size(); i++) {
+            float x = getX() + MARGIN + (i % columns) * (width + 10F);
+            float y = top + 42F + (i / columns) * 52F + scroll.getValue();
+            if (MouseUtils.isInside(mouseX, mouseY, x, y, width, 44F)) {
+                Badge badge = i == 0 ? null : manager.badges().get(i - 1);
+                manager.wear(manager.isWorn(badge) ? null : badge);
+                return;
+            }
         }
     }
 

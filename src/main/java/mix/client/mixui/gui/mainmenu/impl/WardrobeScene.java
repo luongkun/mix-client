@@ -1,5 +1,8 @@
 package mix.client.mixui.gui.mainmenu.impl;
 
+import mix.client.mixui.management.badge.Badge;
+import mix.client.mixui.management.badge.BadgeRenderer;
+
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -274,7 +277,7 @@ public class WardrobeScene extends MainMenuScene {
 
         float top = 58.0F;
         float bottom = height - 18.0F - 14.0F;
-        float currentWidth = Math.max(190.0F, Math.min(288.0F, width * 0.29F));
+        float currentWidth = Math.max(width < 600F ? 140F : 190F, Math.min(288.0F, width * 0.29F));
         renderSkinPanel(nvg, MARGIN, top, currentWidth, bottom - top, mouseX, mouseY,
                 staggerAlpha(enter, 1.0F));
         float cosmeticsX = MARGIN + currentWidth + PANEL_GAP;
@@ -422,9 +425,11 @@ public class WardrobeScene extends MainMenuScene {
         /* --- the 3D model stands here; the ground shadow goes under it now --- */
         float infoBottom = slide + height - 6.0F;
         float modelTop = badgeY + 14.0F;
+        boolean badgePreview = WardrobeInventory.BADGES.equals(inventory.category());
         float modelBottom = infoBottom - 36.0F;
-        modelRect = new Rect(x + 8.0F, modelTop, width - 16.0F,
-                Math.max(20.0F, modelBottom - modelTop));
+        float previewTop = modelTop + (badgePreview ? 24F : 0F);
+        modelRect = new Rect(x + 8.0F, previewTop, width - 16.0F,
+                Math.max(20.0F, modelBottom - previewTop));
 
         float unit = modelUnit();
         float feetY = modelRect.y + modelRect.h - 3.0F;
@@ -441,6 +446,26 @@ public class WardrobeScene extends MainMenuScene {
             nvg.drawPlayerHead(new ResourceLocation("textures/entity/steve.png"),
                     centerX - headSize / 2.0F, feetY - 32.0F * unit, headSize, headSize, 2.0F,
                     alpha);
+        }
+
+        if (badgePreview) {
+            Badge equippedBadge = Mix.getInstance().getBadgeManager().current();
+            float nameSize = 9F;
+            String name = fit(nvg, displayName, nameSize, Fonts.MEDIUM, width - 56F);
+            float nameWidth = nvg.getTextWidth(name, nameSize, Fonts.MEDIUM);
+            float extra = equippedBadge == null ? 0F : 18F;
+            float tagWidth = nameWidth + extra + 16F;
+            float tagX = centerX - tagWidth / 2F;
+            float tagY = Math.max(modelTop - 2F, feetY - 32F * unit - 22F);
+            nvg.save();
+            nvg.setAlpha(alpha);
+            nvg.drawRoundedRect(tagX, tagY, tagWidth, 18F, 4F, new Color(8, 12, 18, 190));
+            if (equippedBadge != null) {
+                BadgeRenderer.draw(nvg, equippedBadge, tagX + 3F, tagY + 2F, 14F);
+                nvg.drawRect(tagX + 20F, tagY + 4F, 0.5F, 10F, new Color(255, 255, 255, 50));
+            }
+            text(nvg, name, tagX + extra + 8F, tagY + 9F, WHITE, nameSize, Fonts.MEDIUM);
+            nvg.restore();
         }
 
         /* --- info rows, the same 18 px rhythm as the accounts card --- */
@@ -768,11 +793,12 @@ public class WardrobeScene extends MainMenuScene {
 
         /* --- category rail: one active bar, hover only brightens the label --- */
         List<String> names = inventory.categories();
+        float railWidth = Math.min(RAIL_WIDTH, Math.max(68F, width * 0.3F));
         float rowHeight = Math.min(RAIL_ROW, (bodyBottom - bodyTop) / names.size());
         rowHeight = Math.max(12.0F, rowHeight);
         float rowY = bodyTop;
         for (String name : names) {
-            Rect row = new Rect(x + 10.0F, rowY, RAIL_WIDTH, rowHeight - 3.0F);
+            Rect row = new Rect(x + 10.0F, rowY, railWidth, rowHeight - 3.0F);
             boolean active = name.equals(inventory.category());
             boolean rowHover = row.contains(mouseX, mouseY);
             if (active) {
@@ -801,7 +827,7 @@ public class WardrobeScene extends MainMenuScene {
         }
 
         /* --- grid, clipped and scrolled, with a fade and a scrollbar --- */
-        float gridX = x + 10.0F + RAIL_WIDTH + 8.0F;
+        float gridX = x + 10.0F + railWidth + 8.0F;
         float gridW = x + width - 20.0F - gridX;
         float gridH = bodyBottom - bodyTop;
         if (gridW < 48.0F || gridH < 86.0F) {
@@ -1083,7 +1109,12 @@ public class WardrobeScene extends MainMenuScene {
 
         nvg.drawRoundedRect(cx, cy, cardW, tileH, 10.0F, argb(0x0DFFFFFF));
         boolean pictured = false;
-        if (entry.image instanceof File && ((File) entry.image).isFile()) {
+        if (entry.image instanceof Badge) {
+            float size = Math.min(cardW, tileH) * 0.55F;
+            BadgeRenderer.draw(nvg, (Badge) entry.image, cx + (cardW - size) / 2F,
+                    cy + (tileH - size) / 2F, size);
+            pictured = true;
+        } else if (entry.image instanceof File && ((File) entry.image).isFile()) {
             drawImageFitted(nvg, (File) entry.image, cx + 8.0F, cy + 6.0F,
                     cardW - 16.0F, tileH - 12.0F);
             pictured = true;
@@ -1322,6 +1353,13 @@ public class WardrobeScene extends MainMenuScene {
         }
         scrollTarget = 0.0F;
         scrollValue = 0.0F;
+    }
+
+    public void selectFamilyForTest(String family) {
+        inventory.category(family);
+        inventory.clearSearch();
+        inventory.wornOnly(false);
+        scrollValue = 0F;
     }
 
     /** Number of entries the active category and search would draw. */

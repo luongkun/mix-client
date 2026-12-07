@@ -61,6 +61,8 @@ public final class GameLauncher {
         public String userType = "legacy";
         public String profile = "Default";
         public String accentTheme;
+        public String badge;
+        public String badgeFile;
     }
 
     private GameLauncher() {
@@ -80,6 +82,30 @@ public final class GameLauncher {
             case "crimson":
             case "amber":
                 return normalized;
+            default:
+                return null;
+        }
+    }
+
+    /** Whitelist badge IDs handed to the game JVM; the ids mirror the launcher catalogue. */
+    public static String normalizeBadge(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String normalized = raw.trim().toLowerCase(java.util.Locale.ROOT);
+        switch (normalized) {
+            case "founder":
+            case "beta":
+            case "pvp":
+            case "builder":
+            case "speedrun":
+            case "veteran":
+            case "nightowl":
+            case "collector":
+            case "champion":
+                return normalized;
+            case "none":
+                return "none";
             default:
                 return null;
         }
@@ -530,6 +556,13 @@ public final class GameLauncher {
         if (accentTheme != null) {
             command.add("-Dmixclient.accent=" + accentTheme);
         }
+        String badge = normalizeBadge(config.badge);
+        if (badge != null) {
+            command.add("-Dmixclient.badge=" + badge);
+        }
+        if (config.badgeFile != null && !config.badgeFile.isEmpty()) {
+            command.add("-Dmixclient.badgeFile=" + new File(config.badgeFile).getAbsolutePath());
+        }
         if (Boolean.getBoolean("mixclient.perf")) {
             // HotSpot requires NMT on the real JVM command line, not JAVA_TOOL_OPTIONS.
             command.add("-XX:NativeMemoryTracking=summary");
@@ -574,6 +607,9 @@ public final class GameLauncher {
         }
         if (Boolean.getBoolean("mixclient.uicapture.visuals")) {
             command.add("-Dmixclient.uicapture.visuals=true");
+        }
+        if (Boolean.getBoolean("mixclient.uicapture.badges")) {
+            command.add("-Dmixclient.uicapture.badges=true");
         }
         if (Boolean.getBoolean("mixclient.uicapture.mainmenu")) {
             command.add("-Dmixclient.uicapture.mainmenu=true");

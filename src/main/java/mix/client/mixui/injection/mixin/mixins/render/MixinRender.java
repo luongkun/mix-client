@@ -13,6 +13,9 @@ import net.minecraft.client.renderer.entity.Render;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
+import mix.client.mixui.Mix;
+import mix.client.mixui.management.badge.Badge;
+import mix.client.mixui.management.badge.BadgeRenderer;
 
 @Mixin(Render.class)
 public abstract class MixinRender <T extends Entity>  {
@@ -51,7 +54,11 @@ public abstract class MixinRender <T extends Entity>  {
                 i = -10;
             }
 
-            int j = fontrenderer.getStringWidth(str) / 2;
+            Badge badge = Mix.getInstance().getBadgeManager() == null ? null
+                    : Mix.getInstance().getBadgeManager().forEntity(entityIn);
+            if (!str.equals(entityIn.getDisplayName().getFormattedText())) badge = null;
+            int extra = badge == null ? 0 : BadgeRenderer.LABEL_SPACE;
+            int j = (fontrenderer.getStringWidth(str) + extra) / 2;
 
             GlStateManager.disableTexture2D();
             worldrenderer.begin(7, DefaultVertexFormats.POSITION_COLOR);
@@ -63,11 +70,13 @@ public abstract class MixinRender <T extends Entity>  {
 
             GlStateManager.enableTexture2D();
 
-            fontrenderer.drawString(str, -fontrenderer.getStringWidth(str) / 2 + 0, i, 553648127);
+            BadgeRenderer.drawVanilla(badge, -j + 1, i - 1, 0.25F);
+            fontrenderer.drawString(str, -j + extra, i, 553648127);
             GlStateManager.enableDepth();
             GlStateManager.depthMask(true);
 
-            fontrenderer.drawString(str, -fontrenderer.getStringWidth(str) / 2 + 0, i, -1);
+            BadgeRenderer.drawVanilla(badge, -j + 1, i - 1, 1F);
+            fontrenderer.drawString(str, -j + extra, i, -1);
             GlStateManager.enableLighting();
             GlStateManager.disableBlend();
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);

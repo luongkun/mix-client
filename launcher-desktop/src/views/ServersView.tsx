@@ -34,7 +34,7 @@ type Props = {
 const button =
   'inline-flex min-h-9 items-center justify-center gap-2 rounded-control border border-line bg-elevated px-3 py-2 text-[12px] font-medium text-ink transition hover:border-white/15 hover:bg-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40';
 const field =
-  'h-10 w-full min-w-0 rounded-control border border-line bg-canvas/85 px-3 text-[12.5px] text-ink shadow-[inset_0_2px_6px_rgba(0,0,0,0.45)] transition focus:border-accent/60 disabled:opacity-50';
+  'h-10 w-full min-w-0 rounded-control border border-line bg-canvas/85 px-3 text-[12.5px] text-ink shadow-[inset_0_2px_6px_var(--field-inset)] transition focus:border-accent/60 disabled:opacity-50';
 const primary = `${button} border-transparent bg-accent font-semibold text-[#09090b] hover:brightness-105`;
 const empty = { id: '', name: '', address: '', profileId: '' };
 

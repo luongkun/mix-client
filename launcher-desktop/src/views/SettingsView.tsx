@@ -8,10 +8,12 @@ import {
   Info,
   LogOut,
   Monitor,
+  Moon,
   Palette,
   RefreshCw,
   Sliders,
   ShieldCheck,
+  Sun,
   User
 } from 'lucide-react';
 import SubTabs from '../ui/SubTabs.jsx';
@@ -32,6 +34,7 @@ type State = {
   autoUpdateLauncher?: boolean;
   checkUpdatesBeforePlay?: boolean;
   accentTheme?: string;
+  colorMode?: string;
   syncThemeInGame?: boolean;
   msClientId: string;
   updateUrl: string;
@@ -67,6 +70,12 @@ const TABS = [
   { id: 'cloud', label: 'Cloud' },
   { id: 'account', label: 'Account' },
   { id: 'about', label: 'About' }
+];
+
+/* The two shells the accent themes have twins for in tailwind.css. */
+const COLOR_MODES = [
+  { id: 'light', label: 'Light', Icon: Sun },
+  { id: 'dark', label: 'Dark', Icon: Moon }
 ];
 
 const ACCENT_THEMES = [
@@ -159,6 +168,30 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
               </Card>
 
               <Card title="Appearance">
+                <Row Icon={Sun} label="Color mode" hint="Light or dark shell. Each accent theme carries a darker twin so light surfaces stay readable.">
+                  <div className="flex flex-none items-center gap-1 rounded-[10px] border border-line bg-canvas/60 p-1">
+                    {COLOR_MODES.map(({ id, label, Icon: ModeIcon }) => {
+                      const on = (state.colorMode || 'light') === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={busy}
+                          aria-pressed={on}
+                          onClick={() => update({ colorMode: id })}
+                          className={`inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-medium transition active:scale-[0.98] disabled:opacity-50 ${
+                            on
+                              ? 'bg-accent-soft text-ink ring-1 ring-inset ring-accent/45'
+                              : 'text-ink-3 hover:text-ink'
+                          }`}
+                        >
+                          <ModeIcon size={13} strokeWidth={1.9} />
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Row>
                 <Row Icon={Palette} label="Accent theme" hint="Tints ambient lighting, active highlights and primary buttons across the launcher." />
                 <div className="grid grid-cols-2 gap-2 px-4 pb-4 min-[520px]:grid-cols-3">
                   {ACCENT_THEMES.map((theme) => {

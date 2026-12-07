@@ -81,3 +81,8 @@ Thumbs.db
 # size does not delta-compress, so it is rebuilt/regenerated locally instead of
 # being carried in every clone.
 *.mvb
+
+# --- Local tool state / playwright capture output ---
+.playwright-mcp/
+/.codegpt-game.json
+
