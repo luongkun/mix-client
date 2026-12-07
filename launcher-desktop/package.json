@@ -23,7 +23,7 @@
     "test:packaged": "node ../tools/regression/packaged.mjs",
     "test:performance": "node ../tools/menu-performance.mjs",
     "test:updater": "node ../tools/update-test/run.mjs && node ../tools/update-test/launcher-handoff.mjs && node ../tools/update-test/installer-handoff.mjs",
-    "test:regression": "node --experimental-vm-modules --test ../tools/regression/launcher.test.mjs ../tools/regression/storage.test.mjs ../tools/regression/profiles.test.mjs ../tools/regression/updates.test.mjs ../tools/regression/update-session.test.mjs ../tools/regression/runtime.test.mjs ../tools/regression/downloads.test.mjs ../tools/regression/installation.test.mjs ../tools/regression/backups.test.mjs ../tools/regression/profile-service.test.mjs ../tools/regression/compatibility.test.mjs ../tools/regression/portable.test.mjs ../tools/regression/servers.test.mjs ../tools/regression/modrinth.test.mjs ../tools/regression/fabric-vulkan.test.mjs",
+    "test:regression": "node --experimental-vm-modules --test ../tools/regression/launcher.test.mjs ../tools/regression/storage.test.mjs ../tools/regression/profiles.test.mjs ../tools/regression/updates.test.mjs ../tools/regression/update-session.test.mjs ../tools/regression/runtime.test.mjs ../tools/regression/downloads.test.mjs ../tools/regression/installation.test.mjs ../tools/regression/backups.test.mjs ../tools/regression/profile-service.test.mjs ../tools/regression/compatibility.test.mjs ../tools/regression/portable.test.mjs ../tools/regression/servers.test.mjs ../tools/regression/modrinth.test.mjs",
     "manifest": "node ../tools/make-update-manifest.mjs"
   },
   "dependencies": {},

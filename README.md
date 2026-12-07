@@ -16,22 +16,18 @@ Phiên bản trong source: client **1.8.13**, launcher **1.9.21**. Hai phiên b�
 | `src/shared/java/` | Kiểm tra tên profile dùng chung cho client và launcher Java |
 | `launcher-desktop/src/` | Renderer React |
 | `launcher-desktop/electron/` | IPC, Microsoft OAuth, game/mod installer, updater |
-| `mixclient-ornithe/` | Build Ornithe/Fabric 1.8.9 riêng (Gradle 9 + Java 25), có UI riêng và renderer Argentum/OpenGL |
+| `mixclient-ornithe/` | *(đã gỡ)* — loader Fabric/Ornithe đã bị loại bỏ, chỉ còn Forge |
 | `tools/` | Remap, đóng gói, ký manifest và test |
 
 ## Phát triển
 
-Yêu cầu: **JDK 8** (`JAVA_HOME`, `java`, `javac`) cho Forge; `mixclient-ornithe/` dùng Gradle toolchain **Java 25** (tự provision theo cấu hình); launcher cần **Node.js 20+**.
+Yêu cầu: **JDK 8** (`JAVA_HOME`, `java`, `javac`) cho Forge; launcher cần **Node.js 20+**.
 Dependencies Node nằm trong `launcher-desktop/node_modules`. Lần thiết lập
-ForgeGradle/Minecraft/mappings đầu tiên cần mạng; xem `HANDOFF.md`. Root Gradle
-build không include `mixclient-ornithe/`, nên cần build riêng jar Fabric khi đóng gói.
+ForgeGradle/Minecraft/mappings đầu tiên cần mạng; xem `HANDOFF.md`.
 
 ```powershell
 # Từ gốc repo: build client Forge và launcher Java
 .\gradlew.bat dist --offline --no-parallel --max-workers=1
-
-# Từ gốc repo: build jar Fabric vào build/dist gốc
-.\mixclient-ornithe\gradlew.bat -p .\mixclient-ornithe dist --offline --no-parallel --max-workers=1
 
 # Từ launcher-desktop: build UI và mở launcher từ source
 npm run app

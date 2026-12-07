@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as auth from './auth.js';
 import * as forge from './forge.js';
-import * as fabricVulkan from './fabric-vulkan.js';
+
 import * as launcherUpdate from './launcher-update.js';
 import * as installerUpdate from './installer-update.js';
 import { installedRuntime, launcherDelivery } from './update-policy.js';
@@ -50,8 +50,8 @@ const DEFAULTS = {
   activeProfile: 'Default',
   version: '1.8.9',
   branch: 'RELEASE 1.8.0',
-  /* Forge is the default (runs full Mix Client + OptiFine + Forge 1.8.9 mods);
-     Fabric runs Ornithe 1.8.9 + Argentum's OpenGL renderer on Java 25. */
+  /* Forge is the only supported loader: it runs Mix Client + OptiFine + Forge
+     1.8.9 mods on Java 8. */
   loader: 'forge',
   username: 'Player',
   msClientId: DEFAULT_MS_CLIENT_ID,
@@ -296,23 +296,17 @@ function initTray() {
   return trayController;
 }
 
-/* Collapse legacy standalone `optifine` / `forge-optifine` configs or old
-   boolean flags into the two supported loaders: `forge` or `fabric` (Argentum/OpenGL). */
+/* Collapse legacy standalone `optifine` / `forge-optifine` configs, old boolean
+   flags and the retired `fabric` loader into the single supported loader: `forge`. */
 function normalizeLoader(state) {
-  if (state.loader === 'forge' || state.loader === 'fabric') {
-    return state.loader;
-  }
-  if (state.loader === 'optifine' || state.loader === 'forge-optifine') {
-    return 'forge';
-  }
-  if (typeof state.forge === 'boolean' || typeof state.optifine === 'boolean') {
-    return 'forge';
-  }
-  return DEFAULTS.loader;
+  /* The Fabric/Ornithe loader was removed. Configs and profiles saved against it
+     are folded into Forge so nobody is left pointing at a loader that no longer
+     ships; their game folder and Forge mods are untouched. */
+  return 'forge';
 }
 
 function activeLoader(state = readState(), profile = selectedProfile(state)) {
-  return effectiveRuntime(state, profile).loader === 'fabric' ? 'fabric' : 'forge';
+  return 'forge';
 }
 
 function readState() {
@@ -825,11 +819,9 @@ async function launchGame(options, { id, controller }) {
     if (update?.restartRequired) return { ok: false, updating: true, message: 'The launcher is updating and will reopen automatically. Press Play after it restarts.' };
   }
 
-  const loader = runtime.loader === 'fabric' ? 'fabric' : 'forge';
+  const loader = 'forge';
   const useForge = loader === 'forge';
-  const useFabric = loader === 'fabric';
   let java = null;
-  let fabricEnv = null;
   if (useForge) {
     java = resolveJava(runtime.javaPath);
     center().phase(id, 'java', 'Checking Java 8 x64');
@@ -878,11 +870,6 @@ async function launchGame(options, { id, controller }) {
       if (optifineMod) {
         runtimeLog(id, `> optifine (forge mod): ${path.basename(optifineMod)}`);
       }
-    } else if (useFabric) {
-      fabricEnv = await fabricVulkan.ensure({ signal, onProgress: (progress) => runtimeProgress(id, progress) });
-      signal.throwIfAborted();
-      lastJava = { version: fabricEnv.java.version, arch: '64-bit', executable: fabricEnv.java.executable };
-      runtimeLog(id, `Java ${fabricEnv.java.version} · Fabric ${fabricEnv.loaderVersion} · Argentum/OpenGL ${fabricEnv.rendererVersion}`);
     }
   } catch (error) {
     signal.throwIfAborted();
@@ -928,74 +915,33 @@ async function launchGame(options, { id, controller }) {
   let writeStdinConfig = false;
   let logFilePath = path.join(minecraft.dataDir(), 'logs', 'latest.log');
 
-  if (useFabric) {
-    fs.mkdirSync(gameDir, { recursive: true });
-    const fabricModsFolder = mods.modsDir(gameDir, 'fabric');
-    fs.mkdirSync(fabricModsFolder, { recursive: true });
-    /* The Ornithe client jar is managed separately from user Fabric mods. Without
-       it, Fabric starts as a plain loader client. */
-    const ornitheMod = fabricVulkan.mixclientModPath(distDir());
-    const spec = fabricVulkan.buildLaunchSpec({
-      javaExecutablePath: fabricEnv.java.executable,
-      classpath: fabricEnv.classpath,
-      nativesDirPath: fabricEnv.nativesDir,
-      rendererModsDirPath: fabricEnv.rendererModsDir,
-      mixclientModPath: ornitheMod ?? undefined,
-      gameDir,
-      modsDir: fabricModsFolder,
-      username: launchConfig.username,
-      uuid: launchConfig.uuid,
-      accessToken: launchConfig.accessToken,
-      userType: launchConfig.userType,
-      profile: launchConfig.profile,
-      accentTheme: launchConfig.accentTheme,
-      ramMb: launchConfig.ramMb,
-      width: launchConfig.width,
-      height: launchConfig.height,
-      fullscreen: launchConfig.fullscreen,
-      server: launchConfig.server,
-      port: launchConfig.port
-    });
-    spawnExecutable = spec.executable;
-    spawnArgs = spec.args;
-    spawnCwd = spec.cwd;
-    logFilePath = path.join(gameDir, 'logs', 'latest.log');
-    const installed = mods.list(gameDir, 'fabric');
-    const enabled = installed.mods.filter((entry) => entry.enabled).length;
-    runtimeLog(id, `> fabric ${fabricEnv.loaderVersion} (Argentum/OpenGL ${fabricEnv.rendererVersion}) · ${enabled}/${installed.mods.length} user mods enabled · ${installed.dir}`);
-    runtimeLog(id, ornitheMod
-      ? `> mixclient (ornithe): ${path.basename(ornitheMod)}`
-      : '> mixclient (ornithe): not built yet — run mixclient-ornithe/gradlew dist');
-    runtimeLog(id, `> account: ${launchConfig.username} (${launchConfig.accountMode})`);
-  } else {
-    spawnExecutable = java;
-    spawnArgs = ['-Dfile.encoding=UTF-8', '-jar', jar, '--launch-stdin'];
-    spawnCwd = distDir();
-    writeStdinConfig = true;
-    runtimeLog(id, `> ${java} ${spawnArgs.join(' ')}`);
-    runtimeLog(id, `> account: ${launchConfig.username} (${launchConfig.accountMode})`);
-    const installed = mods.list(gameDir, 'forge');
-    const enabled = installed.mods.filter((entry) => entry.enabled).length;
-    runtimeLog(id, `> forge ${forge.FORGE_VERSION} · ${enabled}/${installed.mods.length} mods enabled · ${installed.dir}`);
+  spawnExecutable = java;
+  spawnArgs = ['-Dfile.encoding=UTF-8', '-jar', jar, '--launch-stdin'];
+  spawnCwd = distDir();
+  writeStdinConfig = true;
+  runtimeLog(id, `> ${java} ${spawnArgs.join(' ')}`);
+  runtimeLog(id, `> account: ${launchConfig.username} (${launchConfig.accountMode})`);
+  const installed = mods.list(gameDir, 'forge');
+  const enabled = installed.mods.filter((entry) => entry.enabled).length;
+  runtimeLog(id, `> forge ${forge.FORGE_VERSION} · ${enabled}/${installed.mods.length} mods enabled · ${installed.dir}`);
 
-    /* hand the runtime down to the launcher jar so the game itself starts on the
-       same Java 8, even when java is not on PATH */
+  /* hand the runtime down to the launcher jar so the game itself starts on the
+     same Java 8, even when java is not on PATH */
+  spawnEnv.MIXCLIENT_JAVA = java;
+  const bundled = bundledJavaHome();
+  if (bundled) {
+    spawnEnv.JAVA_HOME = bundled;
     spawnEnv.MIXCLIENT_JAVA = java;
-    const bundled = bundledJavaHome();
-    if (bundled) {
-      spawnEnv.JAVA_HOME = bundled;
-      spawnEnv.MIXCLIENT_JAVA = java;
-    }
   }
 
   signal.throwIfAborted();
-  center().phase(id, 'launch', useFabric ? 'Starting Fabric (Argentum/OpenGL) process' : 'Starting the game process');
+  center().phase(id, 'launch', 'Starting the game process');
   center().setCancellable(id, false);
   const logTail = createLogTail({ file: logFilePath,
     onLine: line => runtimeLog(id, line, 'game'),
     onError: error => runtimeLog(id, `Log reader: ${error.code ?? 'unavailable'}`, 'launcher') });
   try {
-    game = spawn(spawnExecutable, spawnArgs, { cwd: spawnCwd, windowsHide: useFabric, env: spawnEnv });
+    game = spawn(spawnExecutable, spawnArgs, { cwd: spawnCwd, windowsHide: false, env: spawnEnv });
   } catch (error) {
     return { ok: false, message: String(error.message ?? error) };
   }
@@ -1078,9 +1024,6 @@ async function launchGame(options, { id, controller }) {
     launchedGame.once('spawn', resolve);
     launchedGame.once('error', reject);
   });
-  if (useFabric) {
-    center().running(id, { account: launchConfig.username });
-  }
   logTail.start();
 
   if (state.closeOnLaunch && game === launchedGame && win && !win.isDestroyed()) {
@@ -1111,20 +1054,11 @@ async function verifyFiles({ repair = false } = {}) {
     const options = { distDir: distDir(), repair, signal: controller.signal, onProgress: value => runtimeProgress(id, value) };
     const report = await minecraft.verifyInstallation(options);
     controller.signal.throwIfAborted();
-    const currentLoader = activeLoader(state);
-    if (currentLoader === 'forge') {
-      const forgeReport = await forge.verify(options);
-      controller.signal.throwIfAborted();
-      for (const key of ['checked', 'total', 'repaired', 'remaining', 'unverified']) report[key] += forgeReport[key] ?? 0;
-      report.issues = [...report.issues, ...forgeReport.issues].slice(0, 100);
-      report.scope = 'Minecraft and Forge files';
-    } else if (currentLoader === 'fabric') {
-      const fabricReport = await fabricVulkan.verify(options);
-      controller.signal.throwIfAborted();
-      for (const key of ['checked', 'total', 'repaired', 'remaining', 'unverified']) report[key] += fabricReport[key] ?? 0;
-      report.issues = [...report.issues, ...fabricReport.issues].slice(0, 100);
-      report.scope = 'Minecraft and Fabric (Argentum/OpenGL) files';
-    }
+    const forgeReport = await forge.verify(options);
+    controller.signal.throwIfAborted();
+    for (const key of ['checked', 'total', 'repaired', 'remaining', 'unverified']) report[key] += forgeReport[key] ?? 0;
+    report.issues = [...report.issues, ...forgeReport.issues].slice(0, 100);
+    report.scope = 'Minecraft and Forge files';
     const message = report.remaining ? `Missing library or client files: ${report.remaining} need attention.`
       : `${repair ? 'Repair' : 'Verification'} completed: ${report.checked} files checked${report.unverified ? `; ${report.unverified} legacy files have no published hash` : ''}.`;
     runtimeLog(id, message);
@@ -1514,7 +1448,7 @@ ipcMain.handle('app:state', () => {
     bundledJava: Boolean(bundledJavaHome()),
     javaRuntime: lastJava,
     runtime: center().snapshot(),
-    forge: activeLoader() === 'fabric' ? fabricVulkan.status() : forge.status(),
+    forge: forge.status(),
     mods: mods.list(activeGameDir(), activeLoader()),
     launcherVersion: app.getVersion(),
     launcherPackaged: app.isPackaged,
@@ -1772,7 +1706,7 @@ ipcMain.handle('mods:check', () => mutateData(async () => {
 ipcMain.handle('mods:add', async () => {
   if (gameBusy()) return { ok: false, message: 'Close Minecraft before changing mods.' };
   const loader = activeLoader();
-  const label = loader === 'fabric' ? 'Fabric' : 'Forge';
+  const label = 'Forge';
   const result = await dialog.showOpenDialog(win, {
     title: `Add ${label} mods`,
     buttonLabel: 'Add',
@@ -1834,7 +1768,7 @@ ipcMain.handle('mods:modrinth-install', (_event, payload) => mutateData(async ()
   });
 }));
 
-ipcMain.handle('forge:status', () => (activeLoader() === 'fabric' ? fabricVulkan.status() : forge.status()));
+ipcMain.handle('forge:status', () => forge.status());
 ipcMain.handle('forge:ensure', async () => {
   return verifyFiles({ repair: true });
 });

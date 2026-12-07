@@ -16,11 +16,11 @@ export const MC_VERSION = '1.8.9';
 export const LOADER = 'forge';
 
 function normalizeLoader(loader) {
-  return loader === 'fabric' ? 'fabric' : 'forge';
+  return 'forge';
 }
 
 function modrinthLoadersFor(loader) {
-  return normalizeLoader(loader) === 'fabric' ? ['fabric', 'ornithe'] : ['forge'];
+  return ['forge'];
 }
 
 const ALLOWED_SORTS = new Set(['relevance', 'downloads', 'updated']);
@@ -236,7 +236,7 @@ export async function installMod({
   apiBase = DEFAULT_API_BASE
 } = {}) {
   const safeLoader = normalizeLoader(loader);
-  const loaderLabel = safeLoader === 'fabric' ? 'Fabric' : 'Forge';
+  const loaderLabel = 'Forge';
   const safeProjectId = validateId(projectId, 'project ID');
   const safeVersionId = versionId ? validateId(versionId, 'version ID') : null;
 

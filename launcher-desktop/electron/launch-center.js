@@ -65,7 +65,7 @@ export function createLaunchCenter({ file, notify = () => {}, now = Date.now, on
       startedAt: now(), endedAt: null, cancellable: kind !== 'update', logs: [], diagnosis: null, report: null, progress: null,
       profile: String(metadata.profile ?? 'Default').slice(0, 64),
       server: metadata.server ? String(metadata.server).slice(0, 300) : null,
-      loader: metadata.loader === 'fabric' ? 'fabric' : 'forge',
+      loader: 'forge',
       steps: STEPS.map(key => ({ key, state: 'pending' })) };
     revision++;
     notify('runtime:state', snapshot());

@@ -68,39 +68,21 @@ export async function modLocks(inventory) {
 export async function inspectCompatibility(inventory, { loader = 'forge', minecraft = '1.8.9', forge = '11.15.1.2318', locks = [] } = {}) {
   const issues = [];
   const enabled = inventory.mods.filter(mod => mod.enabled);
-  const isFabric = loader === 'fabric';
-  const records = isFabric
-    ? new Map([
-      ['minecraft', [{ version: minecraft }]],
-      ['fabricloader', [{ version: '0.20.1' }]],
-      ['java', [{ version: '25' }]],
-      ['astatine', [{ version: '0.1.0' }]],
-      ['pylon', [{ version: '0.3.0' }]],
-      ['fabric-language-kotlin', [{ version: '1.14.2' }]],
-      ['ornithe-standard-libraries', [{ version: '0.23.1' }]],
-      ['osl', [{ version: '0.23.1' }]],
-      ['osl-core', [{ version: '0.23.1' }]],
-      ['osl-lifecycle-events', [{ version: '0.23.1' }]],
-      ['osl-resource-loader', [{ version: '0.23.1' }]],
-      ['osl-keybinds', [{ version: '0.23.1' }]],
-      ['osl-networking', [{ version: '0.23.1' }]],
-      ['osl-entrypoints', [{ version: '0.23.1' }]]
-    ])
-    : new Map([['minecraft', [{ version: minecraft }]], ['forge', [{ version: forge }]], ['fml', [{ version: forge }]]]);
+  /* Only Forge loads. Fabric jars are still detected so the report can say why
+     they will not run instead of silently listing them as fine. */
+  const records = new Map([['minecraft', [{ version: minecraft }]], ['forge', [{ version: forge }]], ['fml', [{ version: forge }]]]);
   let unknown = 0;
   const add = (kind, severity, files, message) => { if (issues.length < 200) issues.push({ kind, severity, files, message }); };
   if (inventory.error) add('folder', 'error', [], inventory.error);
   for (const mod of enabled) {
-    if (isFabric && mod.modLoader === 'forge') {
-      add('loader', 'warning', [mod.file], `${mod.name}: looks like a Forge mod (mcmod.info, no fabric.mod.json) and will be ignored by Fabric.`);
-    } else if (!isFabric && mod.modLoader === 'fabric') {
+    if (mod.modLoader === 'fabric') {
       add('loader', 'warning', [mod.file], `${mod.name}: looks like a Fabric mod (fabric.mod.json) and will not load under Forge.`);
     }
     if (mod.metadataStatus !== 'parsed') {
       unknown++;
       add('metadata', 'warning', [mod.file], mod.metadataStatus === 'error'
         ? `${mod.name}: metadata could not be read (${mod.metadataError ?? 'unsupported archive'}).`
-        : `${mod.name}: no usable ${isFabric ? 'fabric.mod.json' : 'mcmod.info'}; annotation/coremod dependencies cannot be checked.`);
+        : `${mod.name}: no usable mcmod.info; annotation/coremod dependencies cannot be checked.`);
     }
     for (const record of mod.records ?? []) {
       if (record.id) records.set(record.id, [...(records.get(record.id) ?? []), { ...record, file: mod.file }]);

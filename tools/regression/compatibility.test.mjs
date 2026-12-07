@@ -89,9 +89,11 @@ test('metadata inflate limits reject ZIP bombs and malformed central directories
   assert.match(report.mods[0].metadataError, /size limit/);
 });
 
-test('Fabric mode explicitly warns when an enabled JAR only declares Forge mcmod.info', async t => {
+test('a Fabric-only JAR is reported as not loadable under Forge instead of silently passing', async t => {
   const f = fixture(t);
-  f.jar('one.jar', [{ modid: 'one', mcversion: '1.8.9' }]);
-  const report = await inspectCompatibility(f.inventory(), { loader: 'fabric' });
-  assert.ok(report.issues.some(issue => issue.kind === 'loader' && issue.severity === 'warning'));
+  fs.writeFileSync(path.join(f.dir, 'fabric-only.jar'), zip({
+    'fabric.mod.json': JSON.stringify({ id: 'fabriconly', version: '1.0.0', depends: { minecraft: '1.8.9' } })
+  }));
+  const report = await inspectCompatibility(f.inventory(), { loader: 'forge' });
+  assert.ok(report.issues.some(issue => issue.kind === 'loader' && issue.severity === 'warning' && /will not load under Forge/.test(issue.message)));
 });

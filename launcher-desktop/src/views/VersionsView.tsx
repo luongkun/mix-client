@@ -10,7 +10,7 @@ const LOGO = (name: string) => `./assets/loaders/${name}`;
 type Props = {
   version: string;
   branch: string;
-  loader: Loader;
+  loader: string;
   launching: boolean;
   onVersion: (id: string) => void;
   onBranch: (branch: string) => void;
@@ -81,10 +81,9 @@ const VERSIONS: Version[] = [
   }
 ];
 
-/* Exactly one loader runs per launch:
-   - Forge runs full Mix Client + OptiFine + 1.8.9 Forge mods on Java 8.
-   - Fabric runs Ornithe 1.8.9 + Argentum's OpenGL renderer on Java 25. */
-type Loader = 'forge' | 'fabric';
+/* Forge is the only loader: it runs full Mix Client + OptiFine + 1.8.9 Forge
+   mods on Java 8. The Fabric/Ornithe loader was retired. */
+type Loader = 'forge';
 
 const BRANCHES = ['RELEASE 1.8.0', 'BETA 3.1', 'DEV BUILD'];
 
@@ -233,20 +232,7 @@ export default function VersionsView({
               <LoaderButton active={loader === 'forge'} onClick={() => onLoader('forge')} label="Forge" hint="Mix Client + Mods">
                 <img src={LOGO('forge.svg')} alt="" className="h-6 w-6 object-contain" draggable={false} />
               </LoaderButton>
-              <LoaderButton
-                active={loader === 'fabric'}
-                onClick={() => onLoader('fabric')}
-                label="Fabric"
-                hint="Argentum · OpenGL"
-              >
-                <img src={LOGO('fabric.png')} alt="" className="h-6 w-6 object-contain" draggable={false} />
-              </LoaderButton>
             </div>
-            {loader === 'fabric' ? (
-              <p className="m-0 rounded-[10px] border border-accent/25 bg-accent-soft px-3 py-2 text-[11px] leading-relaxed text-ink-2">
-                Ornithe/Fabric 0.20.1 + Argentum 1.1.0 (OpenGL/Sodium/Celeritas) on dedicated Java 25. First launch downloads Java 25 and managed runtime mods automatically.
-              </p>
-            ) : null}
           </div>
         </div>
 

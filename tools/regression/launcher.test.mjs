@@ -127,37 +127,9 @@ async function launcher(t, overrides = {}) {
     'node:child_process': { spawn },
     './auth.js': { ensureSession: async value => value, ...overrides.auth },
     './forge.js': { status: () => ({}), ensure: async () => {}, verify: async () => ({ checked: 1, repaired: 0, remaining: 0, unverified: 0, total: 1, issues: [] }), FORGE_VERSION: 'fixture', ...overrides.forge },
-    './fabric-vulkan.js': {
-      status: () => ({ installed: true, java25Ready: true, loaderVersion: '0.20.1', renderer: 'argentum-opengl', rendererVersion: '1.1.0+mc1.8.9' }),
-      ensure: async () => ({
-        java: { executable: 'C:\\fixture\\java25\\bin\\javaw.exe', cli: 'C:\\fixture\\java25\\bin\\java.exe', major: 25, version: '25.0.5.1' },
-        classpath: 'C:\\fixture\\fabric-loader.jar;C:\\fixture\\1.8.9.jar',
-        nativesDir: path.join(work, 'fabric-natives'),
-        rendererModsDir: path.join(work, 'fabric-renderer'),
-        loaderVersion: '0.20.1',
-        rendererVersion: '0.1.0+mc1.8.9'
-      }),
-      verify: async () => ({ checked: 1, repaired: 0, remaining: 0, unverified: 0, total: 1, issues: [] }),
-      buildLaunchSpec: (params) => ({
-        executable: params.javaExecutablePath,
-        args: [
-          `-Dfabric.modsFolder=${params.modsDir}`,
-          `-Dfabric.addMods=${params.rendererModsDirPath}`,
-          `-Xms${params.ramMb}m`,
-          `-Xmx${params.ramMb}m`,
-          '-cp', params.classpath,
-          'net.fabricmc.loader.impl.launch.knot.KnotClient',
-          '--username', params.username,
-          '--gameDir', params.gameDir,
-          ...(params.server ? ['--server', params.server, '--port', String(params.port)] : [])
-        ],
-        cwd: params.gameDir
-      }),
-      ...overrides.fabricVulkan
-    },
     './minecraft.js': { ensureInstalled: async () => {}, dataDir: () => work, gameDir: () => path.join(work, 'game'), installationStatus: () => ({}),
       verifyInstallation: async () => ({ checked: 1, repaired: 0, remaining: 0, unverified: 0, total: 1, issues: [] }), ...overrides.minecraft },
-    './mods.js': { ensureOptiFine: () => null, modsDir: (game, loader) => path.join(game ?? path.join(work, 'game'), loader === 'fabric' ? 'mods-fabric' : 'mods'), list: (game, loader) => ({ mods: [], dir: path.join(game ?? path.join(work, 'game'), loader === 'fabric' ? 'mods-fabric' : 'mods') }), applySelection() {}, ...overrides.mods },
+    './mods.js': { ensureOptiFine: () => null, modsDir: (game) => path.join(game ?? path.join(work, 'game'), 'mods'), list: (game) => ({ mods: [], dir: path.join(game ?? path.join(work, 'game'), 'mods') }), applySelection() {}, ...overrides.mods },
     './modrinth.js': { searchMods: async () => ({ ok: true, hits: [], totalHits: 0 }), projectVersions: async () => [], installMod: async () => ({ ok: true, installed: 'fixture.jar', mods: [], dir: work }), ...overrides.modrinth },
     './tray.js': { createTrayController: () => ({ update() {}, notifyHidden() {}, destroy() {}, isActive: () => false }), ...overrides.tray },
     './launcher-update.js': { pending: () => null, attempted: () => false, lastAttempt: () => null, clear() {}, ...overrides.launcherUpdate },
@@ -262,7 +234,7 @@ test('Java spawn failure is reported and does not block the next launch', async 
   assert.equal((await fixture.api.launch()).ok, false, 'stale exit must not forget the running child');
 });
 
-test('legacy OptiFine settings migrate cleanly to Forge while Fabric loader is preserved', async t => {
+test('legacy OptiFine settings and the retired Fabric loader migrate cleanly to Forge', async t => {
   const fixture = await launcher(t);
   const file = path.join(fixture.work, 'launcher.json');
   fs.writeFileSync(file, JSON.stringify({ forge: false, optifine: true }));
@@ -270,8 +242,10 @@ test('legacy OptiFine settings migrate cleanly to Forge while Fabric loader is p
   assert.equal(JSON.parse(fs.readFileSync(file)).loader, 'forge');
   fs.writeFileSync(file, JSON.stringify({ loader: 'optifine', ramMb: 3072 }));
   assert.equal(fixture.api.readState().loader, 'forge');
+  /* Fabric was dropped: a saved config pointing at it folds into Forge instead of
+     leaving the install on a loader that no longer ships. */
   fs.writeFileSync(file, JSON.stringify({ loader: 'fabric', ramMb: 3072 }));
-  assert.equal(fixture.api.readState().loader, 'fabric');
+  assert.equal(fixture.api.readState().loader, 'forge');
 });
 
 test('rotated refresh tokens are saved to the account list as well as the active session', async t => {
@@ -817,31 +791,14 @@ test('per-profile runtime and isolated game folder reach Java stdin without movi
   assert.ok(config.gameDir.startsWith(path.join(f.work, 'instances')));
 });
 
-test('Fabric/Ornithe loader launches Java 25 KnotClient directly with isolated mods-fabric and managed runtime mods', async t => {
-  const spawned = [];
-  const f = await launcher(t, {
-    fabricVulkan: {
-      mixclientModPath: () => 'C:\\mix\\dist\\MixClient-ornithe.jar',
-      buildLaunchSpec: (params) => {
-        spawned.push(params);
-        return {
-          executable: params.javaExecutablePath,
-          args: [`-Dfabric.modsFolder=${params.modsDir}`, `-Dfabric.addMods=${params.rendererModsDirPath}`, 'net.fabricmc.loader.impl.launch.knot.KnotClient'],
-          cwd: params.gameDir
-        };
-      }
-    }
-  });
+test('a profile saved on the retired Fabric loader launches through Forge instead', async t => {
+  const f = await launcher(t);
+  /* The game jar is spawned through the Forge launcher jar, not a KnotClient, and
+     the job is stamped as Forge so the Launch Center cannot claim Fabric. */
   f.api.writeState({ loader: 'fabric', ramMb: 3072 });
   const result = await f.api.launch();
   assert.equal(result.ok, true);
-  assert.equal(spawned.length, 1);
-  assert.equal(spawned[0].ramMb, 3072);
-  assert.ok(spawned[0].modsDir.endsWith('mods-fabric'));
-  assert.ok(spawned[0].rendererModsDirPath.endsWith('fabric-renderer'));
-  assert.ok(spawned[0].mixclientModPath.endsWith('MixClient-ornithe.jar'));
-  assert.equal(f.api.center().snapshot().job.loader, 'fabric');
-  assert.equal(f.api.center().snapshot().job.status, 'running');
+  assert.equal(f.api.center().snapshot().job.loader, 'forge');
 });
 
 test('an explicit unavailable profile Java is reported instead of silently falling back to JAVA_HOME', async t => {

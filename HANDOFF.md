@@ -1,10 +1,22 @@
 # HANDOFF — Mix Client
 
-> Cập nhật: **05/12/2026** · Trạng thái: **MixUI-only**, hệ native cũ đã được loại bỏ khỏi source.
-> Client: **1.8.13 (Forge)** + **2.0.0-ornithe (Ornithe/Fabric · Argentum/OpenGL)** · Launcher Electron (source & bản đang cài): **1.9.21** · Minecraft: **1.8.9 Forge (Java 8) + Ornithe/Fabric (Java 25, Argentum/OpenGL)**.
-> Tên module `fabric-vulkan.js` và data path `%APPDATA%\.mixclient\fabric-vulkan` được giữ nguyên; renderer hiện tại là Argentum/OpenGL.
+> Cập nhật: **07/12/2026** · Trạng thái: **Forge-only** — loader Fabric/Ornithe đã bị loại bỏ khỏi source.
+> Client: **1.8.13 (Forge)** · Launcher Electron (source & bản đang cài): **1.9.21** · Minecraft: **1.8.9 Forge (Java 8)**.
+>
+> **07/12/2026 — bỏ loader Fabric.** `mixclient-ornithe/`, `electron/fabric-vulkan.js`,
+> `tools/ornithe-selfcheck.mjs`, `tools/regression/fabric-vulkan.test.mjs` và
+> `tools/bootstrap-ornithe-jdk.ps1` đã được xoá. Launcher chỉ còn `forge`; profile
+> hoặc config cũ lưu `loader: 'fabric'` được tự quy về `forge` thay vì bị từ chối.
+> Phần **mục 0** bên dưới mô tả giai đoạn Ornithe/Fabric và được giữ lại như
+> lịch sử — không dùng làm mô tả source hiện tại. Phần **nhận diện** JAR Fabric
+> (`fabric.mod.json`) vẫn còn trong `mods.js` / `mod-compatibility.js` để báo
+> "mod này không load được dưới Forge".
 
-## 0. Hiện tại — Ornithe/Fabric, Argentum/OpenGL, Liquid Glass 2.0 & Modrinth (05/12/2026)
+## 0. Hiện tại — Ornithe/Fabric, Argentum/OpenGL, Liquid Glass 2.0 & Modrinth (05/12/2026) — **LỊCH SỬ, đã bỏ**
+
+> Mục này ghi lại giai đoạn Ornithe/Fabric. Loader đó đã bị loại bỏ ngày
+> 07/12/2026; xem banner đầu file. Giữ lại để tra cứu quyết định cũ, không dùng
+> làm mô tả source hiện tại.
 
 Đọc [README.md](README.md) trước. Các mục bên dưới giữ lịch sử 01–04/12;
 thông tin trong mục này có ưu tiên khi có mâu thuẫn.

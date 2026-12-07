@@ -57,8 +57,10 @@ export function runtimeSettings(value = {}, { partial = false } = {}) {
     result.fullscreen = value.fullscreen;
   }
   if (value.loader != null) {
+    /* Only Forge ships. A profile saved against the retired Fabric loader is
+       folded into it rather than rejected, so existing installs keep opening. */
     if (!['forge', 'fabric'].includes(value.loader)) throw new Error('Unknown loader.');
-    result.loader = value.loader;
+    result.loader = 'forge';
   }
   return result;
 }

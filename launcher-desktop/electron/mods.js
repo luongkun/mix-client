@@ -17,10 +17,11 @@ const DISABLED = '.disabled';
 const MAX_META_BYTES = 96 * 1024 * 1024;
 const metaCache = new Map();
 
-/* FML reads `<gameDir>/mods`, while Fabric/Ornithe reads `<gameDir>/mods-fabric`
-   via `-Dfabric.modsFolder`, keeping Forge and Fabric mods cleanly separated. */
+/* FML reads `<gameDir>/mods`. The separate `mods-fabric` folder belonged to the
+   retired Fabric loader; `loader` stays in the signature so callers and older
+   profile records keep working, but every loader now resolves to `mods`. */
 export function modsDir(game = gameDir(), loader = 'forge') {
-  return localFile(game, loader === 'fabric' ? 'mods-fabric' : 'mods');
+  return localFile(game, 'mods');
 }
 
 function ensureDir(game, loader = 'forge') {

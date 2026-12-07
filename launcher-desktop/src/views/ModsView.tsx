@@ -95,7 +95,7 @@ type Props = {
   onOpenUrl?: (url: string) => void;
   onUseAsProfile: (name: string, note: string) => void;
   profileName: string;
-  loader: 'forge' | 'fabric';
+  loader: string;
   status?: string;
   statusTone?: string;
 };
@@ -308,7 +308,7 @@ export default function ModsView({
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">Minecraft</span>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-accent/25 bg-accent-soft px-2 py-0.5 text-[11.5px] font-semibold text-accent-text">
               <Package size={11.5} aria-hidden="true" />
-              1.8.9 · {loader === 'fabric' ? 'Fabric · Argentum/OpenGL' : 'Forge'}
+              1.8.9 · Forge
             </span>
           </div>
         </div>
@@ -385,12 +385,6 @@ export default function ModsView({
               <p className="text-[12px] text-ink-3">Mods are copied into the active profile&apos;s mods folder.</p>
             </div>
           </div>
-        ) : null}
-
-        {loader === 'fabric' ? (
-          <p className="mb-3 rounded-xl border border-accent/25 bg-accent-soft px-3.5 py-2.5 text-[11.5px] leading-snug text-ink-2">
-            Fabric/Ornithe uses the Argentum OpenGL renderer. The launcher installs its managed runtime mods automatically; extra Fabric / Ornithe 1.8.9 mods you add here live separately in <code className="text-ink">mods-fabric/</code>.
-          </p>
         ) : null}
 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -646,7 +640,7 @@ export default function ModsView({
                 <input
                   value={mrQuery}
                   onChange={(event) => setMrQuery(event.target.value)}
-                  placeholder={`Search Modrinth 1.8.9 ${loader === 'fabric' ? 'Fabric / Ornithe' : 'Forge'} mods...`}
+                  placeholder="Search Modrinth 1.8.9 Forge mods..."
                   aria-label="Search Modrinth mods"
                   className="h-9 w-full rounded-[10px] border border-line bg-surface pl-9 pr-3 text-[13px] text-ink outline-none placeholder:text-placeholder transition focus:border-accent/60"
                 />
@@ -703,7 +697,7 @@ export default function ModsView({
               </div>
             ) : (
               <p className="mb-3 text-[11px] leading-relaxed text-ink-3">
-                Filtered to Minecraft 1.8.9 · {loader === 'fabric' ? 'Fabric / Ornithe' : 'Forge'}. Every download is verified against Modrinth&apos;s SHA-512 checksum before entering your profile&apos;s {loader === 'fabric' ? 'mods-fabric' : 'mods'} folder.
+                Filtered to Minecraft 1.8.9 · Forge. Every download is verified against Modrinth&apos;s SHA-512 checksum before entering your profile&apos;s mods folder.
               </p>
             )}
 

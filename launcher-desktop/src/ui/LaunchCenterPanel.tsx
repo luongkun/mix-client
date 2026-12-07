@@ -70,7 +70,7 @@ export default function LaunchCenterPanel({ runtime, busy, compact = false, onVe
             {failed ? <TriangleAlert className="mt-0.5 flex-none" size={15} aria-hidden="true" /> : active ? <LoaderCircle className="mt-0.5 flex-none motion-safe:animate-spin" size={15} aria-hidden="true" /> : <Check className="mt-0.5 flex-none text-accent-text" size={15} aria-hidden="true" />}
             <span>{job?.label ?? 'Ready when you are'}</span>
           </p>
-          {job ? <p className="mt-1.5 text-[11.5px] text-ink-3">{job.profile} · {job.loader === 'fabric' ? 'Fabric · Argentum/OpenGL' : 'Forge'} · {job.kind === 'launch' ? 'Game session' : job.kind === 'repair' ? 'Repair' : job.kind === 'update' ? 'Signed update' : 'Verification'}</p> :
+          {job ? <p className="mt-1.5 text-[11.5px] text-ink-3">{job.profile} · Forge · {job.kind === 'launch' ? 'Game session' : job.kind === 'repair' ? 'Repair' : job.kind === 'update' ? 'Signed update' : 'Verification'}</p> :
             <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-3">Checks appear here when you launch or verify. Nothing has been scanned or repaired yet in this session.</p>}
           {job?.server ? <p className="mt-1.5 break-all text-[11.5px] text-accent-text">Quick Connect: {job.server}</p> : null}
         </div>
