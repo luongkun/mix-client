@@ -13,8 +13,18 @@ export default defineConfig({
     watch: {
       /* electron-builder writes the unpacked app next to the sources and keeps
          its temp files locked while packing, which killed the dev server with
-         EBUSY: resource busy or locked. None of these are inputs. */
-      ignored: ['**/release/**', '**/dist/**', '**/jre/**']
+         EBUSY: resource busy or locked. None of these are inputs.
+         `release*` (not just `release/`) is deliberate: builds made with
+         --config.directories.output=release-foo used to slip past the exact
+         match and reintroduce the same lock-up. Same for dist-check and the
+         copied jre. */
+      ignored: [
+        '**/release*/**',
+        '**/dist*/**',
+        '**/jre/**',
+        '**/build/**',
+        '**/.tmp/**'
+      ]
     }
   },
   build: {

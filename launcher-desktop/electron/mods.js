@@ -17,7 +17,7 @@ const DISABLED = '.disabled';
 const MAX_META_BYTES = 96 * 1024 * 1024;
 const metaCache = new Map();
 
-/* FML reads `<gameDir>/mods`, while Fabric (Vulkan) reads `<gameDir>/mods-fabric`
+/* FML reads `<gameDir>/mods`, while Fabric/Ornithe reads `<gameDir>/mods-fabric`
    via `-Dfabric.modsFolder`, keeping Forge and Fabric mods cleanly separated. */
 export function modsDir(game = gameDir(), loader = 'forge') {
   return localFile(game, loader === 'fabric' ? 'mods-fabric' : 'mods');

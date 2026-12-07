@@ -51,7 +51,7 @@ const DEFAULTS = {
   version: '1.8.9',
   branch: 'RELEASE 1.8.0',
   /* Forge is the default (runs full Mix Client + OptiFine + Forge 1.8.9 mods);
-     Fabric runs Ornithe 1.8.9 + Luka's Vulkan renderer (Astatine) on Java 25. */
+     Fabric runs Ornithe 1.8.9 + Argentum's OpenGL renderer on Java 25. */
   loader: 'forge',
   username: 'Player',
   msClientId: DEFAULT_MS_CLIENT_ID,
@@ -297,7 +297,7 @@ function initTray() {
 }
 
 /* Collapse legacy standalone `optifine` / `forge-optifine` configs or old
-   boolean flags into the two supported loaders: `forge` or `fabric` (Vulkan). */
+   boolean flags into the two supported loaders: `forge` or `fabric` (Argentum/OpenGL). */
 function normalizeLoader(state) {
   if (state.loader === 'forge' || state.loader === 'fabric') {
     return state.loader;
@@ -882,7 +882,7 @@ async function launchGame(options, { id, controller }) {
       fabricEnv = await fabricVulkan.ensure({ signal, onProgress: (progress) => runtimeProgress(id, progress) });
       signal.throwIfAborted();
       lastJava = { version: fabricEnv.java.version, arch: '64-bit', executable: fabricEnv.java.executable };
-      runtimeLog(id, `Java ${fabricEnv.java.version} · Fabric ${fabricEnv.loaderVersion} · Vulkan (${fabricEnv.rendererVersion})`);
+      runtimeLog(id, `Java ${fabricEnv.java.version} · Fabric ${fabricEnv.loaderVersion} · Argentum/OpenGL ${fabricEnv.rendererVersion}`);
     }
   } catch (error) {
     signal.throwIfAborted();
@@ -932,8 +932,8 @@ async function launchGame(options, { id, controller }) {
     fs.mkdirSync(gameDir, { recursive: true });
     const fabricModsFolder = mods.modsDir(gameDir, 'fabric');
     fs.mkdirSync(fabricModsFolder, { recursive: true });
-    /* Phase 2.1 of the Ornithe port: the shared-UI jar is loaded as a managed
-       Fabric mod when the build ships it. Absent build = plain Vulkan client. */
+    /* The Ornithe client jar is managed separately from user Fabric mods. Without
+       it, Fabric starts as a plain loader client. */
     const ornitheMod = fabricVulkan.mixclientModPath(distDir());
     const spec = fabricVulkan.buildLaunchSpec({
       javaExecutablePath: fabricEnv.java.executable,
@@ -962,7 +962,7 @@ async function launchGame(options, { id, controller }) {
     logFilePath = path.join(gameDir, 'logs', 'latest.log');
     const installed = mods.list(gameDir, 'fabric');
     const enabled = installed.mods.filter((entry) => entry.enabled).length;
-    runtimeLog(id, `> fabric ${fabricEnv.loaderVersion} (vulkan ${fabricEnv.rendererVersion}) · ${enabled}/${installed.mods.length} user mods enabled · ${installed.dir}`);
+    runtimeLog(id, `> fabric ${fabricEnv.loaderVersion} (Argentum/OpenGL ${fabricEnv.rendererVersion}) · ${enabled}/${installed.mods.length} user mods enabled · ${installed.dir}`);
     runtimeLog(id, ornitheMod
       ? `> mixclient (ornithe): ${path.basename(ornitheMod)}`
       : '> mixclient (ornithe): not built yet — run mixclient-ornithe/gradlew dist');
@@ -989,7 +989,7 @@ async function launchGame(options, { id, controller }) {
   }
 
   signal.throwIfAborted();
-  center().phase(id, 'launch', useFabric ? 'Starting Fabric (Vulkan) process' : 'Starting the game process');
+  center().phase(id, 'launch', useFabric ? 'Starting Fabric (Argentum/OpenGL) process' : 'Starting the game process');
   center().setCancellable(id, false);
   const logTail = createLogTail({ file: logFilePath,
     onLine: line => runtimeLog(id, line, 'game'),
@@ -1123,7 +1123,7 @@ async function verifyFiles({ repair = false } = {}) {
       controller.signal.throwIfAborted();
       for (const key of ['checked', 'total', 'repaired', 'remaining', 'unverified']) report[key] += fabricReport[key] ?? 0;
       report.issues = [...report.issues, ...fabricReport.issues].slice(0, 100);
-      report.scope = 'Minecraft and Fabric (Vulkan) files';
+      report.scope = 'Minecraft and Fabric (Argentum/OpenGL) files';
     }
     const message = report.remaining ? `Missing library or client files: ${report.remaining} need attention.`
       : `${repair ? 'Repair' : 'Verification'} completed: ${report.checked} files checked${report.unverified ? `; ${report.unverified} legacy files have no published hash` : ''}.`;

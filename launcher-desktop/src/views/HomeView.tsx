@@ -155,7 +155,7 @@ export default function HomeView({
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas/55 px-2.5 py-1">
                       <Layers size={12} className="text-accent-text" aria-hidden="true" />
-                      {loader === 'fabric' ? 'Fabric · Vulkan' : 'Forge'}
+                      {loader === 'fabric' ? 'Fabric · Argentum/OpenGL' : 'Forge'}
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas/55 px-2.5 py-1 tabular-nums">
                       <Cpu size={12} className="text-accent-text" aria-hidden="true" />
@@ -279,7 +279,7 @@ export default function HomeView({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[12.5px] font-medium text-ink">{entry.profile}</p>
                         <p className="mt-0.5 text-[11px] text-ink-3">
-                          {playedAt(entry.startedAt)} · {entry.loader === 'fabric' ? 'Fabric · Vulkan' : 'Forge'} ·{' '}
+                          {playedAt(entry.startedAt)} · {entry.loader === 'fabric' ? 'Fabric · Argentum/OpenGL' : 'Forge'} ·{' '}
                           {entry.status === 'running'
                             ? 'Running'
                             : entry.status === 'failed'

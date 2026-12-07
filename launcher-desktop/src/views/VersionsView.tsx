@@ -83,7 +83,7 @@ const VERSIONS: Version[] = [
 
 /* Exactly one loader runs per launch:
    - Forge runs full Mix Client + OptiFine + 1.8.9 Forge mods on Java 8.
-   - Fabric runs Ornithe 1.8.9 + Luka's Vulkan renderer (Astatine) on Java 25. */
+   - Fabric runs Ornithe 1.8.9 + Argentum's OpenGL renderer on Java 25. */
 type Loader = 'forge' | 'fabric';
 
 const BRANCHES = ['RELEASE 1.8.0', 'BETA 3.1', 'DEV BUILD'];
@@ -237,14 +237,14 @@ export default function VersionsView({
                 active={loader === 'fabric'}
                 onClick={() => onLoader('fabric')}
                 label="Fabric"
-                hint="Vulkan · High FPS"
+                hint="Argentum · OpenGL"
               >
                 <img src={LOGO('fabric.png')} alt="" className="h-6 w-6 object-contain" draggable={false} />
               </LoaderButton>
             </div>
             {loader === 'fabric' ? (
               <p className="m-0 rounded-[10px] border border-accent/25 bg-accent-soft px-3 py-2 text-[11px] leading-relaxed text-ink-2">
-                Ornithe Fabric 0.20.1 + Luka Vulkan (Astatine) on dedicated Java 25. First launch downloads Java 25 and the Vulkan runtime automatically.
+                Ornithe/Fabric 0.20.1 + Argentum 1.1.0 (OpenGL/Sodium/Celeritas) on dedicated Java 25. First launch downloads Java 25 and managed runtime mods automatically.
               </p>
             ) : null}
           </div>

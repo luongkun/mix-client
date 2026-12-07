@@ -1,10 +1,9 @@
-/* Fabric (Ornithe 1.8.9) + Vulkan renderer (luka-vulkan / Astatine) loader.
-   Ported from luka-client / luka-launcher's 1.8.9 Vulkan stack:
-     - Runtime: dedicated Eclipse Temurin Java 25 JRE under .mixclient/fabric-vulkan/runtime/java25
-     - Loader: Fabric Loader 0.20.1 (KnotClient) + Ornithe Calamus Intermediary Gen2 + Sponge Mixin 0.17.5
-     - Renderer: luka-vulkan (Astatine, AGPL-3.0) + Pylon (SDL3) + Fabric Language Kotlin + OSL + SoundFix
-     - Mods isolation: user Fabric mods live in <gameDir>/mods-fabric via -Dfabric.modsFolder,
-       while managed Vulkan runtime mods load via -Dfabric.addMods so Forge mods never clash. */
+/* Ornithe/Fabric 1.8.9 runtime using Argentum's OpenGL renderer.
+   - Runtime: dedicated Eclipse Temurin Java 25 JRE under .mixclient/fabric-vulkan/runtime/java25
+   - Loader: Fabric Loader 0.20.1 (KnotClient) + Ornithe Calamus Intermediary Gen2 + Sponge Mixin 0.17.5
+   - Renderer stack: Argentum 1.1.0 + Pylon (SDL3) + Fabric Language Kotlin + OSL + SoundFix
+   - User Fabric mods live in <gameDir>/mods-fabric; managed runtime mods load via -Dfabric.addMods.
+   The module and data paths keep their fabric-vulkan names for existing installs. */
 
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -19,7 +18,7 @@ import { localFile } from './safe-files.js';
 const execFileAsync = promisify(execFile);
 
 export const FABRIC_LOADER_VERSION = '0.20.1';
-export const VULKAN_RENDERER_VERSION = '0.1.0+mc1.8.9';
+export const ARGENTUM_RENDERER_VERSION = '1.1.0+mc1.8.9';
 export const MAIN_CLASS = 'net.fabricmc.loader.impl.launch.knot.KnotClient';
 
 export const JAVA25_PINNED = Object.freeze({
@@ -94,8 +93,8 @@ export const NATIVE_LIBRARIES = Object.freeze([
   'net/java/jinput/jinput-platform/2.0.5/jinput-platform-2.0.5-natives-windows.jar'
 ]);
 
-/* SHA-512 pinned runtime mods loaded via -Dfabric.addMods (Astatine Vulkan + Pylon SDL3 + Kotlin + OSL + SoundFix). */
-export const VULKAN_RUNTIME_MODS = Object.freeze([
+/* SHA-512-pinned managed Fabric runtime mods, including Argentum and its dependencies. */
+export const FABRIC_RUNTIME_MODS = Object.freeze([
   {
     id: 'fabric-language-kotlin',
     file: 'fabric-language-kotlin-1.14.2+kotlin.2.4.21.jar',
@@ -115,34 +114,58 @@ export const VULKAN_RUNTIME_MODS = Object.freeze([
     sha512: '9cc12f8bf36e35b1fb58ea90c298ae9adb75b29e51417e45044cbab40b9aed0b8d824e17060a005f51c402419120120d2d70cc3e4b24f6f888022cf3d47738ef'
   },
   {
-    id: 'astatine',
-    file: 'astatine-0.1.0+mc1.8.9.jar',
-    url: 'https://client.luka.wtf/mods/astatine-0.1.0.mc1.8.9.jar',
-    sha512: '5610c013d1f8f12fc0d0674fb94f84e9a40e04683e651cc6f7085bfea726ed4b801534f391fc6a0e608e0f55e88cfb045c204350bb802e57744fa3ddcc46b211'
+    id: 'argentum',
+    file: 'argentum-1.1.0.jar',
+    url: 'https://cdn.modrinth.com/data/QRMV06RW/versions/A9Knvoc8/argentum-1.1.0.jar',
+    sha512: '4849f4dcddf3ceef5ff153e58ada61ec9d368b0504014d65fb3e26819411f4c6e6ae656d5bfd731af7c342421d02bf441a9edea23a315b46dba9a3c235f5ce3b'
+  },
+  {
+    id: 'argentum-extras',
+    file: 'argentum-extras-1.1.0.jar',
+    url: 'https://cdn.modrinth.com/data/Tc8Lbsu7/versions/CRLbcslU/argentum-extras-1.1.0.jar',
+    sha512: '3f3ffa4d1d38fd3d2e1ce99ca5bb2f97cdeeee10071a257bf2c4fa82618dad1bc6f9c9cdf5a3d7640ecfe2ffd05b38314246c872c1e8aa91975e6bbe0a0565e7'
+  },
+  {
+    id: 'asynclogger',
+    file: 'asynclogger-2.2.3+1.8.9-ornithe.jar',
+    url: 'https://cdn.modrinth.com/data/zvNzKfGF/versions/LQj9vOzN/asynclogger-2.2.3%2B1.8.9-ornithe.jar',
+    sha512: '95a4cd70e945acced55aa2261640889594d5923720a888ca192fc4f2301f3626b1ab4f58c7a5014c6a0d83db653542209aea4086f7652049a70034b2678e4c6d'
+  },
+  {
+    id: 'legacyskinlayers',
+    file: 'LegacySkinLayers-1.0.2.jar',
+    url: 'https://cdn.modrinth.com/data/Ni3Wk7yd/versions/41fJ1MLQ/LegacySkinLayers-1.0.2.jar',
+    sha512: '85e4b1fcfc5719b43f0e7a32fce4abbb429ac3cf5c94bae46e3632689963fe0b0aafadac05673177793fb207c23532be4f937c0bd56358c20d7be100d59740f2'
+  },
+  {
+    id: 'legacywaveycapes',
+    file: 'LegacyWaveyCapes-1.0.3.jar',
+    url: 'https://cdn.modrinth.com/data/Hmd9emlf/versions/hUdkyzlL/LegacyWaveyCapes-1.0.3.jar',
+    sha512: '72dac2320cbc4faa2e58a69bb4bec7971f0e15717e06e08ddde620050db27c041f633c4f2c22e10c93e8e2ebeab89426f2155428007b1ca9542d56f8b6e6f652'
+  },
+  {
+    id: 'tooltip-scroll',
+    file: 'Tooltip-Scroll-Ornithe-1.1.0.jar',
+    url: 'https://cdn.modrinth.com/data/krmfSula/versions/hBrad5vH/Tooltip-Scroll-Ornithe-1.1.0.jar',
+    sha512: '3cf0d35af8ebe71fd38d8653c67e914d3aacefd728862138eb6a72b3735cc7c643f9bb8881c9f93d0549aa37579146368c063f93f2ece177c54ce1156cf058dd'
+  },
+  {
+    id: 'windowspriorityboost',
+    file: 'WindowsPriorityBoost-1.0.0.jar',
+    url: 'https://cdn.modrinth.com/data/7ZoK90Xo/versions/ZKOItDNB/WindowsPriorityBoost-1.0.0.jar',
+    sha512: 'ff6d522295a0d80ead6dbce4d7d4823aa07c6e81110b4835e44f884849665d49f675e5a88f08e23b966e76bbd34cc56f5e54d2a66a2fd8fcdd512c880fa5d2d5'
   },
   {
     id: 'soundfix',
     file: 'soundfix-1.2.0+mc1.8.9.jar',
     url: 'https://client.luka.wtf/mods/soundfix-1.2.0.mc1.8.9.jar',
     sha512: 'ecd7165bfcf3f7c03d8f7480d6e012991777db6187096c23b4034fafbe98f8d1ece83671adacfa4d2e86a0e1ece07a7cb11f6f3f47123670149448acd7bc580d'
-  },
-  {
-    id: 'customsky-ornithe',
-    file: 'customsky-ornithe-0.1.0.jar',
-    url: 'https://client.luka.wtf/mods/customsky-ornithe-0.1.0.jar',
-    sha512: 'a3d73107e242fc2ca7bd413a250ee55bd77292a02871da7a1b0df09d3986f447fa48ce6dbe423f5b691e4680e77dd0b14722483fd5be0a522cf110b3fba1bb82'
-  },
-  {
-    id: 'customcolors-ornithe',
-    file: 'customcolors-ornithe-0.1.0.jar',
-    url: 'https://client.luka.wtf/mods/customcolors-ornithe-0.1.0.jar',
-    sha512: '9e0c5ac0dd271b48a6754be6c768905ed523846818fa2221b0e00593a1653ff0d74c137140aa1eda72b44f834a5c870dc8fcb5c8784c08d1429253de40f57316'
   }
 ]);
 
 /* The Mix Client Ornithe jar (the shared GUI port) ships in dist next to the
    Forge artifacts. Loading it through -Dfabric.addMods keeps it out of the
-   user's mods-fabric folder, exactly like the Vulkan runtime mods. */
+   user's mods-fabric folder, exactly like the managed Fabric runtime mods. */
 export function mixclientModPath(distDirectory) {
   if (!distDirectory) return null;
   const file = path.join(distDirectory, 'MixClient-ornithe.jar');
@@ -299,7 +322,7 @@ export async function ensureJava25({ signal, onProgress = () => {}, force = fals
     }
   }
   if (process.platform !== 'win32' || process.arch !== 'x64') {
-    throw new Error('Automatic Java 25 installation for Fabric Vulkan currently targets Windows x64.');
+    throw new Error('Automatic Java 25 installation for Fabric Argentum/OpenGL currently targets Windows x64.');
   }
 
   const root = fabricRoot();
@@ -310,7 +333,7 @@ export async function ensureJava25({ signal, onProgress = () => {}, force = fals
     const target = runtimeDir();
     const backup = path.join(root, 'runtime', 'java25.old');
     try {
-      onProgress({ phase: 'java', done: 0, total: 1, label: 'Downloading Java 25 for Fabric Vulkan (first run only)…' });
+      onProgress({ phase: 'java', done: 0, total: 1, label: 'Downloading Java 25 for Fabric Argentum/OpenGL (first run only)…' });
       await downloadFile(spec.url, archive, {
         sha256: spec.sha256,
         size: spec.size || 0,
@@ -456,7 +479,7 @@ export async function ensure({ signal, onProgress = () => {}, repair = false } =
   }
 
   const allMaven = [...CLASSPATH_LIBRARIES, ...NATIVE_LIBRARIES];
-  const totalItems = allMaven.length + VULKAN_RUNTIME_MODS.length;
+  const totalItems = allMaven.length + FABRIC_RUNTIME_MODS.length;
   let completed = 0;
   const reportLoader = (label, extra = {}) => onProgress({
     phase: 'forge',
@@ -466,7 +489,7 @@ export async function ensure({ signal, onProgress = () => {}, repair = false } =
     ...extra
   });
 
-  reportLoader('Checking Fabric (Ornithe) & Vulkan files…');
+  reportLoader('Checking Fabric (Ornithe) & Argentum/OpenGL files…');
   const resolvedPaths = await runPool(allMaven, 6, async (relPath) => {
     const resolved = await ensureMavenArtifact(relPath, { repair, signal });
     completed += 1;
@@ -487,16 +510,20 @@ export async function ensure({ signal, onProgress = () => {}, repair = false } =
     extractZipEntries(nativeJar, natives, { flatOnly: true });
   }
 
-  /* Download and SHA-512 verify the managed Vulkan renderer mods. */
+  /* Download and SHA-512 verify the managed Fabric runtime mods. */
   const rendererDir = rendererModsDir();
   fs.mkdirSync(rendererDir, { recursive: true });
-  const expectedNames = new Set(VULKAN_RUNTIME_MODS.map(mod => mod.file.toLowerCase()));
+  const expectedNames = new Set(FABRIC_RUNTIME_MODS.map(mod => mod.file.toLowerCase()));
   for (const entry of fs.readdirSync(rendererDir)) {
     if (entry.toLowerCase().endsWith('.jar') && !expectedNames.has(entry.toLowerCase())) {
-      fs.rmSync(path.join(rendererDir, entry), { force: true });
+      try {
+        fs.rmSync(path.join(rendererDir, entry), { force: true });
+      } catch {
+        /* ignore locked stale jar while another instance is open; buildLaunchSpec only loads pinned mods */
+      }
     }
   }
-  for (const mod of VULKAN_RUNTIME_MODS) {
+  for (const mod of FABRIC_RUNTIME_MODS) {
     signal?.throwIfAborted();
     const target = localFile(rendererDir, mod.file);
     await downloadFile(mod.url, target, {
@@ -509,10 +536,10 @@ export async function ensure({ signal, onProgress = () => {}, repair = false } =
       )
     });
     completed += 1;
-    reportLoader(`Vulkan renderer ${completed - allMaven.length}/${VULKAN_RUNTIME_MODS.length}`);
+    reportLoader(`Argentum/OpenGL renderer ${completed - allMaven.length}/${FABRIC_RUNTIME_MODS.length}`);
   }
 
-  reportLoader('Fabric (Vulkan) ready');
+  reportLoader('Fabric (Argentum/OpenGL) ready');
   return {
     java,
     classpath: classpathFiles.join(path.delimiter),
@@ -520,7 +547,7 @@ export async function ensure({ signal, onProgress = () => {}, repair = false } =
     nativesDir: natives,
     rendererModsDir: rendererDir,
     loaderVersion: FABRIC_LOADER_VERSION,
-    rendererVersion: VULKAN_RENDERER_VERSION
+    rendererVersion: ARGENTUM_RENDERER_VERSION
   };
 }
 
@@ -564,10 +591,30 @@ export function buildLaunchSpec({
   const args = [
     '-Djava.net.preferIPv4Stack=true',
     '-Duser.language=en',
+    '--add-exports=jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED',
+    '--add-opens=jdk.naming.dns/com.sun.jndi.dns=ALL-UNNAMED',
+    '--add-opens=java.base/java.nio=ALL-UNNAMED',
+    '--add-opens=java.base/sun.nio.ch=ALL-UNNAMED',
+    '--add-opens=java.base/java.lang=ALL-UNNAMED',
+    '--add-opens=java.base/java.util=ALL-UNNAMED',
+    '-XX:+UnlockExperimentalVMOptions',
     '-XX:+UseG1GC',
     '-XX:+ParallelRefProcEnabled',
-    '-XX:MaxGCPauseMillis=50',
-    '-XX:+UnlockExperimentalVMOptions',
+    /* 20 ms, not 50: a 50 ms budget lets G1 take pauses long enough to feel as
+       stutter in PvP. The rest is the usual G1 tuning for small-med heaps. */
+    '-XX:MaxGCPauseMillis=20',
+    '-XX:G1NewSizePercent=30',
+    '-XX:G1MaxNewSizePercent=40',
+    '-XX:G1HeapRegionSize=8M',
+    '-XX:G1ReservePercent=20',
+    '-XX:G1HeapWastePercent=5',
+    '-XX:G1MixedGCCountTarget=4',
+    '-XX:InitiatingHeapOccupancyPercent=15',
+    '-XX:G1MixedGCLiveThresholdPercent=90',
+    '-XX:G1RSetUpdatingPauseTimePercent=5',
+    '-XX:SurvivorRatio=32',
+    '-XX:MaxTenuringThreshold=1',
+    '-XX:+PerfDisableSharedMem',
     '-XX:+DisableExplicitGC',
     '-Dfabric.fixPackageAccess=true',
     `-Dfabric.gameVersion=${MC_VERSION}`,
@@ -582,7 +629,7 @@ export function buildLaunchSpec({
     classpath,
     MAIN_CLASS,
     '--username', String(username || 'Player'),
-    '--version', 'MixClient-Fabric-Vulkan',
+    '--version', 'MixClient-Fabric-Argentum',
     '--gameDir', gameDir,
     '--assetsDir', assetsDirPath,
     '--assetIndex', '1.8',
@@ -610,9 +657,9 @@ export function buildLaunchSpec({
 }
 
 export async function verify({ repair = false, signal, onProgress = () => {} } = {}) {
-  const report = { scope: 'Fabric Vulkan files', checked: 0, total: 0, repaired: 0, remaining: 0, unverified: 0, issues: [] };
+  const report = { scope: 'Fabric/Argentum runtime files', checked: 0, total: 0, repaired: 0, remaining: 0, unverified: 0, issues: [] };
   const allMaven = [...CLASSPATH_LIBRARIES, ...NATIVE_LIBRARIES];
-  report.total = 1 + allMaven.length + VULKAN_RUNTIME_MODS.length;
+  report.total = 1 + allMaven.length + FABRIC_RUNTIME_MODS.length;
 
   const java = await findJava25({ signal });
   report.checked += 1;
@@ -644,12 +691,12 @@ export async function verify({ repair = false, signal, onProgress = () => {} } =
       }
     }
     if (report.checked % 6 === 0 || report.checked === report.total) {
-      onProgress({ phase: 'forge', stage: 'verifying', done: report.checked, total: report.total, label: `Verified ${report.checked}/${report.total} Fabric Vulkan files` });
+      onProgress({ phase: 'forge', stage: 'verifying', done: report.checked, total: report.total, label: `Verified ${report.checked}/${report.total} Fabric/Argentum runtime files` });
     }
   }
 
   const rendererDir = rendererModsDir();
-  for (const mod of VULKAN_RUNTIME_MODS) {
+  for (const mod of FABRIC_RUNTIME_MODS) {
     signal?.throwIfAborted();
     report.checked += 1;
     const target = localFile(rendererDir, mod.file);
@@ -661,7 +708,7 @@ export async function verify({ repair = false, signal, onProgress = () => {} } =
       } else {
         report.remaining += 1;
         if (report.issues.length < 100) {
-          report.issues.push({ path: `Fabric/Vulkan/${mod.file}`, reason: 'Missing or SHA-512 mismatch.', repairable: true, fixed: false });
+          report.issues.push({ path: `Fabric/Argentum/${mod.file}`, reason: 'Missing or SHA-512 mismatch.', repairable: true, fixed: false });
         }
       }
     }
@@ -686,13 +733,13 @@ export async function verify({ repair = false, signal, onProgress = () => {} } =
 export function status() {
   const javaInstalled = fs.existsSync(javaExecutable(false)) && fs.existsSync(javaExecutable(true));
   const rendererDir = rendererModsDir();
-  const rendererReady = VULKAN_RUNTIME_MODS.every(mod => isValidZipJar(localFile(rendererDir, mod.file)));
+  const rendererReady = FABRIC_RUNTIME_MODS.every(mod => isValidZipJar(localFile(rendererDir, mod.file)));
   const loaderJar = localFile(libsDir(), 'net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar');
   return {
     installed: javaInstalled && rendererReady && isValidZipJar(loaderJar),
     java25Ready: javaInstalled,
     loaderVersion: FABRIC_LOADER_VERSION,
-    renderer: 'vulkan',
-    rendererVersion: VULKAN_RENDERER_VERSION
+    renderer: 'argentum-opengl',
+    rendererVersion: ARGENTUM_RENDERER_VERSION
   };
 }

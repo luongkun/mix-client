@@ -308,7 +308,7 @@ export default function ModsView({
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-3">Minecraft</span>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-accent/25 bg-accent-soft px-2 py-0.5 text-[11.5px] font-semibold text-accent-text">
               <Package size={11.5} aria-hidden="true" />
-              1.8.9 · {loader === 'fabric' ? 'Fabric (Vulkan)' : 'Forge'}
+              1.8.9 · {loader === 'fabric' ? 'Fabric · Argentum/OpenGL' : 'Forge'}
             </span>
           </div>
         </div>
@@ -389,7 +389,7 @@ export default function ModsView({
 
         {loader === 'fabric' ? (
           <p className="mb-3 rounded-xl border border-accent/25 bg-accent-soft px-3.5 py-2.5 text-[11.5px] leading-snug text-ink-2">
-            Fabric (Vulkan) loads Astatine, Pylon, Fabric Language Kotlin, OSL and SoundFix automatically. Extra Fabric / Ornithe 1.8.9 mods you add here live separately in <code className="text-ink">mods-fabric/</code>.
+            Fabric/Ornithe uses the Argentum OpenGL renderer. The launcher installs its managed runtime mods automatically; extra Fabric / Ornithe 1.8.9 mods you add here live separately in <code className="text-ink">mods-fabric/</code>.
           </p>
         ) : null}
 
