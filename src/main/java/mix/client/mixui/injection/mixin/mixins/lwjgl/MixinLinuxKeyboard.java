@@ -1,5 +1,7 @@
 package mix.client.mixui.injection.mixin.mixins.lwjgl;
 
+import java.lang.reflect.Method;
+
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Overwrite;
@@ -29,7 +31,26 @@ public class MixinLinuxKeyboard {
 				keysym = toUpper(keysym);
 		}
 		
-		return MixinLinuxKeycodes.mapKeySymToLWJGLKeyCode(keysym);
+		return mapKeySymToLWJGLKeyCode(keysym);
+	}
+
+	/* LinuxKeycodes is package-private, so the mapping goes through one cached
+	   reflective handle instead of a Mixin invoker interface: with Mixin
+	   0.7.11 that interface gets loaded as a plain class before its target is
+	   conformed and the game dies on the first keyboard event. */
+	private static Method mapKeySymMethod;
+
+	private static int mapKeySymToLWJGLKeyCode(long keysym) {
+		try {
+			if (mapKeySymMethod == null) {
+				mapKeySymMethod = Class.forName("org.lwjgl.opengl.LinuxKeycodes")
+						.getMethod("mapKeySymToLWJGLKeyCode", long.class);
+				mapKeySymMethod.setAccessible(true);
+			}
+			return (Integer) mapKeySymMethod.invoke(null, keysym);
+		} catch (Exception e) {
+			throw new RuntimeException("Failed to map keysym " + keysym, e);
+		}
 	}
 
 	@Shadow

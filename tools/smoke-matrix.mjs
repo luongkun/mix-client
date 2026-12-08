@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
+import os from 'node:os';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'build/dist');
@@ -14,7 +15,13 @@ const isolated = options.includes('--isolated');
 if (options.some(option => !['--mainmenu', '--isolated'].includes(option))) throw new Error('Usage: smoke-matrix.mjs [--mainmenu] [--isolated]');
 const output = path.join(root, 'build/smoke', new Date().toISOString().replace(/[:.]/g, '-')
   + (mainmenuOnly ? '-mainmenu' : '') + (isolated ? '-isolated' : ''));
-const data = path.join(process.env.APPDATA || process.env.HOME || root, '.mixclient');
+/* Same data-dir resolution as GameLauncher.findDataDir, so the log this
+   script reads is the log the launcher jar actually wrote. */
+const data = process.env.MIXCLIENT_DATA_HOME
+  ? path.join(process.env.MIXCLIENT_DATA_HOME, '.mixclient')
+  : process.platform === 'linux'
+    ? path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'mixclient')
+    : path.join(process.env.APPDATA || process.env.HOME || root, '.mixclient');
 fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(path.join(output, 'build.json'), JSON.stringify({
   startedAt: new Date().toISOString(),
@@ -123,7 +130,7 @@ for (const [mode, flag, logName] of modes) {
   /* The default sequence checks all four Spotify HUD modes (card/island/adapt/lyric).
      The marker is only printed after every geometry and lyric assertion passed. */
   const spotifyModesVerified = mainmenuOnly
-    || /\[uicapture\] Spotify modes verified card=true island=true adapt=true lyric=true lyricLines=3/.test(gameLog);
+    || /\[uicapture\] Spotify modes verified card=true island=true both=true lyric=true/.test(gameLog);
   const passed = code === 0 && !timedOut && !spawnError
     && gameLog.includes('[MixClient] MIXCLIENT_SMOKE_OK')
     && !gameLog.includes('MIXCLIENT_SMOKE_FAIL')
