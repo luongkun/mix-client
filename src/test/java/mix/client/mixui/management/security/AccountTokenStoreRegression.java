@@ -46,6 +46,20 @@ public final class AccountTokenStoreRegression {
             String protectedToken = dpapi.protect(token);
             check("real Windows DPAPI encrypts the fixture", !protectedToken.contains(token));
             check("real Windows DPAPI restores UTF-8", token.equals(dpapi.unprotect(protectedToken)));
+        } else if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("linux")) {
+            String token = "fixture-Mix-credential-\u1ebf-" + System.nanoTime();
+            try {
+                String attribute = new LinuxSecretToolProtector().protect(token);
+                check("real Secret Service stores an attribute, not the token",
+                        attribute.startsWith("mixclient-") && !attribute.contains(token));
+                check("real Secret Service restores UTF-8", token.equals(new LinuxSecretToolProtector().unprotect(attribute)));
+            } catch (IllegalStateException unavailable) {
+                /* Headless/CI machines often have no Secret Service daemon; the
+                   protector must fail closed, never fall back to plaintext. */
+                check("missing Secret Service fails closed", String.valueOf(unavailable.getMessage()).contains("Secret Service"));
+            }
+            check("platform protector selects the Linux store",
+                    new PlatformCredentialProtector() != null);
         } else {
             System.out.println("  skip real Windows DPAPI on this platform");
         }

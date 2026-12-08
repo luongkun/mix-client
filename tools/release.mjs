@@ -14,9 +14,12 @@ const receiptPath = path.join(root, 'build', 'release-receipt.json');
 const bakedConfig = path.join(desktop, 'electron', 'update-config.json');
 const flags = new Set(process.argv.slice(2));
 for (const flag of flags) {
-  if (!['--offline', '--prepare-only', '--dir', '--portable', '--no-updates'].includes(flag)) {
+  if (!['--offline', '--prepare-only', '--dir', '--portable', '--linux', '--no-updates'].includes(flag)) {
     throw new Error(`Unknown release option: ${flag}`);
   }
+}
+if (flags.has('--linux') && flags.has('--portable')) {
+  throw new Error('--portable is a Windows-only package format. Linux packages use AppImage or deb.');
 }
 const source = releaseUpdateSource({ url: process.env.MIXCLIENT_UPDATE_URL, disabled: flags.has('--no-updates') });
 function run(command, args, cwd) {
@@ -72,7 +75,9 @@ const runtime = {
   bridgeSha256: crypto.createHash('sha256').update(fs.readFileSync(requireFile('MixClient-Launcher.jar'))).digest('hex')
 };
 const javaDir = path.join(desktop, 'jre');
-if (fs.existsSync(javaDir)) runtime.jreSha256 = crypto.createHash('sha256').update(JSON.stringify(inventory(javaDir))).digest('hex');
+if (fs.existsSync(path.join(javaDir, 'bin', 'java.exe')) || fs.existsSync(path.join(javaDir, 'bin', 'java'))) {
+  runtime.jreSha256 = crypto.createHash('sha256').update(JSON.stringify(inventory(javaDir))).digest('hex');
+}
 fs.writeFileSync(path.join(root, 'build/release-runtime.json'), JSON.stringify(runtime, null, 2) + '\n');
 const receipt = { clientVersion: metadata.version, launcherVersion, updateUrl: updateUrl || null,
   updatesDisabled: source.disabled, runtime,
@@ -81,12 +86,29 @@ fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n');
 console.log(`Release prepared: client ${metadata.version}, launcher ${launcherVersion}`);
 console.log(updateUrl ? `Update source baked in: ${updateUrl}` : 'Updates explicitly disabled for this package (--no-updates).');
 if (!flags.has('--prepare-only')) {
-  if (process.platform !== 'win32') throw new Error('Windows packaging requires Windows. Use --prepare-only here.');
-  if (!fs.existsSync(path.join(desktop, 'jre/bin/java.exe'))) throw new Error('Missing bundled JRE: launcher-desktop/jre/bin/java.exe');
   const output = path.join(desktop, 'release', `${launcherVersion}-${crypto.randomUUID()}`);
-  run(process.execPath, [path.join(desktop, 'node_modules/electron-builder/cli.js'), '--win',
-    ...(flags.has('--dir') || flags.has('--portable') ? ['--dir'] : ['nsis']), `-c.directories.output=${output}`], desktop);
-  if (flags.has('--portable')) {
+  const builder = path.join(desktop, 'node_modules/electron-builder/cli.js');
+  const target = flags.has('--linux') || process.platform === 'linux' ? 'linux' : process.platform === 'win32' ? 'win' : null;
+  if (target === 'linux') {
+    if (process.platform !== 'linux') throw new Error('Linux packaging requires a Linux host.');
+    /* extraResources expects the folder to exist; a Linux JRE 8 placed at
+       launcher-desktop/jre is bundled when present, otherwise the package
+       relies on a system Java 8 x64 picked up at first launch. */
+    fs.mkdirSync(javaDir, { recursive: true });
+    if (!fs.existsSync(path.join(javaDir, 'bin', 'java'))) {
+      console.log('Warning: no bundled Linux JRE in launcher-desktop/jre; the package will require a system Java 8 x64.');
+    }
+    run(process.execPath, [builder, '--linux', ...(flags.has('--dir') ? ['--dir'] : []),
+      `-c.directories.output=${output}`], desktop);
+    console.log(`Linux packages ready: ${output}`);
+  } else if (target === 'win') {
+    if (!fs.existsSync(path.join(desktop, 'jre/bin/java.exe'))) throw new Error('Missing bundled JRE: launcher-desktop/jre/bin/java.exe');
+    run(process.execPath, [builder, '--win',
+      ...(flags.has('--dir') || flags.has('--portable') ? ['--dir'] : ['nsis']), `-c.directories.output=${output}`], desktop);
+  } else {
+    throw new Error('Linux packaging requires Linux. On other platforms use --prepare-only or build on the target OS.');
+  }
+  if (target === 'win' && flags.has('--portable')) {
     const unpacked = path.join(output, 'win-unpacked');
     fs.writeFileSync(path.join(unpacked, 'portable.json'), JSON.stringify({ format: 'mixclient-portable', version: 1, dataDir: 'data' }, null, 2));
     fs.writeFileSync(path.join(unpacked, 'PORTABLE-README.txt'), 'Mix Client portable folder\r\n\r\nRun MixClient.exe. Keep this entire folder together.\r\nLauncher, Minecraft files, profiles, mods and saves are stored in data/ next to the executable.\r\nNo data is imported from an installed launcher. Java 8 x64 is bundled.\r\nTo move to another machine, copy the folder. Microsoft sessions are OS-protected: sign in again on the destination.\r\nThis is a test build, not a published release.\r\n');
@@ -94,5 +116,5 @@ if (!flags.has('--prepare-only')) {
     fs.writeFileSync(path.join(root, 'build/portable/latest.json'), JSON.stringify({ ...receipt, directory: unpacked }, null, 2));
     console.log(`Portable folder ready: ${unpacked}`);
   }
-  console.log(`Windows package ready: ${output}`);
+  if (target === 'win') console.log(`Windows package ready: ${output}`);
 }

@@ -7,6 +7,7 @@ import mix.client.mixui.Mix;
 import mix.client.mixui.management.download.file.DownloadFile;
 import mix.client.mixui.management.download.file.DownloadZipFile;
 import mix.client.mixui.management.file.FileManager;
+import mix.client.mixui.management.music.ytdlp.Ytdlp;
 import mix.client.mixui.logger.MixLogger;
 import mix.client.mixui.utils.Multithreading;
 import mix.client.mixui.utils.file.FileUtils;
@@ -34,8 +35,12 @@ public class DownloadManager {
 		String cefUrl = System.getProperty("mixclient.cefUrl", "");
 		
 		if(!ytdlpUrl.isEmpty()) {
+			boolean windows = Ytdlp.isWindows();
+			/* The Windows build has a known size. Linux/macOS binaries come from
+			   yt-dlp releases whose size moves every version, so there the check
+			   is "present and non-empty" (size 0) instead of an exact byte count. */
 			downloadFiles.add(new DownloadFile(ytdlpUrl,
-					"ytdlp.exe", new File(fileManager.getExternalDir(), "ytdlp"), 13947126));
+					Ytdlp.binaryName(), new File(fileManager.getExternalDir(), "ytdlp"), windows ? 13947126 : 0));
 		}
 		if(!ffmpegUrl.isEmpty()) {
 			downloadFiles.add(new DownloadZipFile(ffmpegUrl,
@@ -70,11 +75,14 @@ public class DownloadManager {
 					outputFile.delete();
 				}
 			} else {
-				
+
 				File outputFile = new File(df.getOutputDir(), df.getFileName());
-				
-				if(outputFile.length() != df.getSize()) {
+
+				if(!isComplete(df)) {
 					HttpUtils.downloadFile(df.getUrl(), outputFile);
+					if(!Ytdlp.isWindows()) {
+						outputFile.setExecutable(true);
+					}
 				}
 			}
 		}
@@ -95,9 +103,8 @@ public class DownloadManager {
 				DownloadZipFile dzf = (DownloadZipFile) df;
 				complete = FileUtils.getDirectorySize(dzf.getOutputDir()) == dzf.getUnzippedSize();
 			} else {
-				
-				File outputFile = new File(df.getOutputDir(), df.getFileName());
-				complete = outputFile.length() == df.getSize();
+
+				complete = isComplete(df);
 			}
 			
 			if(!complete) {
@@ -111,6 +118,14 @@ public class DownloadManager {
 		}
 		
 		downloaded = true;
+	}
+
+	/* A size of 0 means the upstream artifact size is not pinned (see the
+	   yt-dlp entry above): any non-empty file counts as downloaded. */
+	private boolean isComplete(DownloadFile df) {
+
+		File outputFile = new File(df.getOutputDir(), df.getFileName());
+		return df.getSize() > 0 ? outputFile.length() == df.getSize() : outputFile.length() > 0;
 	}
 
 	public boolean isDownloaded() {

@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.google.gson.JsonObject;
@@ -248,6 +249,13 @@ public final class SystemMediaBridge {
     }
 
     public synchronized void start() {
+        /* SMTC and its PowerShell bridge exist only on Windows. Elsewhere the
+           bridge object still exists (the media card reads it as an empty
+           snapshot, and smoke fixtures install a fake one), it just never
+           spawns a process. */
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) {
+            return;
+        }
         if (running.get() || isAlive()) {
             return;
         }

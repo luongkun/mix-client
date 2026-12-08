@@ -4,6 +4,7 @@
   "version": "1.9.21",
   "description": "Mix Client desktop launcher",
   "author": "Mix Client",
+  "homepage": "https://github.com/luongkun/mix-client",
   "type": "module",
   "main": "electron/main.js",
   "scripts": {
@@ -14,6 +15,8 @@
     "icon": "powershell -NoProfile -ExecutionPolicy Bypass -File build/make-icon.ps1",
     "pack": "node ../tools/release.mjs --dir",
     "pack:portable": "node ../tools/release.mjs --portable",
+    "dist:linux": "node ../tools/release.mjs --linux",
+    "pack:linux:dir": "node ../tools/release.mjs --linux --dir",
     "dist:win": "node ../tools/release.mjs",
     "release:prepare": "node ../tools/release.mjs --prepare-only",
     "release:github": "node ../tools/publish-github-release.mjs",
@@ -23,7 +26,7 @@
     "test:packaged": "node ../tools/regression/packaged.mjs",
     "test:performance": "node ../tools/menu-performance.mjs",
     "test:updater": "node ../tools/update-test/run.mjs && node ../tools/update-test/launcher-handoff.mjs && node ../tools/update-test/installer-handoff.mjs",
-    "test:regression": "node --experimental-vm-modules --test ../tools/regression/launcher.test.mjs ../tools/regression/storage.test.mjs ../tools/regression/profiles.test.mjs ../tools/regression/updates.test.mjs ../tools/regression/update-session.test.mjs ../tools/regression/runtime.test.mjs ../tools/regression/downloads.test.mjs ../tools/regression/installation.test.mjs ../tools/regression/backups.test.mjs ../tools/regression/profile-service.test.mjs ../tools/regression/compatibility.test.mjs ../tools/regression/portable.test.mjs ../tools/regression/servers.test.mjs ../tools/regression/modrinth.test.mjs",
+    "test:regression": "node --experimental-vm-modules --test ../tools/regression/launcher.test.mjs ../tools/regression/storage.test.mjs ../tools/regression/profiles.test.mjs ../tools/regression/updates.test.mjs ../tools/regression/update-session.test.mjs ../tools/regression/runtime.test.mjs ../tools/regression/downloads.test.mjs ../tools/regression/installation.test.mjs ../tools/regression/backups.test.mjs ../tools/regression/profile-service.test.mjs ../tools/regression/compatibility.test.mjs ../tools/regression/portable.test.mjs ../tools/regression/servers.test.mjs ../tools/regression/modrinth.test.mjs ../tools/regression/cosmetics.test.mjs",
     "manifest": "node ../tools/make-update-manifest.mjs"
   },
   "dependencies": {},
@@ -60,15 +63,17 @@
         "to": "dist"
       },
       {
-        "from": "jre",
-        "to": "jre"
-      },
-      {
         "from": "../build/release-runtime.json",
         "to": "update-runtime.json"
       }
     ],
     "win": {
+      "extraResources": [
+        {
+          "from": "jre",
+          "to": "jre"
+        }
+      ],
       "target": [
         {
           "target": "nsis",
@@ -81,6 +86,23 @@
       "executableName": "MixClient",
       "signAndEditExecutable": false,
       "artifactName": "MixClient-Setup-${version}.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Game",
+      "maintainer": "Mix Client Maintainers",
+      "icon": "build/icon.png",
+      "executableName": "MixClient",
+      "artifactName": "MixClient-${version}-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "jre",
+          "to": "jre"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,

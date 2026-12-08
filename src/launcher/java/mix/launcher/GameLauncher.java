@@ -151,7 +151,7 @@ public final class GameLauncher {
             throw new IllegalStateException("Missing notch client jar: " + notchClientJar + " (run gradlew dist)");
         }
 
-        File dataDir = new File(findAppData(), ".mixclient");
+        File dataDir = findDataDir();
         File nativesDir = config.nativesDir != null ? config.nativesDir : new File(dataDir, "natives");
         File logsDir = new File(dataDir, "logs");
         /* Mix Client plays in its own game folder — like the other clients do —
@@ -206,8 +206,9 @@ public final class GameLauncher {
                 String name = library.get("name").getAsString();
                 if (library.has("natives")) {
                     JsonObject natives = library.getAsJsonObject("natives");
-                    if (natives.has("windows")) {
-                        String classifier = natives.get("windows").getAsString()
+                    String nativePlatform = platformKey();
+                    if (natives.has(nativePlatform)) {
+                        String classifier = natives.get(nativePlatform).getAsString()
                                 .replace("${arch}", System.getProperty("os.arch").contains("64") ? "64" : "32");
                         File nativeJar = resolveLibrary(libraryRoots, name, classifier);
                         if (nativeJar != null) {
@@ -244,7 +245,7 @@ public final class GameLauncher {
                separate directories so neither load path can pick up the other's
                binary, and put both on java.library.path. */
             File lwjgl3Dir = new File(nativesDir, "lwjgl3");
-            extractNativesFlattened(lwjgl3Natives, lwjgl3Dir, log);
+            extractNativesFlattened(lwjgl3Natives, lwjgl3Dir, platformKey(), nativeArchKey(), log);
             lwjgl3NativesDir = lwjgl3Dir;
         }
 
@@ -714,7 +715,8 @@ public final class GameLauncher {
      * {@code <os>/<arch>/...} prefix lwjgl3 uses, so that
      * {@code -Djava.library.path=destination} can find them.
      */
-    private static void extractNativesFlattened(File jar, File destination, Consumer<String> log) throws Exception {
+    private static void extractNativesFlattened(File jar, File destination, String platform, String arch,
+            Consumer<String> log) throws Exception {
         if (!destination.isDirectory() && !destination.mkdirs() && !destination.isDirectory()) {
             throw new IOException("Could not create " + destination);
         }
@@ -727,6 +729,9 @@ public final class GameLauncher {
                     continue;
                 }
                 String name = entry.getName();
+                if (!name.startsWith(platform + "/" + arch + "/")) {
+                    continue;
+                }
                 if (!(name.endsWith(".dll") || name.endsWith(".so")
                         || name.endsWith(".jnilib") || name.endsWith(".dylib"))) {
                     continue;
@@ -834,8 +839,7 @@ public final class GameLauncher {
         }
         JsonArray rules = library.getAsJsonArray("rules");
         boolean allowed = false;
-        String osName = System.getProperty("os.name").toLowerCase();
-        String os = osName.contains("win") ? "windows" : osName.contains("mac") ? "osx" : "linux";
+        String os = platformKey();
         for (JsonElement element : rules) {
             JsonObject rule = element.getAsJsonObject();
             boolean applies = true;
@@ -859,6 +863,16 @@ public final class GameLauncher {
             }
         }
         return allowed;
+    }
+
+    private static String platformKey() {
+        String osName = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        return osName.contains("win") ? "windows" : osName.contains("mac") ? "osx" : "linux";
+    }
+
+    private static String nativeArchKey() {
+        String arch = System.getProperty("os.arch", "").toLowerCase(java.util.Locale.ROOT);
+        return arch.contains("64") || arch.equals("aarch64") ? "x64" : "x86";
     }
 
     /* One-time move of options out of the shared .minecraft. Saves and resource
@@ -974,6 +988,16 @@ public final class GameLauncher {
     }
 
     public static File findDataDir() {
+        if (System.getenv("MIXCLIENT_DATA_HOME") != null && !System.getenv("MIXCLIENT_DATA_HOME").trim().isEmpty()) {
+            return new File(System.getenv("MIXCLIENT_DATA_HOME"), ".mixclient");
+        }
+        if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("linux")) {
+            String xdg = System.getenv("XDG_DATA_HOME");
+            if (xdg == null || xdg.trim().isEmpty()) {
+                xdg = new File(System.getProperty("user.home"), ".local/share").getAbsolutePath();
+            }
+            return new File(xdg, "mixclient");
+        }
         return new File(findAppData(), ".mixclient");
     }
 
@@ -992,12 +1016,17 @@ public final class GameLauncher {
         if (javaHome != null && isJava8(javaHome)) {
             return javaExecutable(javaHome);
         }
-        File[] roots = {
+        List<File> roots = new ArrayList<File>(Arrays.asList(
                 new File("C:/Program Files/Java"),
                 new File("C:/Program Files/Eclipse Adoptium"),
                 new File("C:/Program Files/AdoptOpenJDK"),
-                new File("C:/Program Files (x86)/Java")
-        };
+                new File("C:/Program Files (x86)/Java")));
+        String osName = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        if (!osName.contains("win")) {
+            roots.add(new File("/usr/lib/jvm"));
+            roots.add(new File("/opt/java"));
+            roots.add(new File(System.getProperty("user.home"), ".sdkman/candidates/java"));
+        }
         for (File root : roots) {
             File[] children = root.listFiles(File::isDirectory);
             if (children == null) {

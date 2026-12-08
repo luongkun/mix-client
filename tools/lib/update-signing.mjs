@@ -11,19 +11,27 @@
    written, so neither side has to re-serialise JSON to agree on the bytes. The
    public key is compiled into launcher-desktop/electron/update.js; the private
    key lives outside the repository, by default in
-   %APPDATA%\.mixclient\signing\mixclient-update-ed25519.pem. */
+   %APPDATA%\.mixclient\signing\mixclient-update-ed25519.pem on Windows and in
+   $XDG_DATA_HOME/mixclient/signing/ on Linux. */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const DEFAULT_KEY_FILE = path.join(
-  process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
-  '.mixclient',
-  'signing',
-  'mixclient-update-ed25519.pem'
-);
+function defaultKeyDir() {
+  if (process.env.MIXCLIENT_DATA_HOME) {
+    return path.join(process.env.MIXCLIENT_DATA_HOME, '.mixclient', 'signing');
+  }
+  if (process.platform === 'linux') {
+    return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'),
+      'mixclient', 'signing');
+  }
+  return path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
+    '.mixclient', 'signing');
+}
+
+export const DEFAULT_KEY_FILE = path.join(defaultKeyDir(), 'mixclient-update-ed25519.pem');
 
 /* --sign-key wins, then MIXCLIENT_UPDATE_KEY, then the default file. Returns
    '' when nothing is configured. */

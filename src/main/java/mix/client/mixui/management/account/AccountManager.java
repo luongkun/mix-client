@@ -196,7 +196,7 @@ public class AccountManager {
 			if (tokenStore.hasWarning() && !credentialWarningShown && Mix.getInstance().getNotificationManager() != null) {
 				credentialWarningShown = true;
 				Mix.getInstance().getNotificationManager().post("Account storage",
-						"Windows credential protection is unavailable. New sign-ins last for this game session only.", NotificationType.ERROR);
+						"OS credential protection is unavailable. New sign-ins last for this game session only.", NotificationType.ERROR);
 			}
 		} catch (Exception e) {
 			MixLogger.error("Failed to save account", e);

@@ -33,12 +33,15 @@ export function runtimeIdentity(resources, electronVersion = process.versions.el
 }
 
 /** A portable folder must never be silently converted into an installed app. */
-export function launcherDelivery(launcher, { packaged, portable, platform = process.platform, runtime = {} } = {}) {
+export function launcherDelivery(launcher, { packaged, portable, platform = process.platform, runtime = {}, canReplace = true } = {}) {
   if (!launcher || !packaged) return { kind: 'none', message: 'Launcher updates require a packaged application.' };
   const compatible = !launcher.runtime || Object.entries(launcher.runtime).every(([key, value]) => runtime[key] === value);
   const installer = Boolean(launcher.installer) && platform === 'win32' && !portable;
   if (installer && (launcher.mode === 'installer' || !compatible || !launcher.files.length)) return { kind: 'installer' };
-  if (compatible && launcher.files.length) return { kind: 'asar' };
+  if (compatible && launcher.files.length && canReplace) return { kind: 'asar' };
+  if (platform === 'linux' && !canReplace) {
+    return { kind: 'manual', message: 'Install the newer Linux package manually; this installation folder is read-only.' };
+  }
   return { kind: 'manual', message: portable
     ? 'This release changes the bundled runtime. Download a new portable folder; your current portable data has not been changed.'
     : 'This release needs a full installer for its bundled runtime. Download the new installer to update the launcher.' };

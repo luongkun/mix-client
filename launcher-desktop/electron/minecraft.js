@@ -17,12 +17,16 @@ export function appDataDir() {
 }
 
 export function minecraftDir() {
+  if (process.env.MIXCLIENT_DATA_HOME) return path.join(process.env.MIXCLIENT_DATA_HOME, '.minecraft');
   const appdata = path.join(appDataDir(), '.minecraft');
-  if (process.env.MIXCLIENT_DATA_HOME) return appdata;
   return fs.existsSync(appdata) ? appdata : path.join(os.homedir(), '.minecraft');
 }
 
 export function dataDir() {
+  if (process.env.MIXCLIENT_DATA_HOME) return path.join(process.env.MIXCLIENT_DATA_HOME, '.mixclient');
+  if (process.platform === 'linux') {
+    return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'mixclient');
+  }
   return path.join(appDataDir(), '.mixclient');
 }
 

@@ -23,7 +23,7 @@ public final class AccountTokenStore {
     }
 
     public AccountTokenStore(Consumer<String> warning) {
-        this(new WindowsDpapiProtector(), warning);
+        this(new PlatformCredentialProtector(), warning);
     }
 
     public AccountTokenStore(Protector protector, Consumer<String> warning) {

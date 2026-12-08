@@ -6,7 +6,7 @@ import test from 'node:test';
 import { createLaunchCenter } from '../../launcher-desktop/electron/launch-center.js';
 import { createRedactor, diagnose } from '../../launcher-desktop/electron/diagnostics.js';
 import { createLogTail, readRecentCrashLogs } from '../../launcher-desktop/electron/log-tail.js';
-import { inspectJava } from '../../launcher-desktop/electron/java-runtime.js';
+import { bundledJavaHome, inspectJava, resolveJavaExecutable } from '../../launcher-desktop/electron/java-runtime.js';
 
 function work(t) {
   const parent = path.join(os.tmpdir(), 'opencode');
@@ -152,6 +152,30 @@ test('Java runtime preflight probes the selected real executable and rejects inv
   assert.match(result.version, /^(1\.8\.|8\.)/);
   assert.match(result.arch, /amd64|x86_64|x64/i);
   await assert.rejects(inspectJava(path.join(os.tmpdir(), 'mix-no-such-java-executable')), /not found or unavailable/);
+});
+
+test('bundled Java resolution prefers the settings path, then the bundled JRE, then JAVA_HOME', t => {
+  const resources = path.join(work(t), 'resources');
+  const jreHome = path.join(resources, 'jre');
+  const linuxJava = path.join(jreHome, 'bin', 'java');
+  const windowsJava = path.join(jreHome, 'bin', 'javaw.exe');
+  const only = (...names) => candidate => names.includes(candidate);
+
+  assert.equal(bundledJavaHome(resources, 'linux', only(linuxJava)), jreHome);
+  assert.equal(bundledJavaHome(resources, 'win32', only(windowsJava)), jreHome);
+  assert.equal(bundledJavaHome(resources, 'linux', () => false), null);
+  assert.equal(bundledJavaHome(null, 'linux', () => true), null);
+
+  assert.equal(resolveJavaExecutable({ configured: '/opt/custom/bin/java', resourcesPath: resources,
+    platform: 'linux', existsSync: only(linuxJava) }), '/opt/custom/bin/java');
+  assert.equal(resolveJavaExecutable({ configured: 'java', resourcesPath: resources,
+    platform: 'linux', existsSync: only(linuxJava) }), linuxJava);
+  assert.equal(resolveJavaExecutable({ configured: '', resourcesPath: resources, platform: 'win32',
+    existsSync: only(windowsJava) }), windowsJava);
+  assert.equal(resolveJavaExecutable({ configured: '', resourcesPath: resources, javaHome: '/opt/jdk8',
+    platform: 'linux', existsSync: only('/opt/jdk8/bin/java') }), '/opt/jdk8/bin/java');
+  assert.equal(resolveJavaExecutable({ configured: '', resourcesPath: null, javaHome: null,
+    platform: 'linux', existsSync: () => false }), 'java');
 });
 
 test('native crash evidence only reads new bounded reports, never unrelated personal files', async t => {

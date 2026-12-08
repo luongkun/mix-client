@@ -180,6 +180,20 @@ test('installer delivery respects runtime compatibility and never silently insta
   assert.equal(launcherDelivery(launcher, { ...installed, packaged: false }).kind, 'none');
 });
 
+test('Linux delivery falls back to a manual package update when the install folder is read-only', () => {
+  const launcher = { files: [{ path: 'app.asar' }] };
+  const readOnly = launcherDelivery(launcher, { packaged: true, platform: 'linux', canReplace: false });
+  assert.equal(readOnly.kind, 'manual');
+  assert.match(readOnly.message, /Linux package/);
+  assert.equal(launcherDelivery(launcher, { packaged: true, platform: 'linux', canReplace: true }).kind, 'asar');
+  assert.equal(launcherDelivery({ ...launcher, runtime: { electron: '2.0.0' } },
+    { packaged: true, platform: 'linux', canReplace: false, runtime: { electron: '1.0.0' } }).kind, 'manual');
+  const windows = launcherDelivery({ ...launcher, installer: null },
+    { packaged: true, platform: 'win32', canReplace: false });
+  assert.equal(windows.kind, 'manual');
+  assert.doesNotMatch(windows.message, /Linux/);
+});
+
 test('failed ASAR staging preserves the previously verified pending build', async t => {
   const dir = workDir(t);
   const f = await feed(t);

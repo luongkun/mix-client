@@ -4,6 +4,29 @@ import path from 'node:path';
 
 const cache = new Map();
 
+export function bundledJavaHome(resourcesPath, platform = process.platform, existsSync = fs.existsSync) {
+  if (!resourcesPath) return null;
+  const home = path.join(resourcesPath, 'jre');
+  const executable = platform === 'win32' ? 'javaw.exe' : 'java';
+  return existsSync(path.join(home, 'bin', executable)) ? home : null;
+}
+
+export function resolveJavaExecutable({ configured, resourcesPath, javaHome = process.env.JAVA_HOME,
+  platform = process.platform, existsSync = fs.existsSync } = {}) {
+  const custom = typeof configured === 'string' && configured.trim() !== '' && configured !== 'java'
+    ? configured
+    : null;
+  if (custom) return custom;
+
+  const executable = platform === 'win32' ? 'javaw.exe' : 'java';
+  const bundled = bundledJavaHome(resourcesPath, platform, existsSync);
+  if (bundled) return path.join(bundled, 'bin', executable);
+
+  const fromHome = javaHome ? path.join(javaHome, 'bin', executable) : null;
+  if (fromHome && existsSync(fromHome)) return fromHome;
+  return 'java';
+}
+
 export async function inspectJava(executable, { signal, timeoutMs = 10000 } = {}) {
   signal?.throwIfAborted();
   const consoleJava = /javaw\.exe$/i.test(executable) ? executable.replace(/javaw\.exe$/i, 'java.exe') : executable;

@@ -367,17 +367,24 @@ public class AvatarManager {
 	}
 
 	private static File getLauncherSkinFile(String name) {
-
-		String appData = System.getenv("APPDATA");
-
-		if(appData == null || appData.length() == 0) {
-			return null;
-		}
-
-		File file = new File(appData,
-				"mixclient-launcher/skin-cache/" + name.toLowerCase(Locale.ROOT) + ".png");
+		File file = new File(launcherDataDir(), "skin-cache/" + name.toLowerCase(Locale.ROOT) + ".png");
 
 		return isUsable(file) ? file : null;
+	}
+
+	private static File launcherDataDir() {
+		String launcherData = System.getenv("MIXCLIENT_LAUNCHER_DATA");
+		if (launcherData != null && !launcherData.isEmpty()) return new File(launcherData);
+		String override = System.getenv("MIXCLIENT_DATA_HOME");
+		if (override != null && !override.isEmpty()) return new File(override, "launcher");
+		String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+		if (os.contains("linux")) {
+			String xdg = System.getenv("XDG_CONFIG_HOME");
+			if (xdg == null || xdg.isEmpty()) xdg = new File(System.getProperty("user.home"), ".config").getAbsolutePath();
+			return new File(xdg, "mixclient-launcher");
+		}
+		String appData = System.getenv("APPDATA");
+		return appData == null || appData.isEmpty() ? new File(System.getProperty("user.home"), ".config/mixclient-launcher") : new File(appData, "mixclient-launcher");
 	}
 
 	private static UUID parseUuid(String uuidString) {

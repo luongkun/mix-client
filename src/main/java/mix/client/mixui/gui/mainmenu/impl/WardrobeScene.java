@@ -1915,11 +1915,21 @@ public class WardrobeScene extends MainMenuScene {
     }
 
     private static File launcherSkin(String name) {
-        String appData = System.getenv("APPDATA");
-        if (appData == null || appData.length() == 0) {
-            return null;
+        String override = System.getenv("MIXCLIENT_DATA_HOME");
+        File root;
+        String launcherData = System.getenv("MIXCLIENT_LAUNCHER_DATA");
+        if (launcherData != null && !launcherData.isEmpty()) root = new File(launcherData);
+        else if (override != null && !override.isEmpty()) root = new File(override, "launcher");
+        else if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux")) {
+            String xdg = System.getenv("XDG_CONFIG_HOME");
+            if (xdg == null || xdg.isEmpty()) xdg = new File(System.getProperty("user.home"), ".config").getAbsolutePath();
+            root = new File(xdg, "mixclient-launcher");
+        } else {
+            String appData = System.getenv("APPDATA");
+            if (appData == null || appData.isEmpty()) return null;
+            root = new File(appData, "mixclient-launcher");
         }
-        File file = new File(appData, "mixclient-launcher/skin-cache/"
+        File file = new File(root, "skin-cache/"
                 + name.toLowerCase(Locale.ROOT) + ".png");
         return isSkinFile(file) ? file : null;
     }

@@ -37,6 +37,24 @@ npm run app
 `VITE_DEV_SERVER_URL=http://localhost:5183` rồi chạy `npm start` ở terminal khác.
 Không chạy build/remap đồng thời với smoke test hoặc game đang dùng `build/dist`.
 
+## Linux
+
+Trên Linux, client/launcher dùng cùng layout dữ liệu, chỉ khác thư mục gốc:
+
+- Dữ liệu game: `$XDG_DATA_HOME/mixclient` (mặc định `~/.local/share/mixclient`);
+  `MIXCLIENT_DATA_HOME` vẫn ghi đè trên cả hai nền tảng (`<home>/.mixclient` cùng
+  `<home>/.minecraft`). Cấu hình Electron: `~/.config/mixclient-launcher`.
+- Token tài khoản đăng nhập trong game đi qua Secret Service (`secret-tool`/
+  libsecret) thay DPAPI; không có Secret Service thì session chỉ sống trong
+  phiên chạy, như khi DPAPI không khả dụng trên Windows.
+- Build/smoke: `./gradlew dist --no-parallel --max-workers=1` (cần JDK 8) và
+  `node tools/smoke-matrix.mjs [--mainmenu]` (cần `java` 8 trên PATH khi chạy
+  matrix). Nếu jar vanilla không nằm ở `~/.minecraft/versions/1.8.9/1.8.9.jar`,
+  đặt `MIXCLIENT_MC_JAR` trỏ tới file jar.
+- Đóng gói/phát hành: xem `RELEASING.md` (`npm run dist:linux`).
+  Thẻ nhạc hệ thống qua SMTC là Windows-only: trên Linux thẻ này rỗng, nhạc
+  cục bộ vẫn phát bình thường.
+
 ## Profile hoạt động thế nào
 
 1. Trong **Mods**, bật/tắt các mod muốn dùng, nhập tên và summary, chọn **Use as profile**.

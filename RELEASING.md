@@ -1,4 +1,4 @@
-# Phát hành Mix Client trên Windows
+# Phát hành Mix Client
 
 Yêu cầu: JDK 8 (`java` và `javac` trên PATH), Node.js 20+, dependencies trong
 `launcher-desktop/node_modules`, Minecraft 1.8.9 và MCP mappings đã được cài theo
@@ -20,6 +20,26 @@ npm run dist:win -- --offline
 
 Bỏ `--offline` nếu cần tải dependencies Gradle. `npm run build` chỉ build giao
 diện để phát triển; lệnh phát hành là `pack` hoặc `dist:win`.
+
+## Linux
+
+Chạy trên máy Linux (JDK 8, Node.js 20+, jar vanilla 1.8.9 ở
+`~/.minecraft/versions/1.8.9/` hoặc `MIXCLIENT_MC_JAR`, JAR OptiFine trong
+`optifine/`):
+
+```bash
+# Thư mục ứng dụng linux-unpacked
+npm run pack:linux:dir -- --offline
+
+# AppImage + .deb
+npm run dist:linux -- --offline
+```
+
+JRE Linux đặt tại `launcher-desktop/jre/` (`bin/java`) sẽ được đóng kèm vào cả
+hai gói; thiếu JRE thì gói dùng Java 8 x64 của hệ thống khi chạy lần đầu.
+Bản cài AppImage/.deb nằm ở thư mục chỉ-đọc nên launcher không tự thay
+`app.asar`: cập nhật bằng cách cài gói mới. Thư mục `linux-unpacked` (ghi
+được) vẫn tự cập nhật qua ASAR như bản Windows portable.
 
 Pipeline xóa `build/dist` cũ, chạy Gradle `dist`, kiểm tra phiên bản client,
 các JAR chính và OptiFine, rồi build renderer trước khi chạy electron-builder.

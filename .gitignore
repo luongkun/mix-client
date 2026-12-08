@@ -19,6 +19,7 @@ launcher-desktop/build/*
 !launcher-desktop/build/icon.png
 !launcher-desktop/build/icon.ico
 !launcher-desktop/build/make-icon.ps1
+!launcher-desktop/build/afterPack.cjs
 
 # --- Mix Client's bundled libraries (compile-time deps for mix.client.mixui:
 #     lwjgl3 + NanoVG, ViaVersion/ViaBackwards/ViaRewind, jcef, joml, caffeine,

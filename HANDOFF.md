@@ -1,6 +1,15 @@
 # HANDOFF — Mix Client
 
-> Cập nhật: **07/12/2026** · Trạng thái: **Forge-only** — loader Fabric/Ornithe đã bị loại bỏ khỏi source.
+> Cập nhật: **08/12/2026** · Trạng thái: **Forge-only** — loader Fabric/Ornithe đã bị loại bỏ khỏi source.
+> **08/12/2026 — Linux:** hoàn thiện phần port Linux còn dở: data dir XDG khớp giữa
+> Electron/Java, natives theo platform/arch, credential qua Secret Service
+> (`secret-tool`), đóng gói AppImage/deb (`npm run dist:linux`), sửa
+> `MixinLinuxKeycodes` (invoker-interface không chạy trên Mixin 0.7.11), các kỳ
+> vọng smoke cũ (Spotify rework, wardrobe search), mock test thiếu export mới,
+> và `afterPack.cjs` bị `.gitignore` nuốt. Đã kiểm chứng trên Linux: Node
+> regression 184/184, Java `regressionTest`, full smoke matrix
+> Plain/Forge/OptiFine PASS, AppImage+deb đóng gói và khởi động được. Chi tiết
+> ở mục Linux trong `README.md`.
 > Client: **1.8.13 (Forge)** · Launcher Electron (source & bản đang cài): **1.9.21** · Minecraft: **1.8.9 Forge (Java 8)**.
 >
 > **07/12/2026 — bỏ loader Fabric.** `mixclient-ornithe/`, `electron/fabric-vulkan.js`,

@@ -7,6 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import * as downloads from '../../launcher-desktop/electron/downloads.js';
+import * as minecraft from '../../launcher-desktop/electron/minecraft.js';
 
 const sha1 = value => crypto.createHash('sha1').update(value).digest('hex');
 
@@ -105,6 +106,31 @@ test('client build files are reported as not repairable from Mojang rather than 
   assert.equal(report.remaining, 1);
   assert.equal(report.issues.find(issue => issue.path === 'Mix Client/MixClient.jar').repairable, false);
   assert.equal(fs.existsSync(path.join(f.dist, 'MixClient.jar')), false);
+});
+
+test('data and Minecraft directories follow MIXCLIENT_DATA_HOME, then XDG_DATA_HOME on Linux', t => {
+  const keys = ['MIXCLIENT_DATA_HOME', 'APPDATA', 'XDG_DATA_HOME'];
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key]; else process.env[key] = saved[key];
+    }
+  });
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'opencode', 'mix-dirs-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  process.env.MIXCLIENT_DATA_HOME = root;
+  assert.equal(minecraft.dataDir(), path.join(root, '.mixclient'));
+  assert.equal(minecraft.minecraftDir(), path.join(root, '.minecraft'));
+
+  delete process.env.MIXCLIENT_DATA_HOME;
+  if (process.platform === 'linux') {
+    const xdg = path.join(root, 'xdg');
+    process.env.XDG_DATA_HOME = xdg;
+    assert.equal(minecraft.dataDir(), path.join(xdg, 'mixclient'));
+    delete process.env.XDG_DATA_HOME;
+    assert.equal(minecraft.dataDir(), path.join(os.homedir(), '.local', 'share', 'mixclient'));
+  }
 });
 
 test('Forge verify uses pinned SHA-1 checksums for legacy 1.8.9 libraries missing metadata hashes', async t => {

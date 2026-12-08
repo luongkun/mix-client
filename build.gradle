@@ -144,8 +144,22 @@ task copyLauncherJar(type: Copy, dependsOn: 'launcherJar') {
 }
 
 task deobfClient(type: JavaExec) {
-    def appData = System.getenv('APPDATA') ?: new File(System.getProperty('user.home'), 'AppData/Roaming').absolutePath
-    def mcJar = new File(appData, '.minecraft/versions/1.8.9/1.8.9.jar')
+    /* The vanilla 1.8.9 client jar: MIXCLIENT_MC_JAR wins, then the usual
+       .minecraft locations (%APPDATA% on Windows, ~/.minecraft elsewhere). */
+    def mcJar = new File(System.getenv('MIXCLIENT_MC_JAR') ?: '')
+    if (!mcJar.isFile()) {
+        def home = System.getProperty('user.home')
+        def candidates = []
+        if (System.getenv('MIXCLIENT_DATA_HOME')) {
+            candidates << new File(System.getenv('MIXCLIENT_DATA_HOME'), '.minecraft/versions/1.8.9/1.8.9.jar')
+        }
+        candidates << new File(home, '.minecraft/versions/1.8.9/1.8.9.jar')
+        if (System.getenv('APPDATA')) {
+            candidates << new File(System.getenv('APPDATA'), '.minecraft/versions/1.8.9/1.8.9.jar')
+        }
+        candidates << new File(home, 'AppData/Roaming/.minecraft/versions/1.8.9/1.8.9.jar')
+        mcJar = candidates.find { it.isFile() } ?: candidates[0]
+    }
     def srg = new File(System.getProperty('user.home'), '.gradle/caches/minecraft/de/oceanlabs/mcp/mcp_stable/22/srgs/notch-mcp.srg')
     def out = file("$buildDir/dist/minecraft-1.8.9-mcp.jar")
     classpath = configurations.deobfTool
@@ -153,7 +167,7 @@ task deobfClient(type: JavaExec) {
     args '--in-jar', mcJar.absolutePath, '--out-jar', out.absolutePath, '--srg-in', srg.absolutePath
     doFirst {
         if (!mcJar.isFile()) {
-            throw new GradleException("Missing Minecraft 1.8.9 client jar: " + mcJar)
+            throw new GradleException("Missing Minecraft 1.8.9 client jar: " + mcJar + " (install 1.8.9 once or set MIXCLIENT_MC_JAR)")
         }
         if (!srg.isFile()) {
             throw new GradleException("Missing MCP mappings: " + srg + " (run setupDecompWorkspace first)")
