@@ -15,6 +15,7 @@ import * as minecraft from './minecraft.js';
 import * as mods from './mods.js';
 import * as modrinth from './modrinth.js';
 import * as skins from './skins.js';
+import * as cosmetics from './cosmetics.js';
 import * as updater from './update.js';
 import { createTrayController } from './tray.js';
 import { normalizeProfiles, profileName, profileGameDir, effectiveRuntime, runtimeSettings } from './profiles.js';
@@ -26,7 +27,7 @@ import { inspectCompatibility, modLocks } from './mod-compatibility.js';
 import { createSessionStorage } from './session-storage.js';
 import { createLaunchCenter } from './launch-center.js';
 import { createLogTail, readRecentCrashLogs } from './log-tail.js';
-import { inspectJava } from './java-runtime.js';
+import { bundledJavaHome as findBundledJavaHome, inspectJava, resolveJavaExecutable } from './java-runtime.js';
 import { configurePortable } from './portable.js';
 import { createServerStore } from './servers.js';
 import { createStatusService, parseServerAddress } from './server-status.js';
@@ -168,7 +169,17 @@ function updateSnapshot() {
 
 function delivery(update) {
   return launcherDelivery(update.launcher, { packaged: app.isPackaged, portable: Boolean(portable),
-    runtime: app.isPackaged ? installedRuntime(process.resourcesPath) : {} });
+    runtime: app.isPackaged ? installedRuntime(process.resourcesPath) : {}, canReplace: resourcesWritable() });
+}
+
+function resourcesWritable() {
+  if (!app.isPackaged || !process.resourcesPath) return false;
+  try {
+    fs.accessSync(process.resourcesPath, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const updateSession = createUpdateSession({
@@ -435,28 +446,12 @@ function jarPath() {
 /* The installer carries its own Java 8 runtime, so Play works on a machine
    that never had a JDK. A path typed into Settings still wins. */
 function bundledJavaHome() {
-  const home = path.join(process.resourcesPath ?? '', 'jre');
-  return fs.existsSync(path.join(home, 'bin', 'javaw.exe')) ? home : null;
+  return findBundledJavaHome(process.resourcesPath, process.platform);
 }
 
 function resolveJava(configured) {
-  const custom = typeof configured === 'string' && configured.trim() !== '' && configured !== 'java'
-    ? configured
-    : null;
-  if (custom) {
-    return custom;
-  }
-  const bundled = bundledJavaHome();
-  if (bundled) {
-    return path.join(bundled, 'bin', 'javaw.exe');
-  }
-  const javaHome = process.env.JAVA_HOME
-    ? path.join(process.env.JAVA_HOME, 'bin', 'javaw.exe')
-    : null;
-  if (javaHome && fs.existsSync(javaHome)) {
-    return javaHome;
-  }
-  return custom ?? 'java';
+  return resolveJavaExecutable({ configured, resourcesPath: process.resourcesPath, javaHome: process.env.JAVA_HOME,
+    platform: process.platform });
 }
 
 function send(channel, payload) {
@@ -960,6 +955,7 @@ async function launchGame(options, { id, controller }) {
   /* hand the runtime down to the launcher jar so the game itself starts on the
      same Java 8, even when java is not on PATH */
   spawnEnv.MIXCLIENT_JAVA = java;
+  spawnEnv.MIXCLIENT_LAUNCHER_DATA = app.getPath('userData');
   const bundled = bundledJavaHome();
   if (bundled) {
     spawnEnv.JAVA_HOME = bundled;
@@ -1698,6 +1694,20 @@ ipcMain.handle('skin:add', async () => {
   }
   return { ok: true, added, skins: skins.listLocal(app.getPath('userData')) };
 });
+
+/* Cape & wings live in the active profile's game folder (cape.txt /
+   wardrobe.json), written by the game itself — the launcher reads and writes
+   those same files so the in-game wardrobe stays in sync either way. Writes
+   go through mutateData so equipping is refused while the game is running
+   (the game would overwrite the change from its in-memory state). */
+ipcMain.handle('wardrobe:state', () =>
+  cosmetics.wardrobeState(activeGameDir(), path.join(distDir(), 'MixClient.jar')));
+
+ipcMain.handle('wardrobe:cape', (_event, name) => mutateData(async () =>
+  cosmetics.setCape(activeGameDir(), path.join(distDir(), 'MixClient.jar'), name)));
+
+ipcMain.handle('wardrobe:wings', (_event, id) => mutateData(async () =>
+  cosmetics.setWings(activeGameDir(), path.join(distDir(), 'MixClient.jar'), id ?? null)));
 
 ipcMain.handle('app:open-dir', (_event, target) => {
   if (target === 'minecraft') {

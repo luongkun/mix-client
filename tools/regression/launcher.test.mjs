@@ -23,6 +23,7 @@ import * as serverStatusModule from '../../launcher-desktop/electron/server-stat
 import * as updatePolicy from '../../launcher-desktop/electron/update-policy.js';
 import * as updateModule from '../../launcher-desktop/electron/update.js';
 import * as updateSessionModule from '../../launcher-desktop/electron/update-session.js';
+import * as javaRuntime from '../../launcher-desktop/electron/java-runtime.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const mainFile = path.join(root, 'launcher-desktop/electron/main.js');
@@ -113,7 +114,9 @@ async function launcher(t, overrides = {}) {
   };
   const context = vm.createContext({
     console, Buffer, setTimeout, clearTimeout, AbortController, DOMException, URL,
-    process: { ...process, env: { ...process.env, MIXCLIENT_DIST: dist, MIXCLIENT_UPDATE_URL: '' } }
+    /* The suite drives the Windows delivery/update flows; pin the sandbox platform
+       so installer expectations stay valid when the suite runs on Linux/macOS. */
+    process: { ...process, platform: 'win32', resourcesPath: work, env: { ...process.env, MIXCLIENT_DIST: dist, MIXCLIENT_UPDATE_URL: '' } }
   });
   const source = fs.readFileSync(mainFile, 'utf8')
     + '\nexport { launch, readState, writeState, saveSession, readSession, beginLogin, cancelLogin, signOut, sealSession, unsealSession, applyUpdate, runAutoUpdate, verifyFiles, cancelRuntime, center, updateSession };'
@@ -134,9 +137,13 @@ async function launcher(t, overrides = {}) {
     './tray.js': { createTrayController: () => ({ update() {}, notifyHidden() {}, destroy() {}, isActive: () => false }), ...overrides.tray },
     './launcher-update.js': { pending: () => null, attempted: () => false, lastAttempt: () => null, clear() {}, ...overrides.launcherUpdate },
     './installer-update.js': { pending: () => null, lastAttempt: () => null, attempted: () => false, clear() {}, ...overrides.installerUpdate },
-    './update-policy.js': updatePolicy,
+    './update-policy.js': { ...updatePolicy,
+      launcherDelivery: (value, opts = {}) => updatePolicy.launcherDelivery(value, { platform: 'win32', ...opts }) },
     './update-session.js': updateSessionModule,
     './skins.js': {},
+    './cosmetics.js': { wardrobeState: async () => ({ capes: [], cape: 'None', wings: [], wingsEquipped: null }),
+      setCape: async (_gameDir, _jar, name) => ({ capes: [], cape: name ?? 'None' }),
+      setWings: async (_gameDir, id) => ({ wings: [], wingsEquipped: id ?? null }), ...overrides.cosmetics },
     './update.js': { ...updateModule, localVersion: () => '1.8.12', ...overrides.updater },
     './profiles.js': profiles,
     './session-storage.js': sessionStorage,
@@ -150,7 +157,7 @@ async function launcher(t, overrides = {}) {
     './portable.js': { ...portableModule, ...overrides.portable },
     './servers.js': serversModule,
     './server-status.js': serverStatusModule,
-    './java-runtime.js': { inspectJava: async executable => ({ executable, version: '1.8.0_fixture', arch: 'amd64' }), ...overrides.java }
+    './java-runtime.js': { ...javaRuntime, inspectJava: async executable => ({ executable, version: '1.8.0_fixture', arch: 'amd64' }), ...overrides.java }
   });
   api.setTestWindow(window);
   t.after(async () => {
@@ -348,7 +355,11 @@ async function renderer(api, page = 'home') {
   const effects = [];
   let index = 0;
   const element = (type, props) => ({ type, props });
-  const context = vm.createContext({ window: { mixclient: api } });
+  const context = vm.createContext({
+    window: { mixclient: api, addEventListener() {}, removeEventListener() {} },
+    document: { documentElement: { dataset: {} } },
+    localStorage: { setItem() {}, getItem: () => null }
+  });
   const imports = [...fs.readFileSync(file, 'utf8').matchAll(/import \w+ from '([^']+)';/g)];
   const components = Object.fromEntries(imports.map(match => [match[1], { default: match[1] }]));
   const module = await sourceModule(file, code, context, {
@@ -383,7 +394,7 @@ test('renderer leaves the loading screen and reports an initial state IPC failur
     ...subscriptions,
     state: async () => { throw new Error('State unavailable'); }
   });
-  fixture.effects[0]();
+  fixture.effects[2](); /* state-load effect: color-mode and badge-refresh effects run first */
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(fixture.states[1]);
   assert.equal(fixture.states[1].loader, 'forge');
@@ -705,7 +716,7 @@ test('renderer consumes the updater done/current phases', async () => {
   const api = Object.fromEntries(['onExit', 'onAuthCode', 'onAuthDone', 'onAuthError', 'onProgress'].map(name => [name, () => () => {}]));
   const fixture = await renderer({ ...api, state: async () => ({ state: {}, mods: { mods: [] } }),
     onUpdateStatus(callback) { onStatus = callback; return () => {}; } });
-  fixture.effects[0]();
+  fixture.effects[2](); /* state-load effect: color-mode and badge-refresh effects run first */
   onStatus({ phase: 'done', version: '1.8.13' });
   assert.equal(fixture.states[8].text, 'Client 1.8.13 downloaded');
   onStatus({ phase: 'current' });
@@ -786,7 +797,7 @@ test('a late initial runtime snapshot cannot replace a newer completed job or er
     onState(callback) { stateEvent = callback; return () => {}; },
     onLogs(callback) { logEvent = callback; return () => {}; }
   } });
-  f.effects[0]();
+  f.effects[2](); /* state-load effect: color-mode and badge-refresh effects run first */
   const job = { id: 'fixture', kind: 'launch', status: 'running', label: 'Running', logs: [], steps: [] };
   const history = { sessions: 1, playtimeMs: 0, recents: [] };
   stateEvent({ revision: 3, job, history });
@@ -976,7 +987,7 @@ test('Launch Center retry on a failed update job uses installUpdate guard instea
     applyUpdate: () => { applies++; return pending.promise; },
     runtime: { onState(cb) { stateEvent = cb; return () => {}; }, onLogs: () => () => {} }
   }, 'launch-center');
-  f.effects[0]();
+  f.effects[2](); /* state-load effect: color-mode and badge-refresh effects run first */
   stateEvent({ revision: 2, job: { id: 'u1', kind: 'update', status: 'failed', label: 'Failed', logs: [] }, history: { sessions: 0, playtimeMs: 0, recents: [] } });
   const onAction = f.props('./views/LaunchCenterView.tsx').onAction;
   onAction('retry');
@@ -1093,7 +1104,7 @@ test('ui:navigate IPC event from System Tray switches the active renderer page',
     state: async () => ({ state: {} }),
     onNavigate(cb) { navHandler = cb; return () => {}; }
   }, 'home');
-  f.effects[0]();
+  f.effects[2](); /* state-load effect: color-mode and badge-refresh effects run first */
   assert.equal(typeof navHandler, 'function');
   navHandler('launch-center');
   assert.equal(f.states[0], 'launch-center');

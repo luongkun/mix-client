@@ -31,7 +31,9 @@ async function fetchWithTimeout(url, timeoutMs) {
 
 async function fetchJson(url) {
   try {
-    const response = await fetchWithTimeout(url, 4000);
+    /* 8s, not 4s: on a cold connection the profile+session round trips can
+       exceed 4s in total and a null result is cached by callers for days. */
+    const response = await fetchWithTimeout(url, 8000);
     return response.ok ? await response.json() : null;
   } catch {
     return null;

@@ -18,6 +18,7 @@ import Skin3D from '../ui/Skin3D.jsx';
 import SkinPreview from '../SkinPreview.jsx';
 import BadgeChip from '../ui/BadgeChip';
 import { BADGES, badgeById } from '../data/badges';
+import defaultSkinUrl from '../assets/default-skin.png';
 
 /* Wardrobe: 3D preview on the left, skins and cosmetics on the right. */
 
@@ -34,17 +35,25 @@ type Props = {
   localSkins: { id: string; name: string; url: string; variant?: 'slim' | 'classic' }[];
   selected: string;
   badge?: string | null;
+  capes?: { name: string; group: string; thumb: string | null; texture: string | null; frames?: string[] | null; frameMs?: number | null }[];
+  cape?: string;
+  wings?: { id: string; name: string; accent1: string; accent2: string; texture?: string | null; model?: string | null; kind?: string; flap?: number; axis?: 'x' | 'y' }[];
+  wingsEquipped?: string | null;
   username?: string;
   onSelect: (id: string) => void;
   onVariant: (variant: 'classic' | 'slim') => void;
   onBadge: (id: string | null) => void;
+  onCape?: (name: string) => void;
+  onWings?: (id: string | null) => void;
   onAdd: () => void;
 };
 
-export default function WardrobeView({ skin, slim, localSkins, selected, badge, username = 'Player', onSelect, onVariant, onBadge, onAdd }: Props) {
+export default function WardrobeView({ skin, slim, localSkins, selected, badge, capes = [], cape = 'None', wings = [], wingsEquipped = null, username = 'Player', onSelect, onVariant, onBadge, onCape = () => {}, onWings = () => {}, onAdd }: Props) {
   const [spin, setSpin] = useState(true);
   const [openType, setOpenType] = useState<string | null>(null);
   const equipped = badgeById(badge);
+  const equippedCape = capes.find((entry) => entry.name === cape) ?? null;
+  const equippedWing = wings.find((entry) => entry.id === wingsEquipped) ?? null;
   const openEntry = COSMETICS.find((entry) => entry.id === openType) ?? null;
 
   const entries = [
@@ -56,7 +65,10 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
       url: entry.url
     }))
   ];
-  const current = entries.find((entry) => entry.id === selected) ?? entries[0] ?? null;
+  /* With no signed-in account and no local skins the preview must still show
+     a model — fall back to the bundled default skin (cape/wings still apply). */
+  const current = entries.find((entry) => entry.id === selected) ?? entries[0]
+    ?? { id: 'default', name: 'Default skin', note: 'Built-in', url: defaultSkinUrl };
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 gap-6 overflow-auto pb-6 pr-6 min-[1000px]:grid-cols-[minmax(0,38%)_minmax(0,1fr)] min-[1000px]:overflow-hidden">
@@ -90,7 +102,28 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
 
         <div className="relative grid min-h-0 flex-1 place-items-center py-2">
           <div className="relative">
-            <Skin3D skin={current?.url ?? null} slim={slim} spin={spin} width={300} height={400} zoom={0.86} />
+            <Skin3D
+              skin={current?.url ?? null}
+              cape={equippedCape?.frames?.length ? null : equippedCape?.texture ?? null}
+              capeFrames={equippedCape?.frames ?? null}
+              capeFrameMs={equippedCape?.frameMs ?? null}
+              wing={equippedWing ? {
+                kind: equippedWing.kind,
+                id: equippedWing.id,
+                texture: equippedWing.texture ?? null,
+                model: equippedWing.model ?? null,
+                accent1: equippedWing.accent1,
+                accent2: equippedWing.accent2,
+                flap: equippedWing.flap,
+                axis: equippedWing.axis
+              } : null}
+              slim={slim}
+              spin={spin}
+              backView={openType === 'cape' || openType === 'wings'}
+              width={300}
+              height={400}
+              zoom={0.86}
+            />
 
             {/* In-game nametag: a camera-facing overlay pinned just above the
                 head, so it stays readable while the model turns and previews
@@ -154,7 +187,11 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
                 <span className="truncate text-[12px] text-ink-3">
                   {openType === 'badge'
                     ? 'Shown beside your name in the launcher. One at a time.'
-                    : 'Nothing owned yet — unlocks from the store and events.'}
+                    : openType === 'cape'
+                      ? 'The cape you wear in game — synced both ways.'
+                      : openType === 'wings'
+                        ? 'Wings show on your back in game.'
+                        : 'Nothing owned yet — unlocks from the store and events.'}
                 </span>
               </div>
               <div className="flex-1" />
@@ -167,6 +204,26 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
                 >
                   <X size={13} strokeWidth={2.2} aria-hidden="true" />
                   Clear badge
+                </button>
+              ) : null}
+              {openType === 'cape' && cape && cape !== 'None' ? (
+                <button
+                  type="button"
+                  onClick={() => onCape('None')}
+                  className="inline-flex h-9 flex-none items-center gap-2 rounded-[10px] border border-line bg-elevated px-3.5 text-[12.5px] font-semibold text-ink transition hover:bg-hover"
+                >
+                  <X size={13} strokeWidth={2.2} aria-hidden="true" />
+                  Clear cape
+                </button>
+              ) : null}
+              {openType === 'wings' && wingsEquipped ? (
+                <button
+                  type="button"
+                  onClick={() => onWings(null)}
+                  className="inline-flex h-9 flex-none items-center gap-2 rounded-[10px] border border-line bg-elevated px-3.5 text-[12.5px] font-semibold text-ink transition hover:bg-hover"
+                >
+                  <X size={13} strokeWidth={2.2} aria-hidden="true" />
+                  Clear wings
                 </button>
               ) : null}
             </header>
@@ -191,6 +248,74 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
                       <span className="grid min-w-0 flex-1 gap-0.5">
                         <b className="truncate text-[13px] font-semibold text-ink">{name}</b>
                         <small className="truncate text-[11.5px] text-ink-3">{hint}</small>
+                      </span>
+                      {active ? <Check size={15} strokeWidth={2.4} className="flex-none text-accent-text" aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : openType === 'cape' ? (
+              capes.length ? (
+                <div className="grid grid-cols-1 gap-2 min-[820px]:grid-cols-2">
+                  {capes.map((entry) => {
+                    const active = cape === entry.name;
+                    return (
+                      <button
+                        key={entry.name}
+                        type="button"
+                        onClick={() => onCape(active ? 'None' : entry.name)}
+                        aria-pressed={active}
+                        className={`flex items-center gap-3 rounded-[12px] border px-3.5 py-3 text-left transition ${
+                          active
+                            ? 'border-accent bg-[rgba(210,221,232,0.12)]'
+                            : 'border-line bg-surface hover:bg-elevated'
+                        }`}
+                      >
+                        {entry.thumb ? (
+                          <img src={entry.thumb} alt="" className="h-[26px] w-[26px] flex-none rounded-[6px] object-cover" />
+                        ) : (
+                          <span className="grid h-[26px] w-[26px] flex-none place-items-center rounded-[6px] bg-elevated text-ink-3">
+                            <Shirt size={14} strokeWidth={1.6} />
+                          </span>
+                        )}
+                        <span className="grid min-w-0 flex-1 gap-0.5">
+                          <b className="truncate text-[13px] font-semibold text-ink">{entry.name}</b>
+                          <small className="truncate text-[11.5px] text-ink-3">{entry.group === 'Custom' ? 'Custom cape' : `${entry.group} cape`}</small>
+                        </span>
+                        {active ? <Check size={15} strokeWidth={2.4} className="flex-none text-accent-text" aria-hidden="true" /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="rounded-[12px] border border-line bg-surface px-4 py-6 text-center text-[12.5px] text-ink-3">
+                  No capes found for the active profile yet.
+                </p>
+              )
+            ) : openType === 'wings' ? (
+              <div className="grid grid-cols-1 gap-2 min-[820px]:grid-cols-2">
+                {wings.map((entry) => {
+                  const active = wingsEquipped === entry.id;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => onWings(active ? null : entry.id)}
+                      aria-pressed={active}
+                      className={`flex items-center gap-3 rounded-[12px] border px-3.5 py-3 text-left transition ${
+                        active
+                          ? 'border-accent bg-[rgba(210,221,232,0.12)]'
+                          : 'border-line bg-surface hover:bg-elevated'
+                      }`}
+                    >
+                      <span
+                        className="h-[26px] w-[26px] flex-none rounded-[6px] ring-1 ring-white/10"
+                        style={{ background: `linear-gradient(135deg, ${entry.accent1}, ${entry.accent2})` }}
+                        aria-hidden="true"
+                      />
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <b className="truncate text-[13px] font-semibold text-ink">{entry.name}</b>
+                        <small className="truncate text-[11.5px] text-ink-3">Wings</small>
                       </span>
                       {active ? <Check size={15} strokeWidth={2.4} className="flex-none text-accent-text" aria-hidden="true" /> : null}
                     </button>
@@ -272,7 +397,13 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
 
         <div className="grid grid-cols-1 gap-3 min-[820px]:grid-cols-2">
           {COSMETICS.map(({ id, name, Icon }) => {
-            const summary = id === 'badge' ? equipped?.name ?? 'None equipped' : 'None owned';
+            const summary = id === 'badge'
+              ? equipped?.name ?? 'None equipped'
+              : id === 'cape'
+                ? (cape && cape !== 'None' ? cape : 'None equipped')
+                : id === 'wings'
+                  ? (equippedWing?.name ?? 'None equipped')
+                  : 'None owned';
             return (
               <button
                 key={id}

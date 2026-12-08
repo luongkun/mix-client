@@ -85,6 +85,9 @@ contextBridge.exposeInMainWorld('mixclient', {
   accountSkin: (username) => ipcRenderer.invoke('skin:account', username),
   localSkins: () => ipcRenderer.invoke('skin:local'),
   addSkin: () => ipcRenderer.invoke('skin:add'),
+  wardrobeState: () => ipcRenderer.invoke('wardrobe:state'),
+  setCape: (name) => ipcRenderer.invoke('wardrobe:cape', name),
+  setWings: (id) => ipcRenderer.invoke('wardrobe:wings', id),
 
   openDir: (target) => ipcRenderer.invoke('app:open-dir', target),
   openUrl: (url) => ipcRenderer.invoke('app:open-url', url),

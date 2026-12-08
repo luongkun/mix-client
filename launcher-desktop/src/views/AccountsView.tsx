@@ -176,14 +176,14 @@ export default function AccountsView({
         <section className="relative flex min-h-0 flex-col overflow-hidden rounded-card border border-[rgba(255,255,255,0.06)] bg-surface">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_55%_at_50%_42%,rgba(210,221,232,0.10)_0%,rgba(5,5,6,0)_70%)]" />
 
-          <div className="relative flex min-h-0 flex-1 items-end justify-center">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center">
             {previous ? (
-              <div className="pointer-events-none absolute bottom-6 left-6 scale-75 opacity-40">
+              <div className="pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 scale-75 opacity-40">
                 <Skin3D skin={skinFor(previous.name)} slim={slimFor?.(previous.name) ?? false} width={150} height={210} zoom={0.8} />
               </div>
             ) : null}
             {next ? (
-              <div className="pointer-events-none absolute bottom-6 right-6 scale-75 opacity-40">
+              <div className="pointer-events-none absolute right-6 top-1/2 -translate-y-1/2 scale-75 opacity-40">
                 <Skin3D skin={skinFor(next.name)} slim={slimFor?.(next.name) ?? false} width={150} height={210} zoom={0.8} />
               </div>
             ) : null}

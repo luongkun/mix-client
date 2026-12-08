@@ -8,6 +8,7 @@ import SettingsView from './views/SettingsView.tsx';
 import LaunchCenterView from './views/LaunchCenterView.tsx';
 import UpdateDialog from './ui/UpdateDialog.tsx';
 import Toast from './ui/Toast.tsx';
+import defaultSkinUrl from './assets/default-skin.png';
 
 const WardrobeView = lazy(() => import('./views/WardrobeView.tsx'));
 
@@ -85,6 +86,7 @@ export default function App() {
   const updatePending = useRef(false);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [toastOpen, setToastOpen] = useState(false);
+  const [wardrobe, setWardrobe] = useState(null);
   const updateEventSeen = useRef(false);
   const updateRevision = useRef(-1);
   const firstStatus = useRef(true);
@@ -329,18 +331,18 @@ export default function App() {
       api
         .accountSkin(entry.name)
         .then((result) => {
-          if (!cancelled) {
+          /* Only successes are cached: a transient lookup failure (slow DNS,
+             a timeout while the first update check saturates the network)
+             must not poison this name for the whole session — the fallback
+             skin shows meanwhile and the next accounts change retries. */
+          if (!cancelled && result?.url) {
             setSkinCache((previous) => ({
               ...previous,
-              [entry.name]: { url: result?.url ?? null, slim: Boolean(result?.slim) }
+              [entry.name]: { url: result.url, slim: Boolean(result?.slim) }
             }));
           }
         })
-        .catch(() => {
-          if (!cancelled) {
-            setSkinCache((previous) => ({ ...previous, [entry.name]: { url: null, slim: false } }));
-          }
-        });
+        .catch(() => {});
     });
     return () => {
       cancelled = true;
@@ -359,9 +361,34 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [status]);
 
+  /* Cape/wings live in the active profile's game folder (cape.txt /
+     wardrobe.json); reload when the profile changes or the window regains
+     focus, so equipping in game shows up here without a restart. */
+  useEffect(() => {
+    if (!api?.wardrobeState) {
+      return undefined;
+    }
+    let cancelled = false;
+    const load = () => api.wardrobeState()
+      .then((result) => { if (!cancelled && result) setWardrobe(result); })
+      .catch(() => {});
+    load();
+    window.addEventListener('focus', load);
+    return () => { cancelled = true; window.removeEventListener('focus', load); };
+  }, [api, state?.activeProfile]);
+
+  const changeCape = (name) => api.setCape(name)
+    .then((result) => { if (result) setWardrobe((previous) => ({ ...previous, ...result })); })
+    .catch((error) => setStatus({ tone: 'error', text: error?.message ?? 'Could not change cape' }));
+
+  const changeWings = (id) => api.setWings(id)
+    .then((result) => { if (result) setWardrobe((previous) => ({ ...previous, ...result })); })
+    .catch((error) => setStatus({ tone: 'error', text: error?.message ?? 'Could not change wings' }));
+
   /* Offline names have no Mojang profile, so accountSkin yields nothing. Fall
-     back to the first local skin so every account still previews. */
-  const fallbackSkin = localSkins[0] ?? null;
+     back to the first local skin, then to the bundled default skin, so every
+     account still previews instead of showing an empty box. */
+  const fallbackSkin = localSkins[0] ?? { url: defaultSkinUrl, variant: 'classic' };
   const skinForName = (name) => {
     if (!name) return null;
     return skinCache[name]?.url ?? fallbackSkin?.url ?? null;
@@ -845,6 +872,12 @@ export default function App() {
                 }}
                 onVariant={(variant) => setSlimOverride(variant === 'slim')}
                 onBadge={(id) => update({ badge: id })}
+                capes={wardrobe?.capes ?? []}
+                cape={wardrobe?.cape ?? 'None'}
+                wings={wardrobe?.wings ?? []}
+                wingsEquipped={wardrobe?.wingsEquipped ?? null}
+                onCape={changeCape}
+                onWings={changeWings}
                 onAdd={addSkin}
               />
             </Suspense>
