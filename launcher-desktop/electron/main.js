@@ -330,6 +330,12 @@ function readState() {
        `optifine` loaders are folded into Forge, and the write-back below makes
        the migration stick. Their game folder and Forge mods are untouched. */
     merged.loader = 'forge';
+    /* Updates are always automatic: there is no settings toggle for them
+       anymore, so a state saved by an older build with them off must not
+       keep suppression alive. The write-back below persists this. */
+    merged.autoUpdate = true;
+    merged.autoUpdateLauncher = true;
+    merged.checkUpdatesBeforePlay = true;
     /* Old installs have no appearance mode; light is the new default. A stale or
        malformed value on disk must not replace the rest of the saved preferences. */
     merged.colorMode = VALID_COLOR_MODES.has(raw.colorMode) ? raw.colorMode : DEFAULTS.colorMode;

@@ -495,15 +495,16 @@ test('manual updates block Play and a second update until the first finishes', a
 
 test('an update cannot start while game preparation is in flight', async t => {
   const install = deferred();
-  let checks = 0;
   const fixture = await launcher(t, { minecraft: { ensureInstalled: () => install.promise }, updater: {
-    check: async () => { checks++; return { version: '1.8.13', files: [] }; }
+    check: async () => ({ version: '1.8.13', files: [] })
   } });
-  fixture.api.writeState({ updateUrl: 'https://fixture.invalid/update.json', checkUpdatesBeforePlay: false });
+  /* Updates are always automatic now (no settings toggle): the launch may
+     already be running its before-Play check, so applyUpdate must refuse
+     either because an update is running or because the game is busy. */
+  fixture.api.writeState({ updateUrl: 'https://fixture.invalid/update.json' });
   const game = fixture.api.launch();
-  await assert.rejects(fixture.api.applyUpdate(), /Close Minecraft/);
+  await assert.rejects(fixture.api.applyUpdate(), /Close Minecraft|already in progress/);
   await fixture.api.runAutoUpdate();
-  assert.equal(checks, 0);
   install.resolve();
   assert.equal((await game).ok, true);
 });

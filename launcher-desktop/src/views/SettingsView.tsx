@@ -2,19 +2,12 @@ import { useState } from 'react';
 import {
   Check,
   Cpu,
-  Download,
-  FolderOpen,
   HardDrive,
-  Info,
-  LogOut,
   Monitor,
   Moon,
   Palette,
-  RefreshCw,
   Sliders,
-  ShieldCheck,
-  Sun,
-  User
+  Sun
 } from 'lucide-react';
 import SubTabs from '../ui/SubTabs.jsx';
 import ToggleSwitch from '../ui/ToggleSwitch.jsx';
@@ -65,11 +58,7 @@ type Props = {
 
 const TABS = [
   { id: 'general', label: 'General' },
-  { id: 'minecraft', label: 'Minecraft' },
-  { id: 'storage', label: 'Storage' },
-  { id: 'cloud', label: 'Cloud' },
-  { id: 'account', label: 'Account' },
-  { id: 'about', label: 'About' }
+  { id: 'minecraft', label: 'Minecraft' }
 ];
 
 /* The two shells the accent themes have twins for in tailwind.css. */
@@ -123,7 +112,9 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 export default function SettingsView({ state, account, info, update, onSignIn, onSignOut, onCheckUpdate, onInstallUpdate = () => {}, onRestartUpdate = () => {},
   updateStatus, updateProgress, updating = false, onOpenDir, status, busy = false, initialTab = 'general' }: Props) {
-  const [tab, setTab] = useState(initialTab);
+  /* Sections that used to live here (storage/cloud/account/about) are gone;
+     an unknown initialTab falls back to General instead of a blank page. */
+  const [tab, setTab] = useState(TABS.some((entry) => entry.id === initialTab) ? initialTab : 'general');
 
   const field =
     'h-9 rounded-[10px] border border-line bg-canvas px-3 text-[12.5px] text-ink outline-none placeholder:text-placeholder focus:border-accent/60';
@@ -237,20 +228,6 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
             </div>
 
             <Card title="Updates">
-              <Row Icon={RefreshCw} label="Automatically update client" hint="Downloads verified client updates when the launcher starts.">
-                <ToggleSwitch
-                  checked={state.autoUpdate}
-                  disabled={busy}
-                  onChange={(value) => update({ autoUpdate: value })}
-                  label="Automatically update client"
-                />
-              </Row>
-              <Row Icon={Download} label="Automatically update launcher" hint="Stages app updates or the full installer; applies after you close the launcher.">
-                <ToggleSwitch checked={state.autoUpdateLauncher !== false} disabled={busy} onChange={value => update({ autoUpdateLauncher: value })} label="Automatically update launcher" />
-              </Row>
-              <Row Icon={ShieldCheck} label="Check again before Play" hint="Refreshes the release list and repairs managed client files before starting Minecraft.">
-                <ToggleSwitch checked={state.checkUpdatesBeforePlay !== false} disabled={busy} onChange={value => update({ checkUpdatesBeforePlay: value })} label="Check again before Play" />
-              </Row>
               <UpdatePanel status={updateStatus} progress={updateProgress} launcherVersion={info.version} clientVersion={info.clientVersion}
                 pending={info.pendingLauncher} pendingKind={info.pendingLauncherKind} configured={info.updateConfigured ?? true} source={info.updateUrl}
                 packaged={info.launcherPackaged} working={updating} busy={busy} onCheck={onCheckUpdate} onInstall={onInstallUpdate} onRestart={onRestartUpdate}
@@ -289,114 +266,6 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
               <Row Icon={Monitor} label="Fullscreen" hint="Profiles can override this setting independently."><ToggleSwitch checked={state.fullscreen ?? false} onChange={value => update({ fullscreen: value })} label="Default fullscreen" /></Row>
             </Card>
 
-          </>
-        ) : null}
-
-        {tab === 'storage' ? (
-          <>
-            <Card title="Folders">
-              <Row Icon={FolderOpen} label="Game folder" hint="Saves, configs and screenshots.">
-                <button
-                  type="button"
-                  onClick={() => onOpenDir('game')}
-                  className="h-9 rounded-[10px] bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-                >
-                  Open
-                </button>
-              </Row>
-              <Row Icon={FolderOpen} label="Mods folder" hint="Where Forge loads mods from.">
-                <button
-                  type="button"
-                  onClick={() => onOpenDir('mods')}
-                  className="h-9 rounded-[10px] bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-                >
-                  Open
-                </button>
-              </Row>
-              <Row Icon={FolderOpen} label="Logs" hint="Latest game and launcher logs.">
-                <button
-                  type="button"
-                  onClick={() => onOpenDir('logs')}
-                  className="h-9 rounded-[10px] bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-                >
-                  Open
-                </button>
-              </Row>
-            </Card>
-          </>
-        ) : null}
-
-        {tab === 'cloud' ? (
-          <>
-            <Card title="Cloud">
-              <Row Icon={Download} label="Update manifest" hint="Where launcher and client builds come from.">
-                <input
-                  value={state.updateUrl}
-                  onChange={(event) => update({ updateUrl: event.target.value })}
-                  placeholder="https://…/update.json"
-                  className={`${field} w-full max-w-[16rem]`}
-                />
-              </Row>
-              <Row Icon={Info} label="Pending launcher" hint={info.pendingLauncher ?? 'Nothing staged'}>
-                <button
-                  type="button"
-                  onClick={onCheckUpdate}
-                  className="h-9 rounded-[10px] bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-                >
-                  Refresh
-                </button>
-              </Row>
-            </Card>
-          </>
-        ) : null}
-
-        {tab === 'account' ? (
-          <>
-            <Card title="Account">
-              <Row Icon={ShieldCheck} label="Session storage"
-                hint={info.credentialStorage?.message ?? 'Sign-ins are protected by the OS credential store.'} />
-              <Row Icon={User} label={account ? account.name : 'Not signed in'} hint={account?.uuid ?? 'Offline session'}>
-                {account ? (
-                  <button
-                    type="button"
-                    onClick={onSignOut}
-                    className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-elevated px-3 text-[12.5px] font-medium text-ink hover:bg-hover"
-                  >
-                    <LogOut size={14} strokeWidth={1.8} />
-                    Sign out
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onSignIn}
-                    className="h-9 rounded-[10px] bg-accent px-3.5 text-[12.5px] font-semibold text-[#0b0b0c] hover:bg-[#e2eaf2]"
-                  >
-                    Sign in
-                  </button>
-                )}
-              </Row>
-              <Row Icon={User} label="Microsoft client ID" hint="Pre-filled for everyone. Only change it if you use your own Azure app.">
-                <input
-                  value={state.msClientId}
-                  onChange={(event) => update({ msClientId: event.target.value })}
-                  placeholder="optional"
-                  className={`${field} w-full max-w-[16rem]`}
-                />
-              </Row>
-            </Card>
-          </>
-        ) : null}
-
-        {tab === 'about' ? (
-          <>
-            <Card title="About">
-              <Row Icon={Info} label="Launcher" hint={info.distDir}>
-                <span className="text-[12.5px] font-medium text-ink-2">v{info.version}</span>
-              </Row>
-              <Row Icon={Info} label="Client build" hint="Minecraft 1.8.9 · Forge 11.15.1.2318">
-                <span className="text-[12.5px] font-medium text-ink-2">{info.clientVersion}</span>
-              </Row>
-            </Card>
           </>
         ) : null}
       </div>

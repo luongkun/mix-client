@@ -110,11 +110,10 @@ export default async function run(page, ui) {
   const settings = before.match(/@(e\d+) button "Settings"/);
   assert.ok(settings, before);
   await ui.click('@' + settings[1]);
-  await page.getByRole('switch', { name: 'Automatically update client', exact: true }).waitFor();
-  const panel = page.locator('section').filter({ has: page.getByRole('switch', { name: 'Automatically update client', exact: true }) });
-  assert.equal(await panel.getByRole('switch').count(), 3);
-  await page.getByRole('switch', { name: 'Check again before Play' }).click();
-  await page.waitForFunction(() => document.documentElement.dataset.qaCheckPlay === 'false');
+  /* Updates are always automatic now: the settings page has no update
+     toggles left to drive. The panel is located by its heading instead. */
+  const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Updates', exact: true }) });
+  assert.equal(await panel.getByRole('switch').count(), 0);
   await panel.getByRole('button', { name: 'Check now', exact: true }).click();
   await panel.getByText('Update available', { exact: true }).waitFor();
   await panel.getByText('Release notes', { exact: true }).click();
@@ -126,7 +125,7 @@ export default async function run(page, ui) {
   await page.getByRole('dialog', { name: 'Updating Mix Client', exact: true }).waitFor();
   assert.equal(await page.getByRole('dialog').getByRole('progressbar').getAttribute('aria-valuenow'), '50');
   await page.evaluate(() => sessionStorage.removeItem('mix-update-qa-resume'));
-  const result = { passed: true, layouts, checks: ['independent toggles', 'signed source and versions', 'release notes',
+  const result = { passed: true, layouts, checks: ['always-automatic updates (no toggles)', 'signed source and versions', 'release notes',
     'automatic popup without a click', 'accessible byte progress', 'restart countdown', 'restart failure recovery',
     'update log action', 'Minecraft deferral', 'renderer-ready handshake', 'reload restores progress despite a late initial snapshot'], output };
   fs.writeFileSync(path.join(output, 'browser.json'), JSON.stringify(result, null, 2));
