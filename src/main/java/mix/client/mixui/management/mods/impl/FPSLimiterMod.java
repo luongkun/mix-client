@@ -33,10 +33,6 @@ public class FPSLimiterMod extends Mod {
 		return limitGuiFps;
 	}
 
-	public BooleanSetting getLimitGuiFpsSetting() {
-		return limitGuiFps;
-	}
-	
 	public NumberSetting getGuiFpsSetting() {
 		return guiFpsSetting;
 	}

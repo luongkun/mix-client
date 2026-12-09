@@ -14,7 +14,6 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import mix.client.mixui.Mix;
 import mix.client.mixui.gui.GuiSplashScreen;
@@ -92,11 +91,8 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
     @Shadow
     public GuiScreen currentScreen;
     
-    @Shadow 
-    private boolean fullscreen;
-    
     @Shadow
-    private boolean inGameHasFocus;
+    private boolean fullscreen;
     
     @Shadow
     @Final
@@ -175,141 +171,8 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
 
 	@Inject(method = "clickMouse", at = @At("HEAD"))
 	public void fixHitDelay(CallbackInfo ci) {
-		HitDelayFixMod mod = HitDelayFixMod.getInstance();
-		if(mod != null && mod.isToggled()) {
+		if(HitDelayFixMod.getInstance().isToggled()) {
 			leftClickCounter = 0;
-		}
-		/* Vanilla raycasts once at the start of runTick, before this tick's
-		   rotation and movement are applied, so the target a click uses can
-		   lag the crosshair by up to a tick. Re-raycast at click time (one
-		   broadphase per click) so the hit is tested against where the
-		   player is aiming right now. getMouseOver stores the result into
-		   objectMouseOver itself, exactly as the runTick call does.
-	
-		   Gated by the same Frame Input setting as the pump and OFF by
-		   default: fresher aim registers borderline hits vanilla would
-		   miss, and servers judging reach from their own tick positions
-		   can flag those as reach violations. Opt in per profile. */
-		if (mod != null && mod.getFrameInputSetting().isToggled()
-				&& this.theWorld != null && this.thePlayer != null) {
-			this.entityRenderer.getMouseOver(1.0F);
-		}
-	}
-
-	/* FPS cap for FPSLimiterMod. Vanilla returns 30 only when no world is
-	   loaded and a screen is open (main menu), otherwise the user's
-	   framerateLimit slider (max 260). The mod's GUI cap replaces that 30;
-	   its max cap lifts the in-game ceiling above the slider range.
-	   Display.sync(getLimitFramerate()) in updateDisplay is the only
-	   consumer, so this runs once per frame. */
-	@Inject(method = "getLimitFramerate", at = @At("RETURN"), cancellable = true)
-	public void mixLimitFramerate(CallbackInfoReturnable<Integer> cir) {
-		FPSLimiterMod mod = FPSLimiterMod.getInstance();
-		if (mod == null || !mod.isToggled()) {
-			return;
-		}
-		if (this.theWorld == null && this.currentScreen != null) {
-			if (mod.getLimitGuiFpsSetting().isToggled()) {
-				cir.setReturnValue(mod.getGuiFpsSetting().getValueInt());
-			}
-		} else if (mod.getLimitMaxFpsSetting().isToggled()) {
-			cir.setReturnValue(mod.getMaxFpsSetting().getValueInt());
-		}
-	}
-
-	/* Frame-rate mouse input pump.
-	
-	   Vanilla only drains the LWJGL mouse queue inside runTick, which runs
-	   at most 20 times a second; on frames where no tick is due the queue
-	   (and any attack click in it) waits for the next tick boundary, up to
-	   50ms. This runs after the tick loop of runGameLoop and before render:
-	   on frames where a tick ran, vanilla already drained the queue and
-	   this is a no-op; on tickless frames it processes button/wheel events
-	   the same way the runTick mouse loop does and fires pending attack
-	   presses immediately (clickMouse re-raycasts, see fixHitDelay).
-	
-	   Motion parity: MouseHelper.mouseXYChange assigns Mouse.getDX() of
-	   the last event read, so draining the queue here instead of in the
-	   next runTick leaves the exact same value for the next tick to read.
-	
-	   Left to vanilla untouched: any open screen, unfocused window,
-	   spectator mode, and attack bound to a keyboard key (keycode >= 0),
-	   whose events only exist in the runTick keyboard loop. */
-	@Inject(method = "runGameLoop", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/EntityRenderer;updateCameraAndRender(FJ)V", shift = At.Shift.BEFORE))
-	public void pumpMouseInput(CallbackInfo ci) {
-		HitDelayFixMod mod = HitDelayFixMod.getInstance();
-		if (mod == null || !mod.getFrameInputSetting().isToggled()) {
-			return;
-		}
-		Minecraft mc = Minecraft.getMinecraft();
-		if (mc == null || mc.currentScreen != null || mc.thePlayer == null || mc.theWorld == null
-				|| !this.inGameHasFocus || mc.thePlayer.isSpectator()
-				|| mc.gameSettings.keyBindAttack.getKeyCode() >= 0) {
-			return;
-		}
-
-		while (Mouse.next()) {
-			if (forgePostMouseEvent()) {
-				continue;
-			}
-			int button = Mouse.getEventButton();
-			EventClickMouse event = new EventClickMouse(button);
-			event.call();
-			if (event.isCancelled()) {
-				continue;
-			}
-			/* Vanilla ignores queue entries older than 200ms for presses
-			   and wheel (stale events after a lag spike or alt-tab). */
-			boolean fresh = (System.nanoTime() - Mouse.getEventNanoseconds()) / 1000000L <= 200L;
-			if (button >= 0) {
-				KeyBinding.setKeyBindState(button - 100, Mouse.getEventButtonState());
-				if (fresh && Mouse.getEventButtonState()) {
-					KeyBinding.onTick(button - 100);
-				}
-			}
-			if (fresh) {
-				int wheel = Mouse.getEventDWheel();
-				if (wheel != 0) {
-					mc.thePlayer.inventory.changeCurrentItem(wheel);
-				}
-			}
-		}
-
-		if (mc.thePlayer.isUsingItem()) {
-			/* Vanilla discards attack presses while using an item. */
-			while (mc.gameSettings.keyBindAttack.isPressed()) {
-			}
-		} else {
-			while (mc.gameSettings.keyBindAttack.isPressed()) {
-				this.clickMouse();
-			}
-		}
-	}
-
-	/* ForgeHooksClient.postMouseEvent(), reached reflectively: this mixin
-	   also applies on the plain/notch launch path where net.minecraftforge
-	   does not exist, and a direct reference makes the Mixin preprocessor
-	   fail the whole Minecraft transform with ClassNotFoundException.
-	   Resolved once; absent Forge simply means "not cancelled". */
-	private static java.lang.reflect.Method forgePostMouseEventMethod;
-	private static boolean forgePostMouseEventTried;
-
-	private static boolean forgePostMouseEvent() {
-		if (!forgePostMouseEventTried) {
-			forgePostMouseEventTried = true;
-			try {
-				Class<?> hooks = Class.forName("net.minecraftforge.client.ForgeHooksClient");
-				forgePostMouseEventMethod = hooks.getMethod("postMouseEvent");
-			} catch (Throwable ignored) {
-			}
-		}
-		if (forgePostMouseEventMethod == null) {
-			return false;
-		}
-		try {
-			return (Boolean) forgePostMouseEventMethod.invoke(null);
-		} catch (Throwable ignored) {
-			return false;
 		}
 	}
 	
@@ -415,10 +278,15 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
 		new EventRenderTick().call();
 	}
 	
-	/* The earlier FPS-limiter attempt used @Overwrite on getLimitFramerate
-	   and isFramerateLimitBelowMax, which never bound under the notch
-	   mapping; the mixLimitFramerate @Inject at RETURN above replaces it
-	   and goes through the same refmap as every other injection here. */
+	/* The FPS-limiter overrides that used to sit here are gone.
+	
+	   They replaced Minecraft#getLimitFramerate and #isFramerateLimitBelowMax so
+	   FPSLimiterMod could cap the framerate. Forge's patched Minecraft does not
+	   expose those two methods under the name the notch mapping lists, so the
+	   @Overwrite could never bind -- and an @Overwrite that fails takes the whole
+	   MixinMinecraft down with it, which is the entire event source of the Mix UI.
+	   Losing the cap is the cheaper trade: vanilla's framerate limit applies and
+	   FPSLimiterMod's two settings become inert. */
 	
     @Inject(method = "drawSplashScreen", at = @At("HEAD"), cancellable = true)
     public void overrideSplash(TextureManager textureManagerInstance, CallbackInfo ci) {

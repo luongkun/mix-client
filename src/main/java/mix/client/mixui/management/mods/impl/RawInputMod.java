@@ -1,7 +1,6 @@
 package mix.client.mixui.management.mods.impl;
 
 import java.util.ArrayList;
-import java.util.concurrent.locks.LockSupport;
 
 import mix.client.mixui.management.language.TranslateText;
 import mix.client.mixui.management.mods.Mod;
@@ -98,21 +97,15 @@ public class RawInputMod extends Mod {
 					if (!mouse.poll()) {
 						continue;
 					}
-					
+
 					float dx = mouse.getX().getPollData();
 					float dy = mouse.getY().getPollData();
-					
+
 					if (org.lwjgl.input.Mouse.isGrabbed()) {
 						RawInputMod.this.dx += dx;
 						RawInputMod.this.dy += dy;
 					}
 				}
-				
-				/* Poll deltas accumulate in the driver between polls, so
-				   ~1kHz polling loses nothing; parking instead of spinning
-				   keeps this thread from burning a core the game thread
-				   needs for frame pacing. */
-				LockSupport.parkNanos(1000000L);
 			}
 		}
 		
