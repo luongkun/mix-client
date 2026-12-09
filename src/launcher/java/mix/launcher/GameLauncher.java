@@ -550,6 +550,14 @@ public final class GameLauncher {
         command.add("-XX:+ParallelRefProcEnabled");
         command.add("-XX:+DisableExplicitGC");
         command.add("-XX:-OmitStackTraceInFastThrow");
+        /* GC log next to latest.log: pause durations are the first thing
+           needed when frames hitch while the FPS counter looks healthy. */
+        command.add("-XX:+PrintGCDetails");
+        command.add("-XX:+PrintGCDateStamps");
+        command.add("-Xloggc:" + new File(logsDir, "gc.log").getAbsolutePath());
+        command.add("-XX:+UseGCLogFileRotation");
+        command.add("-XX:NumberOfGCLogFiles=3");
+        command.add("-XX:GCLogFileSize=20M");
         command.add("-Dhttp.keepAlive=false");
         command.add("-Dfile.encoding=UTF-8");
         command.add("-Dmixclient.profile=" + profile);
