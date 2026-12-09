@@ -6,6 +6,7 @@
    moves it to `.mixclient/trash/mods` instead of deleting it — a mis-click in
    a mod list should not cost the player a download. */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dataDir, gameDir, readZipEntry } from './minecraft.js';
@@ -30,6 +31,51 @@ function ensureDir(game, loader = 'forge') {
   return dir;
 }
 
+function sameBytes(a, b) {
+  try {
+    const [sa, sb] = [fs.statSync(a), fs.statSync(b)];
+    if (sa.size !== sb.size || sa.size > 96 * 1024 * 1024) return false;
+    const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    return hash(a) === hash(b);
+  } catch {
+    return false;
+  }
+}
+
+/* An enabled copy and its `.disabled` twin with identical bytes are one mod
+   wearing two rows in the list. Keep the enabled file and move the disabled
+   duplicate to the same trash `remove` uses (recoverable); differing builds
+   sharing a base name are left exactly as they are. */
+function dedupeOptiFineCopies(dir) {
+  let copies;
+  try {
+    copies = fs.readdirSync(dir).filter((file) => {
+      if (!/\.jar(?:\.disabled)?$/i.test(file)) return false;
+      const base = file.toLowerCase();
+      return base.startsWith('optifine') && base.includes('1.8.9');
+    });
+  } catch {
+    return;
+  }
+  const byName = new Map();
+  for (const file of copies) {
+    const key = enabledName(file).toLowerCase();
+    if (!byName.has(key)) byName.set(key, []);
+    byName.get(key).push(file);
+  }
+  for (const group of byName.values()) {
+    const on = group.find(file => !file.toLowerCase().endsWith(DISABLED));
+    const off = group.find(file => file.toLowerCase().endsWith(DISABLED));
+    if (!on || !off || !sameBytes(path.join(dir, on), path.join(dir, off))) continue;
+    try {
+      const trash = path.join(dataDir(), 'trash', 'mods');
+      fs.mkdirSync(trash, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      fs.renameSync(path.join(dir, off), path.join(trash, `${stamp}-${off}`));
+    } catch { /* cleanup is best-effort; the duplicate simply stays listed */ }
+  }
+}
+
 /* Forge has no launchwrapper slot for OptiFine, so it has to arrive as an
    ordinary mod in mods/. The jar ships inside the build (dist/optifine), so
    picking the Forge loader silently drops it in: the player never has to
@@ -37,6 +83,7 @@ function ensureDir(game, loader = 'forge') {
    build, not just the bundled one — is left alone, including a disabled copy. */
 export function ensureOptiFine(distDir, game) {
   const dir = ensureDir(game);
+  dedupeOptiFineCopies(dir);
   let existing = null;
   try {
     const copies = fs.readdirSync(dir).filter((file) => {
@@ -183,6 +230,25 @@ function readMeta(fullPath, size) {
   return { records: [], metadataStatus: metadataError ? 'error' : 'unavailable', metadataError };
 }
 
+/* Display fallback for jars without usable metadata (OptiFine ships no
+   mcmod.info): show a tidy name instead of the raw file name. OptiFine gets
+   its product name with the build suffix as the version; anything else
+   falls back to the file stem with separators spaced out. Cosmetic only —
+   metadataStatus stays 'unavailable'. */
+function fallbackDisplay(file) {
+  const base = enabledName(file).replace(/\.jar$/i, '');
+  const optifine = base.match(/^optifine(?:[-_ ]+(.+))?$/i);
+  if (optifine) {
+    return {
+      title: 'OptiFine',
+      version: (optifine[1] ?? '').replace(/_+/g, ' ').replace(/\s+/g, ' ').trim(),
+      author: 'OptiFine'
+    };
+  }
+  const spaced = base.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return { title: spaced || base, version: '', author: '' };
+}
+
 function describe(file, game, loader = 'forge') {
   const fullPath = localFile(modsDir(game, loader), file);
   const stat = fs.statSync(fullPath);
@@ -196,15 +262,16 @@ function describe(file, game, loader = 'forge') {
     }
     metaCache.set(key, meta);
   }
+  const fallback = meta.title ? null : fallbackDisplay(file);
   return {
     file,
     name: enabledName(file),
     enabled: !file.toLowerCase().endsWith(DISABLED),
     size: stat.size,
     modified: stat.mtimeMs,
-    title: meta.title || '',
-    version: meta.version || '',
-    author: meta.author || '',
+    title: meta.title || fallback?.title || '',
+    version: meta.version || fallback?.version || '',
+    author: meta.author || fallback?.author || '',
     modLoader: meta.modLoader || '',
     records: meta.records ?? [],
     metadataStatus: meta.metadataStatus,

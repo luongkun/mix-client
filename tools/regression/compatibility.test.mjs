@@ -89,6 +89,45 @@ test('metadata inflate limits reject ZIP bombs and malformed central directories
   assert.match(report.mods[0].metadataError, /size limit/);
 });
 
+test('metadata-less jars get tidy fallback titles instead of raw file names', t => {
+  const f = fixture(t);
+  fs.writeFileSync(path.join(f.dir, 'OptiFine-1.8.9_HD_U_M5.jar'), zip({}));
+  fs.writeFileSync(path.join(f.dir, 'some_mod-1.2.jar'), zip({}));
+  const byFile = new Map(f.inventory().mods.map(mod => [mod.file, mod]));
+  const optifine = byFile.get('OptiFine-1.8.9_HD_U_M5.jar');
+  assert.equal(optifine.title, 'OptiFine');
+  assert.equal(optifine.version, '1.8.9 HD U M5');
+  assert.equal(optifine.author, 'OptiFine');
+  assert.equal(optifine.metadataStatus, 'unavailable');
+  assert.equal(byFile.get('some_mod-1.2.jar').title, 'some mod 1.2');
+});
+
+test('ensureOptiFine trashes an identical disabled duplicate but keeps differing builds', t => {
+  const f = fixture(t);
+  const previous = process.env.MIXCLIENT_DATA_HOME;
+  process.env.MIXCLIENT_DATA_HOME = f.root;
+  t.after(() => {
+    if (previous === undefined) delete process.env.MIXCLIENT_DATA_HOME;
+    else process.env.MIXCLIENT_DATA_HOME = previous;
+  });
+  const dist = path.join(f.root, 'dist');
+  fs.mkdirSync(path.join(dist, 'optifine'), { recursive: true });
+  fs.writeFileSync(path.join(dist, 'optifine', 'OptiFine-1.8.9_HD_U_M5.jar'), 'bundled-bytes');
+  const enabledPath = path.join(f.dir, 'OptiFine-1.8.9_HD_U_M5.jar');
+  fs.writeFileSync(enabledPath, 'same-bytes');
+  fs.writeFileSync(`${enabledPath}.disabled`, 'same-bytes');
+  const kept = mods.ensureOptiFine(dist, f.root);
+  assert.equal(kept, enabledPath);
+  assert.ok(fs.existsSync(enabledPath));
+  assert.equal(fs.existsSync(`${enabledPath}.disabled`), false);
+  const trash = path.join(f.root, '.mixclient', 'trash', 'mods');
+  assert.ok(fs.readdirSync(trash).some(file => file.endsWith('.jar.disabled')));
+
+  fs.writeFileSync(`${enabledPath}.disabled`, 'different-bytes');
+  assert.equal(mods.ensureOptiFine(dist, f.root), enabledPath);
+  assert.ok(fs.existsSync(`${enabledPath}.disabled`), 'a differing build is never deleted');
+});
+
 test('a Fabric-only JAR is reported as not loadable under Forge instead of silently passing', async t => {
   const f = fixture(t);
   fs.writeFileSync(path.join(f.dir, 'fabric-only.jar'), zip({
