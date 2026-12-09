@@ -156,6 +156,7 @@ public enum TranslateText {
 	NAMETAGS_MAX_DISTANCE("text.nametags.maxdistance"), NAMETAGS_HEALTH("text.nametags.health"), NAMETAGS_DISTANCE("text.nametags.distance"),
 	NAMETAGS_PING("text.nametags.ping"), NAMETAGS_BACKGROUND("text.nametags.background"),
 	NAMETAGS_OWN_NAME("text.nametags.ownname"),
+	FRAME_INPUT("text.frameinput.name"),
 	SCRIPT_HUD("text.scripthud.name"), SCRIPT_HUD_DESCRIPTION("text.scripthud.description"), SCRIPT_HUD_EMPTY("text.scripthud.empty"),
 	SCRIPT_HUD_SCALE("text.scripthud.scale"), SCRIPT_HUD_SPACING("text.scripthud.spacing"), SCRIPT_HUD_BACKGROUND("text.scripthud.background"),
 	SCRIPT_HUD_ICON("text.scripthud.icon"), SCRIPT_HUD_RELOAD("text.scripthud.reload"), SCRIPT_HUD_RELOAD_HINT("text.scripthud.reload.hint"),
