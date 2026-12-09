@@ -311,7 +311,9 @@ public class ProfileManager {
 									
 									BooleanSetting bSetting = (BooleanSetting) s;
 									
-									bSetting.setToggled(JsonUtils.getBooleanProperty(sJsonObject, s.getNameKey(), false));
+									/* Missing key (setting added after this profile was saved)
+									   keeps the setting's own default instead of forcing false. */
+									bSetting.setToggled(JsonUtils.getBooleanProperty(sJsonObject, s.getNameKey(), bSetting.isToggled()));
 								}
 								
 								if(s instanceof ComboSetting) {

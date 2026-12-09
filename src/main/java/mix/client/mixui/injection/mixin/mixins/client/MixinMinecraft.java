@@ -175,7 +175,8 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
 
 	@Inject(method = "clickMouse", at = @At("HEAD"))
 	public void fixHitDelay(CallbackInfo ci) {
-		if(HitDelayFixMod.getInstance().isToggled()) {
+		HitDelayFixMod mod = HitDelayFixMod.getInstance();
+		if(mod != null && mod.isToggled()) {
 			leftClickCounter = 0;
 		}
 		/* Vanilla raycasts once at the start of runTick, before this tick's
@@ -183,8 +184,14 @@ public abstract class MixinMinecraft implements IMixinMinecraft {
 		   lag the crosshair by up to a tick. Re-raycast at click time (one
 		   broadphase per click) so the hit is tested against where the
 		   player is aiming right now. getMouseOver stores the result into
-		   objectMouseOver itself, exactly as the runTick call does. */
-		if (this.theWorld != null && this.thePlayer != null) {
+		   objectMouseOver itself, exactly as the runTick call does.
+	
+		   Gated by the same Frame Input setting as the pump and OFF by
+		   default: fresher aim registers borderline hits vanilla would
+		   miss, and servers judging reach from their own tick positions
+		   can flag those as reach violations. Opt in per profile. */
+		if (mod != null && mod.getFrameInputSetting().isToggled()
+				&& this.theWorld != null && this.thePlayer != null) {
 			this.entityRenderer.getMouseOver(1.0F);
 		}
 	}
