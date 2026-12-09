@@ -22,10 +22,8 @@ test('cape and wing catalogs mirror the in-game enums', () => {
   assert.equal(new Set(cosmetics.BUILTIN_CAPES.map((cape) => cape.name)).size, 28);
   assert.ok(cosmetics.BUILTIN_CAPES.some((cape) => cape.name === 'Minecon 2015'));
   assert.ok(cosmetics.BUILTIN_CAPES.some((cape) => cape.name === 'United Kingdom'));
-  assert.equal(cosmetics.WINGS.length, 25);
-  assert.equal(new Set(cosmetics.WINGS.map((wing) => wing.id)).size, 25);
-  assert.ok(cosmetics.WINGS.some((wing) => wing.id === 'butterfly_wings_10' && wing.name === 'Butterfly X'));
-  assert.ok(cosmetics.WINGS.some((wing) => wing.id === 'dragon_wings'));
+  assert.deepEqual(cosmetics.WINGS.map((wing) => wing.id), ['dragon_wings']);
+  assert.equal(cosmetics.WINGS[0].name, 'Dragon Wings');
 });
 
 test('cape equip round-trips through cape.txt and rejects unknown names', t => {
@@ -61,19 +59,22 @@ test('wings equip round-trips through wardrobe.json and preserves other slots', 
   const gameDir = work(t);
   const file = path.join(gameDir, 'mixclient', 'wardrobe.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ HAT: 'sombrero', WINGS: 'volt_wings', CUSTOM_WEAPON: 'asura_sword' }));
-  assert.equal(cosmetics.readWings(gameDir).wingsEquipped, 'volt_wings');
+  fs.writeFileSync(file, JSON.stringify({ HAT: 'sombrero', WINGS: 'dragon_wings', CUSTOM_WEAPON: 'asura_sword' }));
+  assert.equal(cosmetics.readWings(gameDir).wingsEquipped, 'dragon_wings');
 
   assert.equal(cosmetics.setWings(gameDir, null, null).wingsEquipped, null);
   let saved = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(Object.keys(saved).sort(), ['CUSTOM_WEAPON', 'HAT']);
 
-  assert.equal(cosmetics.setWings(gameDir, null, 'asura_wings').wingsEquipped, 'asura_wings');
+  assert.equal(cosmetics.setWings(gameDir, null, 'dragon_wings').wingsEquipped, 'dragon_wings');
   saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.equal(saved.WINGS, 'asura_wings');
+  assert.equal(saved.WINGS, 'dragon_wings');
   assert.equal(saved.CUSTOM_WEAPON, 'asura_sword');
 
   assert.throws(() => cosmetics.setWings(gameDir, null, 'paper_plane'), /Unknown wings/);
+  /* a wardrobe file that still names a removed wing reads as nothing equipped */
+  fs.writeFileSync(file, JSON.stringify({ WINGS: 'volt_wings' }));
+  assert.equal(cosmetics.readWings(gameDir).wingsEquipped, null);
   fs.writeFileSync(file, JSON.stringify({ WINGS: 'bogus_wings' }));
   assert.equal(cosmetics.readWings(gameDir).wingsEquipped, null);
   fs.writeFileSync(file, '{not json');
@@ -99,17 +100,11 @@ test('cape thumbnails and textures come out of the built client jar', t => {
   assert.equal(animated.frameMs, 75);
   assert.ok(animated.frames.every((frame) => frame.startsWith('data:image/png;base64,')));
   const wings = cosmetics.wingsCatalog(jar);
-  assert.equal(wings.length, 25);
-  const seraph = wings.find((wing) => wing.id === 'rk_angel_wings');
-  assert.match(seraph.texture, /^data:image\/png;base64,/);
-  assert.equal(seraph.flap, 9);
-  assert.equal(seraph.axis, 'y');
-  const dragon = wings.find((wing) => wing.id === 'dragon_wings');
+  assert.equal(wings.length, 1);
+  const dragon = wings[0];
+  assert.equal(dragon.id, 'dragon_wings');
   assert.equal(dragon.kind, 'dragon');
   assert.match(dragon.texture, /^data:image\/png;base64,/);
   assert.equal(dragon.flap, 12);
-  const asura = wings.find((wing) => wing.id === 'asura_wings');
-  assert.equal(asura.kind, 'model');
-  assert.match(asura.texture, /^data:image\/png;base64,/);
-  assert.ok(JSON.parse(asura.model).elements.length > 10);
+  assert.equal(dragon.axis, 'y');
 });

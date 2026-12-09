@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -54,6 +54,18 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
   const equipped = badgeById(badge);
   const equippedCape = capes.find((entry) => entry.name === cape) ?? null;
   const equippedWing = wings.find((entry) => entry.id === wingsEquipped) ?? null;
+  /* Stable identity: Skin3D rebuilds its wing meshes whenever this object
+     changes, so an inline literal would reload the dragon texture on every
+     render of this view. */
+  const wingProp = useMemo(() => equippedWing ? {
+    kind: equippedWing.kind,
+    id: equippedWing.id,
+    texture: equippedWing.texture ?? null,
+    accent1: equippedWing.accent1,
+    accent2: equippedWing.accent2,
+    flap: equippedWing.flap,
+    axis: equippedWing.axis
+  } : null, [equippedWing]);
   const openEntry = COSMETICS.find((entry) => entry.id === openType) ?? null;
 
   const entries = [
@@ -107,22 +119,15 @@ export default function WardrobeView({ skin, slim, localSkins, selected, badge, 
               cape={equippedCape?.frames?.length ? null : equippedCape?.texture ?? null}
               capeFrames={equippedCape?.frames ?? null}
               capeFrameMs={equippedCape?.frameMs ?? null}
-              wing={equippedWing ? {
-                kind: equippedWing.kind,
-                id: equippedWing.id,
-                texture: equippedWing.texture ?? null,
-                model: equippedWing.model ?? null,
-                accent1: equippedWing.accent1,
-                accent2: equippedWing.accent2,
-                flap: equippedWing.flap,
-                axis: equippedWing.axis
-              } : null}
+              wing={wingProp}
               slim={slim}
               spin={spin}
               backView={openType === 'cape' || openType === 'wings'}
               width={300}
               height={400}
-              zoom={0.86}
+              /* Dragon wings are wider than the player; zoom out so the tips
+                 stay inside the 300px preview canvas. */
+              zoom={equippedWing ? 0.62 : 0.86}
             />
 
             {/* In-game nametag: a camera-facing overlay pinned just above the

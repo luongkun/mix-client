@@ -62,8 +62,12 @@ public final class CanelexDragonWingsModel extends ModelBase {
         GlStateManager.disableCull();
         GlStateManager.color(r, g, b, 1.0F);
 
-        // Attach to upper back of torso (bipedBody space: +Y down, +Z back)
-        GlStateManager.translate(0.0F, 0.14F, 0.16F);
+        // Attach to the back surface of the torso (bipedBody space: +Y down,
+        // +Z back). This translate runs OUTSIDE ModelRenderer's 0.0625 scale,
+        // so the units are BLOCKS, not model pixels: 0.20 = 3.2 px, clear of
+        // the body's back face at z=2 px. 2.16 put the wings two blocks behind
+        // the player, floating on the ground.
+        GlStateManager.translate(0.0F, 0.14F, 0.20F);
         GlStateManager.scale(scale, scale, scale);
 
         mc.getTextureManager().bindTexture(WINGS_TEXTURE);

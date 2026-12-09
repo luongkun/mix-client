@@ -124,13 +124,7 @@ public final class WardrobeCosmeticRenderer {
         Cosmetic back = mgr.getEquipped(Slot.BACK);
 
         if (wings != null) {
-            if (wings.getJsonModel() != null && wings.getJsonModel().startsWith("tex:")) {
-                renderTexturedFlappingWings(wings.getJsonModel().substring(4), timeSec, sprinting, false);
-            } else if (wings.getJsonModel() != null) {
-                renderJsonWings(wings, timeSec, sprinting);
-            } else {
-                DRAGON_WINGS.render(timeSec, sprinting, wings.getPrimaryColor(), 0.88F);
-            }
+            DRAGON_WINGS.render(timeSec, sprinting, wings.getPrimaryColor(), 0.88F);
         }
         if (pet == Cosmetic.MINI_GOLEM) {
             MINI_GOLEM.render(timeSec);
@@ -177,87 +171,6 @@ public final class WardrobeCosmeticRenderer {
         GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);
         renderHeadCosmetics(timeSec);
         renderBodyCosmetics(timeSec, walking);
-        GlStateManager.popMatrix();
-    }
-
-    private static void renderTexturedFlappingWings(String texName, float timeSec, boolean sprinting, boolean forCard) {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc == null || mc.getTextureManager() == null) {
-            return;
-        }
-        ResourceLocation loc = new ResourceLocation("mixclient/cosmetics/wardrobe/textures/" + texName + ".png");
-        float flap = forCard ? 12.0F : ((float) Math.sin(timeSec * (sprinting ? 8.5F : 3.4F)) * (sprinting ? 18.0F : 9.0F));
-
-        GlStateManager.pushMatrix();
-        GlStateManager.enableTexture2D();
-        GL11.glEnable(GL11.GL_TEXTURE_2D);
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        GlStateManager.enableAlpha();
-        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.08F);
-        GlStateManager.disableCull();
-        GL11.glDisable(GL11.GL_CULL_FACE);
-        GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-        mc.getTextureManager().bindTexture(loc);
-
-        if (!forCard) {
-            // Attach to back of torso in bipedBody space (+Y down, +Z back)
-            GlStateManager.translate(0.0F, 0.24F, 0.145F);
-        } else {
-            GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);
-            GlStateManager.translate(0.0F, -0.08F, 0.0F);
-            GlStateManager.scale(0.88F, 0.88F, 0.88F);
-        }
-
-        Tessellator tess = Tessellator.getInstance();
-        WorldRenderer wr = tess.getWorldRenderer();
-        float w = 0.92F;
-        float h = 0.92F;
-
-        for (int side = -1; side <= 1; side += 2) {
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(side * 0.06F, 0.0F, 0.0F);
-            // Sweep outward wings backward toward +Z
-            GlStateManager.rotate(-side * (26.0F + flap), 0.0F, 1.0F, 0.0F);
-            wr.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
-            float x0 = 0.0F;
-            float x1 = side * w;
-            wr.pos(x0, -h * 0.45F, 0.0F).tex(0.0D, 0.0D).endVertex();
-            wr.pos(x1, -h * 0.45F, 0.0F).tex(1.0D, 0.0D).endVertex();
-            wr.pos(x1, h * 0.55F, 0.0F).tex(1.0D, 1.0D).endVertex();
-            wr.pos(x0, h * 0.55F, 0.0F).tex(0.0D, 1.0D).endVertex();
-            tess.draw();
-            GlStateManager.popMatrix();
-        }
-
-        GlStateManager.enableCull();
-        GL11.glEnable(GL11.GL_CULL_FACE);
-        GlStateManager.disableBlend();
-        GlStateManager.popMatrix();
-    }
-
-    private static void renderJsonWings(Cosmetic wings, float timeSec, boolean sprinting) {
-        BlockbenchJsonModel m = BlockbenchJsonModel.get(wings.getJsonModel());
-        if (m == null) {
-            return;
-        }
-        boolean isButterfly = wings.getJsonModel().startsWith("butterfly_wings_");
-        float sway = (float) Math.sin(timeSec * (sprinting ? 7.0F : 3.0F)) * (sprinting ? 6.0F : 3.0F);
-        GlStateManager.pushMatrix();
-        if (isButterfly) {
-            // Butterfly wings inner root sits at Z~10.4 (+0.15); 0.02 + 0.15*0.68 = 0.122 (flush with torso back 0.125)
-            GlStateManager.translate(0.0F, 0.36F, 0.02F);
-            GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);
-            GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
-            GlStateManager.rotate(-sway, 1.0F, 0.0F, 0.0F);
-            GlStateManager.scale(0.68F, 0.68F, 0.68F);
-        } else {
-            GlStateManager.translate(0.0F, 0.34F, 0.20F);
-            GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);
-            GlStateManager.rotate(sway, 1.0F, 0.0F, 0.0F);
-            GlStateManager.scale(0.86F, 0.86F, 0.86F);
-        }
-        m.renderRaw(-1, false);
         GlStateManager.popMatrix();
     }
 
@@ -406,17 +319,11 @@ public final class WardrobeCosmeticRenderer {
         GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
 
         Slot slot = cosmetic.getSlot();
-        if (slot == Slot.WINGS && cosmetic.getJsonModel() != null && cosmetic.getJsonModel().startsWith("tex:")) {
-            renderTexturedFlappingWings(cosmetic.getJsonModel().substring(4), timeSec, false, true);
-        } else if (slot == Slot.WINGS && cosmetic.getJsonModel() != null) {
-            BlockbenchJsonModel m = BlockbenchJsonModel.get(cosmetic.getJsonModel());
-            if (m != null) {
-                boolean isButterfly = cosmetic.getJsonModel().startsWith("butterfly_wings_");
-                float sc = isButterfly ? 0.52F : 0.60F;
-                GlStateManager.scale(sc, sc, sc);
-                GlStateManager.translate(0.0F, -0.08F, isButterfly ? -0.47F : 0.0F);
-                m.renderRaw(-1, false);
-            }
+        if (slot == Slot.WINGS) {
+            GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+            GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);
+            GlStateManager.translate(0.0F, -0.35F, -0.20F);
+            DRAGON_WINGS.render(timeSec, false, cosmetic.getPrimaryColor(), 0.78F);
         } else if (cosmetic == Cosmetic.TECHNO_CAPE) {
             BlockbenchJsonModel m = BlockbenchJsonModel.get("techno_cape");
             if (m != null) {
@@ -424,11 +331,6 @@ public final class WardrobeCosmeticRenderer {
                 GlStateManager.translate(0.0F, 0.05F, 0.0F);
                 m.renderRaw(-1, false);
             }
-        } else if (slot == Slot.WINGS) {
-            GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
-            GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);
-            GlStateManager.translate(0.0F, -0.35F, -0.20F);
-            DRAGON_WINGS.render(timeSec, false, cosmetic.getPrimaryColor(), 0.78F);
         } else if (slot == Slot.BACK) {
             GlStateManager.rotate(180.0F, 0.0F, 1.0F, 0.0F);
             GlStateManager.rotate(180.0F, 1.0F, 0.0F, 0.0F);

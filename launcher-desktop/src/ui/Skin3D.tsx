@@ -6,8 +6,9 @@ import SkinPreview from '../SkinPreview.jsx';
 
 /* skinview3d wrapper: real 3D, idle animation, optional spin. If WebGL is not
    available it falls back to the flat canvas renderer. Cape frames cycle at
-   the in-game frame rate; wings rebuild the game's three render paths
-   (textured flapping quads, Blockbench item models, procedural dragon). */
+   the in-game frame rate; wings rebuild the game's dragon render path
+   (procedural Canelex segments), with textured gradient quads as fallback
+   when the dragon texture is unavailable. */
 
 type Wing = {
   kind?: string;
@@ -36,82 +37,6 @@ type Props = {
   zoom?: number;
   className?: string;
 };
-
-/* --- Blockbench item model -> three geometry -------------------------------
-   Ports BlockbenchJsonModel's flat element list: per-face quads in item
-   pixel space (Y up), UVs on a 16x16 grid, optional per-element rotation
-   baked around its origin. Texture flipY=false to match the Java GL path. */
-function buildBlockbenchWing(modelJson: string, textureUrl: string) {
-  const root = JSON.parse(modelJson);
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-  let vi = 0;
-  const shade: Record<string, number> = { up: 1, down: 0.68, north: 0.92, south: 0.92, east: 0.8, west: 0.8 };
-  const quad = (pts: [number, number, number][], rect: [number, number, number, number], steps: number, shadeVal: number) => {
-    const [u1, v1, u2, v2] = rect;
-    const us = [u1, u1, u2, u2];
-    const vs = [v1, v2, v2, v1];
-    for (let i = 0; i < 4; i += 1) {
-      const s = (i + steps) & 3;
-      positions.push(...pts[i]);
-      uvs.push(us[s] / 16, vs[s] / 16);
-      colors.push(shadeVal, shadeVal, shadeVal);
-    }
-    indices.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
-    vi += 4;
-  };
-  for (const el of root.elements ?? []) {
-    const [x1, y1, z1] = el.from;
-    const [x2, y2, z2] = el.to;
-    let rot: ((p: [number, number, number]) => [number, number, number]) | null = null;
-    if (el.rotation && Math.abs(el.rotation.angle) > 0.001) {
-      const axis = el.rotation.axis === 'x' ? new THREE.Vector3(1, 0, 0)
-        : el.rotation.axis === 'z' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0);
-      const origin = el.rotation.origin ?? [0, 0, 0];
-      const angle = THREE.MathUtils.degToRad(el.rotation.angle);
-      rot = (p) => {
-        const v = new THREE.Vector3(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]).applyAxisAngle(axis, angle);
-        return [v.x + origin[0], v.y + origin[1], v.z + origin[2]];
-      };
-    }
-    const P = (p: [number, number, number]) => (rot ? rot(p) : p);
-    const faces = el.faces ?? {};
-    const faceUv = (key: string): [number, number, number, number] => {
-      if (faces[key]?.uv) return faces[key].uv;
-      if (key === 'north' || key === 'south') return [x1, 16 - y2, x2, 16 - y1];
-      if (key === 'east' || key === 'west') return [z1, 16 - y2, z2, 16 - y1];
-      return [x1, z1, x2, z2];
-    };
-    const add = (key: string, pts: [number, number, number][]) => {
-      if (!faces[key]) return;
-      const steps = (((faces[key].rotation ?? 0) / 90) % 4 + 4) % 4;
-      quad(pts.map(P), faceUv(key), steps, shade[key] ?? 1);
-    };
-    add('north', [[x2, y2, z1], [x2, y1, z1], [x1, y1, z1], [x1, y2, z1]]);
-    add('south', [[x1, y2, z2], [x1, y1, z2], [x2, y1, z2], [x2, y2, z2]]);
-    add('west', [[x1, y2, z1], [x1, y1, z1], [x1, y1, z2], [x1, y2, z2]]);
-    add('east', [[x2, y2, z2], [x2, y1, z2], [x2, y1, z1], [x2, y2, z1]]);
-    add('up', [[x1, y2, z1], [x1, y2, z2], [x2, y2, z2], [x2, y2, z1]]);
-    add('down', [[x1, y1, z2], [x1, y1, z1], [x2, y1, z1], [x2, y1, z2]]);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
-  const texture = new THREE.TextureLoader().load(textureUrl);
-  texture.flipY = false;
-  texture.magFilter = THREE.NearestFilter;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const material = new THREE.MeshBasicMaterial({
-    map: texture, vertexColors: true, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide
-  });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.renderOrder = 2;
-  return mesh;
-}
 
 /* --- Canelex dragon wings --------------------------------------------------
    Port of CanelexDragonWingsModel: bone+skin boxes per wing segment, tip
@@ -192,6 +117,7 @@ export default function Skin3D({ skin, cape = null, capeFrames = null, capeFrame
   const capeRef = useRef(cape);
   const slimRef = useRef(slim);
   const spinRef = useRef(spin);
+  const zoomRef = useRef(zoom);
   const [failed, setFailed] = useState(false);
   const [viewerReady, setViewerReady] = useState(false);
 
@@ -199,6 +125,7 @@ export default function Skin3D({ skin, cape = null, capeFrames = null, capeFrame
   capeRef.current = cape;
   slimRef.current = slim;
   spinRef.current = spin;
+  zoomRef.current = zoom;
 
   useEffect(() => {
     let disposed = false;
@@ -212,7 +139,7 @@ export default function Skin3D({ skin, cape = null, capeFrames = null, capeFrame
         viewer = new SkinViewer({ canvas: canvasRef.current, width, height });
         viewer.autoRotate = spinRef.current;
         viewer.autoRotateSpeed = 0.6;
-        viewer.zoom = zoom;
+        viewer.zoom = zoomRef.current;
         viewer.controls.enableZoom = false;
         viewer.controls.enablePan = false;
         viewer.animation = new IdleAnimation();
@@ -245,7 +172,15 @@ export default function Skin3D({ skin, cape = null, capeFrames = null, capeFrame
         viewerRef.current = null;
       }
     };
-  }, [width, height, zoom]);
+  }, [width, height]);
+
+  /* Zoom is a viewer property: changing it (e.g. zooming out for dragon
+     wings) must not recreate the whole SkinViewer and reload the skin. */
+  useEffect(() => {
+    if (viewerRef.current) {
+      viewerRef.current.zoom = zoom;
+    }
+  }, [zoom]);
 
   useEffect(() => {
     const viewer = viewerRef.current;
@@ -284,10 +219,8 @@ export default function Skin3D({ skin, cape = null, capeFrames = null, capeFrame
     return () => clearInterval(timer);
   }, [capeFrames, capeFrameMs, failed, viewerReady]);
 
-  /* Wings, three render paths mirroring the game:
-     tex:    textured quads swept back, flapping around Y;
-     model:  real Blockbench geometry, swaying around X;
-     dragon: Canelex bone+skin segments with lagging tips. */
+  /* Wings: dragon path mirrors the game's Canelex segments; the tex
+     fallback draws two textured quads flapping around Y. */
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || failed || !wing) {
@@ -307,54 +240,39 @@ export default function Skin3D({ skin, cape = null, capeFrames = null, capeFrame
     let tick: ((t: number) => void) | null = null;
 
     if (wing.kind === 'dragon' && wing.texture) {
-      group.position.set(0, 5.76, -2.56);
+      /* The skin group sits at y=8 on playerObject, and its origin is the top
+         of the torso (shoulders). The in-game attach is 0.14 blocks (2.24 px)
+         below the shoulders and 0.20 blocks (3.2 px) behind the torso center;
+         the 8x12x4 body ends at z=2 px, so the wings sit just behind it. */
+      group.position.set(0, 8 - 2.24, -3.2);
       const scaleGroup = new THREE.Group();
       scaleGroup.scale.setScalar(0.88);
       group.add(scaleGroup);
       const { wing: wingPivot, tip } = buildDragonWing(wing.texture, wing.accent1 ?? '#9B5DE5');
-      const mirror = wingPivot.clone(true);
+      /* The mirror scale has to wrap the whole wing: scaling the wing itself
+         would keep its root on the same shoulder and hide one wing in the body. */
+      const mirror = new THREE.Group();
+      mirror.name = 'dragon-mirror';
       mirror.scale.x = -1;
+      const mirrorWing = wingPivot.clone(true);
+      mirror.add(mirrorWing);
       scaleGroup.add(wingPivot, mirror);
-      const tips: THREE.Object3D[] = [tip, mirror.children.find((c) => c.name === 'dragon-tip') ?? tip];
+      const tips: THREE.Object3D[] = [tip, mirrorWing.children.find((c) => c.name === 'dragon-tip') ?? mirrorWing];
       tick = (t) => {
         const phase = t * 0.85 * Math.PI * 2;
         const rx = -THREE.MathUtils.degToRad(80) - Math.cos(phase) * 0.20;
         const ry = THREE.MathUtils.degToRad(20) + Math.sin(phase) * 0.40;
         const rz = THREE.MathUtils.degToRad(20);
-        for (const pivot of [wingPivot, mirror]) {
+        for (const pivot of [wingPivot, mirrorWing]) {
+          /* Minecraft applies Z, then Y, then X, so the matrix is
+             Rx(a) * Ry(b) * Rz(c). three's 'XYZ' order builds the same product.
+             The +Y-up / +Z-front preview is the game space flipped in Y and Z,
+             which keeps Rx and negates the Y and Z angles. */
           pivot.rotation.order = 'XYZ';
           pivot.rotation.set(rx, -ry, -rz);
         }
         const tipRz = (Math.sin(phase + 2.0) + 0.5) * 0.75;
         for (const tipGroup of tips) tipGroup.rotation.z = tipRz;
-      };
-    } else if (wing.kind === 'model' && wing.model && wing.texture) {
-      const butterfly = wing.id?.startsWith('butterfly_wings') ?? false;
-      const attach = new THREE.Group();
-      attach.position.set(0, butterfly ? 8 - 5.76 : 8 - 5.44, butterfly ? -2.32 : -5.2);
-      const flipX = new THREE.Group();
-      flipX.rotation.x = Math.PI;
-      attach.add(flipX);
-      let swayGroup = flipX;
-      if (butterfly) {
-        const flipY = new THREE.Group();
-        flipY.rotation.y = Math.PI;
-        flipX.add(flipY);
-        swayGroup = flipY;
-      }
-      const sway = new THREE.Group();
-      swayGroup.add(sway);
-      const scaled = new THREE.Group();
-      scaled.scale.setScalar(butterfly ? 0.68 : 0.86);
-      sway.add(scaled);
-      const mesh = buildBlockbenchWing(wing.model, wing.texture);
-      mesh.position.set(-8, -8, -8);
-      scaled.add(mesh);
-      group.add(attach);
-      disposables.push(mesh.geometry, mesh.material as THREE.Material);
-      const sign = butterfly ? -1 : 1;
-      tick = (t) => {
-        sway.rotation.x = sign * Math.sin(t * 3.0) * THREE.MathUtils.degToRad(wing.flap ?? 6);
       };
     } else {
       /* tex: wings (and texture-less fallback): two quads pivoted at their

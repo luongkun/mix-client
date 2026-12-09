@@ -40,33 +40,10 @@ export const BUILTIN_CAPES = [
     }))
 ];
 
-/* WardrobeCosmeticManager.Cosmetic WINGS entries (id, display name, accents). */
+/* WardrobeCosmeticManager.Cosmetic WINGS entries (id, display name, accents).
+   Dragon is the only wing that ships. */
 export const WINGS = [
-  { id: 'asura_wings', name: 'Asura Wings', accent1: '#DC2626', accent2: '#18181B' },
-  { id: 'volt_wings', name: 'Volt Wings', accent1: '#38BDF8', accent2: '#FDE047' },
-  { id: 'rk_angel_wings', name: 'Seraph Wings', accent1: '#F8FAFC', accent2: '#E2E8F0' },
-  { id: 'rk_fallen_wings', name: 'Fallen Wings', accent1: '#1E1B4B', accent2: '#475569' },
-  { id: 'rk_flandre_wings', name: 'Crystal Wings', accent1: '#F43F5E', accent2: '#38BDF8' },
-  { id: 'rk_kuroyuki_wings', name: 'Kuroyuki Wings', accent1: '#312E81', accent2: '#A855F7' },
-  { id: 'rk_mech_wings', name: 'Mech Wings', accent1: '#64748B', accent2: '#38BDF8' },
-  { id: 'rk_metal_wings', name: 'Metal Wings', accent1: '#94A3B8', accent2: '#CBD5E1' },
-  { id: 'butterfly_wings_1', name: 'Butterfly I', accent1: '#F472B6', accent2: '#FCE7F3' },
-  { id: 'butterfly_wings_2', name: 'Butterfly II', accent1: '#38BDF8', accent2: '#E0F2FE' },
-  { id: 'butterfly_wings_3', name: 'Butterfly III', accent1: '#A855F7', accent2: '#F3E8FF' },
-  { id: 'butterfly_wings_4', name: 'Butterfly IV', accent1: '#22C55E', accent2: '#DCFCE7' },
-  { id: 'butterfly_wings_5', name: 'Butterfly V', accent1: '#F59E0B', accent2: '#FEF3C7' },
-  { id: 'butterfly_wings_6', name: 'Butterfly VI', accent1: '#EF4444', accent2: '#FEE2E2' },
-  { id: 'butterfly_wings_7', name: 'Butterfly VII', accent1: '#14B8A6', accent2: '#CCFBF1' },
-  { id: 'butterfly_wings_8', name: 'Butterfly VIII', accent1: '#6366F1', accent2: '#E0E7FF' },
-  { id: 'butterfly_wings_9', name: 'Butterfly IX', accent1: '#EC4899', accent2: '#FBCFE8' },
-  { id: 'butterfly_wings_10', name: 'Butterfly X', accent1: '#EAB308', accent2: '#FEF9C3' },
-  { id: 'dragon_wings', name: 'Dragon Wings', accent1: '#9B5DE5', accent2: '#241B2F' },
-  { id: 'angel_wings', name: 'Angel Wings', accent1: '#F8FAFC', accent2: '#DBEAFE' },
-  { id: 'demon_wings', name: 'Demon Wings', accent1: '#EF4444', accent2: '#7F1D1D' },
-  { id: 'cyber_wings', name: 'Cyber Wings', accent1: '#38BDF8', accent2: '#0F172A' },
-  { id: 'phoenix_wings', name: 'Phoenix Wings', accent1: '#F97316', accent2: '#FACC15' },
-  { id: 'sakura_wings', name: 'Sakura Wings', accent1: '#F472B6', accent2: '#FCE7F3' },
-  { id: 'emerald_wings', name: 'Emerald Wings', accent1: '#10B981', accent2: '#064E3B' }
+  { id: 'dragon_wings', name: 'Dragon Wings', accent1: '#9B5DE5', accent2: '#241B2F' }
 ];
 
 const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
@@ -202,42 +179,19 @@ function readWardrobeJson(gameDir) {
   } catch { return {}; }
 }
 
-/* Preview metadata per wing, mirroring how the game renders each kind:
-   `tex:` wings are flat textured quads that flap around Y; Blockbench-model
-   wings (asura/volt/butterfly) are real item models with a texture atlas;
-   the dragon is procedural Canelex geometry tinted with its primary color. */
+/* Preview metadata for the dragon wing, mirroring the game's procedural
+   Canelex geometry tinted with its primary color. */
 const WING_TEX_ROOT = 'assets/minecraft/mixclient/cosmetics/wardrobe/textures/';
-const WING_MODEL_ROOT = 'assets/minecraft/mixclient/cosmetics/wardrobe/models/';
-const TEX_WING_IDS = new Set(WINGS.filter((wing) => wing.id.startsWith('rk_')).map((wing) => wing.id));
-
-function jarText(jarPath, entry) {
-  if (!jarPath) return null;
-  let cached = jarCache.get(jarPath);
-  if (!cached) {
-    try {
-      cached = { buffer: fs.readFileSync(jarPath), entries: new Map() };
-    } catch { return null; }
-    jarCache.set(jarPath, cached);
-  }
-  if (!cached.entries.has(entry)) {
-    const bytes = readJarEntry(cached.buffer, entry);
-    cached.entries.set(entry, bytes?.length ? bytes.toString('utf8') : null);
-  }
-  return cached.entries.get(entry);
-}
 
 export function wingsCatalog(jarPath) {
-  return WINGS.map((wing) => {
-    const kind = TEX_WING_IDS.has(wing.id) ? 'tex' : wing.id === 'dragon_wings' ? 'dragon' : 'model';
-    return {
-      ...wing,
-      kind,
-      texture: jarDataUrl(jarPath, `${WING_TEX_ROOT}${wing.id}.png`),
-      model: kind === 'model' ? jarText(jarPath, `${WING_MODEL_ROOT}${wing.id}.json`) : null,
-      flap: kind === 'tex' ? 9 : kind === 'dragon' ? 12 : 6,
-      axis: kind === 'model' ? 'x' : 'y'
-    };
-  });
+  return WINGS.map((wing) => ({
+    ...wing,
+    kind: 'dragon',
+    texture: jarDataUrl(jarPath, `${WING_TEX_ROOT}${wing.id}.png`),
+    model: null,
+    flap: 12,
+    axis: 'y'
+  }));
 }
 
 export function readWings(gameDir, jarPath) {

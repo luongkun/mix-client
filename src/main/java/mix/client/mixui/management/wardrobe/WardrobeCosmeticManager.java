@@ -61,33 +61,9 @@ public final class WardrobeCosmeticManager {
         MORPH_WOLF("morph_wolf", "Wolf", Slot.MORPH, 0xD6D3D1, 0x78716C, null, false),
 
         // =====================================================================
-        // WINGS — Asura, Volt, Butterfly 1-10 + Canelex DragonWings
+        // WINGS — Canelex DragonWings only
         // =====================================================================
-        ASURA_WINGS("asura_wings", "Asura Wings", Slot.WINGS, 0xDC2626, 0x18181B, "asura_wings", false),
-        VOLT_WINGS("volt_wings", "Volt Wings", Slot.WINGS, 0x38BDF8, 0xFDE047, "volt_wings", false),
-        RK_ANGEL_WINGS("rk_angel_wings", "Seraph Wings", Slot.WINGS, 0xF8FAFC, 0xE2E8F0, "tex:rk_angel_wings", false),
-        RK_FALLEN_WINGS("rk_fallen_wings", "Fallen Wings", Slot.WINGS, 0x1E1B4B, 0x475569, "tex:rk_fallen_wings", false),
-        RK_FLANDRE_WINGS("rk_flandre_wings", "Crystal Wings", Slot.WINGS, 0xF43F5E, 0x38BDF8, "tex:rk_flandre_wings", false),
-        RK_KUROYUKI_WINGS("rk_kuroyuki_wings", "Kuroyuki Wings", Slot.WINGS, 0x312E81, 0xA855F7, "tex:rk_kuroyuki_wings", false),
-        RK_MECH_WINGS("rk_mech_wings", "Mech Wings", Slot.WINGS, 0x64748B, 0x38BDF8, "tex:rk_mech_wings", false),
-        RK_METAL_WINGS("rk_metal_wings", "Metal Wings", Slot.WINGS, 0x94A3B8, 0xCBD5E1, "tex:rk_metal_wings", false),
-        BUTTERFLY_WINGS_1("butterfly_wings_1", "Butterfly I", Slot.WINGS, 0xF472B6, 0xFCE7F3, "butterfly_wings_1", false),
-        BUTTERFLY_WINGS_2("butterfly_wings_2", "Butterfly II", Slot.WINGS, 0x38BDF8, 0xE0F2FE, "butterfly_wings_2", false),
-        BUTTERFLY_WINGS_3("butterfly_wings_3", "Butterfly III", Slot.WINGS, 0xA855F7, 0xF3E8FF, "butterfly_wings_3", false),
-        BUTTERFLY_WINGS_4("butterfly_wings_4", "Butterfly IV", Slot.WINGS, 0x22C55E, 0xDCFCE7, "butterfly_wings_4", false),
-        BUTTERFLY_WINGS_5("butterfly_wings_5", "Butterfly V", Slot.WINGS, 0xF59E0B, 0xFEF3C7, "butterfly_wings_5", false),
-        BUTTERFLY_WINGS_6("butterfly_wings_6", "Butterfly VI", Slot.WINGS, 0xEF4444, 0xFEE2E2, "butterfly_wings_6", false),
-        BUTTERFLY_WINGS_7("butterfly_wings_7", "Butterfly VII", Slot.WINGS, 0x14B8A6, 0xCCFBF1, "butterfly_wings_7", false),
-        BUTTERFLY_WINGS_8("butterfly_wings_8", "Butterfly VIII", Slot.WINGS, 0x6366F1, 0xE0E7FF, "butterfly_wings_8", false),
-        BUTTERFLY_WINGS_9("butterfly_wings_9", "Butterfly IX", Slot.WINGS, 0xEC4899, 0xFBCFE8, "butterfly_wings_9", false),
-        BUTTERFLY_WINGS_10("butterfly_wings_10", "Butterfly X", Slot.WINGS, 0xEAB308, 0xFEF9C3, "butterfly_wings_10", false),
         DRAGON_WINGS("dragon_wings", "Dragon Wings", Slot.WINGS, 0x9B5DE5, 0x241B2F, null, false),
-        ANGEL_WINGS("angel_wings", "Angel Wings", Slot.WINGS, 0xF8FAFC, 0xDBEAFE, null, false),
-        DEMON_WINGS("demon_wings", "Demon Wings", Slot.WINGS, 0xEF4444, 0x7F1D1D, null, false),
-        CYBER_WINGS("cyber_wings", "Cyber Wings", Slot.WINGS, 0x38BDF8, 0x0F172A, null, false),
-        PHOENIX_WINGS("phoenix_wings", "Phoenix Wings", Slot.WINGS, 0xF97316, 0xFACC15, null, false),
-        SAKURA_WINGS("sakura_wings", "Sakura Wings", Slot.WINGS, 0xF472B6, 0xFCE7F3, null, false),
-        EMERALD_WINGS("emerald_wings", "Emerald Wings", Slot.WINGS, 0x10B981, 0x064E3B, null, false),
 
         // =====================================================================
         // HATS — SimpleHats Blockbench JSON + Hyperium 1.8.9 models
