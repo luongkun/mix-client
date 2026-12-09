@@ -23,7 +23,6 @@ type Props = {
   pending?: string | null;
   pendingKind?: string | null;
   configured?: boolean;
-  source?: string;
   packaged?: boolean;
   working?: boolean;
   busy?: boolean;
@@ -45,7 +44,7 @@ const phases: Record<string, string> = {
 };
 
 export default function UpdatePanel({ status = { phase: 'idle' }, progress, launcherVersion, clientVersion,
-  pending, pendingKind, configured, source, packaged, working = false, busy = false, onCheck, onInstall, onRestart, onOpenLogs }: Props) {
+  pending, pendingKind, configured, packaged, working = false, busy = false, onCheck, onInstall, onRestart, onOpenLogs }: Props) {
   const active = working || ['checking', 'downloading', 'launcher-downloading', 'launcher-countdown', 'launcher-restarting', 'launcher-installing'].includes(status.phase);
   const warning = ['error', 'launcher-retry', 'launcher-manual'].includes(status.phase);
   const Icon = warning ? AlertCircle : pending ? Download : status.phase === 'current' ? CheckCircle2 : ShieldCheck;
@@ -86,7 +85,6 @@ export default function UpdatePanel({ status = { phase: 'idle' }, progress, laun
         {warning ? <button type="button" className={button} onClick={onOpenLogs}>Open update logs</button> : null}
       </div>
       <div className="space-y-1 text-[10.5px] leading-relaxed text-ink-3">
-        <p className="break-all">{source ? `Source: ${source}` : 'No update source is configured for this build.'}</p>
         {!packaged ? <p>Development checkout: client updates work with a configured feed; launcher replacement is disabled.</p> : null}
         {status.checkedAt ? <p>Last verified: {new Date(status.checkedAt).toLocaleString()}</p> : null}
       </div>

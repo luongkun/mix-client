@@ -1060,7 +1060,7 @@ test('mods:add-files installs dropped JAR paths safely and rejects empty drops',
   assert.deepEqual(addedPaths, ['C:\\fixture\\dropped.jar']);
 });
 
-test('launch passes whitelisted accentTheme in stdin JSON when syncThemeInGame is enabled and omits it when disabled', async t => {
+test('launch always passes whitelisted accentTheme in stdin JSON (accent sync has no toggle)', async t => {
   const f = await launcher(t);
   f.api.writeState({ accentTheme: 'cobalt', syncThemeInGame: true });
   const first = await f.api.launch({});
@@ -1070,11 +1070,13 @@ test('launch passes whitelisted accentTheme in stdin JSON when syncThemeInGame i
   f.children[0].emit('close', 0);
   await new Promise(resolve => setTimeout(resolve, 10));
 
+  /* A saved-off syncThemeInGame from an older build is normalized back on:
+     there is no settings toggle anymore, so it cannot suppress the accent. */
   f.api.writeState({ accentTheme: 'emerald', syncThemeInGame: false });
   const second = await f.api.launch({});
   assert.equal(second.ok, true);
   const stdin2 = JSON.parse(f.children[1].stdin.read().toString('utf8'));
-  assert.equal('accentTheme' in stdin2, false, 'accentTheme must be omitted when syncThemeInGame is disabled');
+  assert.equal(stdin2.accentTheme, 'emerald');
   f.children[1].emit('close', 0);
   await new Promise(resolve => setTimeout(resolve, 10));
 });

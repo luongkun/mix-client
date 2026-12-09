@@ -336,6 +336,9 @@ function readState() {
     merged.autoUpdate = true;
     merged.autoUpdateLauncher = true;
     merged.checkUpdatesBeforePlay = true;
+    /* Accent theme sync has no toggle either: the launcher accent always
+       applies in-game, and a saved-off state must not suppress it. */
+    merged.syncThemeInGame = true;
     /* Old installs have no appearance mode; light is the new default. A stale or
        malformed value on disk must not replace the rest of the saved preferences. */
     merged.colorMode = VALID_COLOR_MODES.has(raw.colorMode) ? raw.colorMode : DEFAULTS.colorMode;

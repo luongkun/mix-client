@@ -212,24 +212,12 @@ export default function SettingsView({ state, account, info, update, onSignIn, o
                     );
                   })}
                 </div>
-                <Row
-                  Icon={Palette}
-                  label="Sync accent theme with in-game MixUI"
-                  hint="Applies your selected launcher accent color inside Minecraft when Mix Client starts."
-                >
-                  <ToggleSwitch
-                    checked={state.syncThemeInGame !== false}
-                    disabled={busy}
-                    onChange={(value) => update({ syncThemeInGame: value })}
-                    label="Sync accent theme with in-game MixUI"
-                  />
-                </Row>
               </Card>
             </div>
 
             <Card title="Updates">
               <UpdatePanel status={updateStatus} progress={updateProgress} launcherVersion={info.version} clientVersion={info.clientVersion}
-                pending={info.pendingLauncher} pendingKind={info.pendingLauncherKind} configured={info.updateConfigured ?? true} source={info.updateUrl}
+                pending={info.pendingLauncher} pendingKind={info.pendingLauncherKind} configured={info.updateConfigured ?? true}
                 packaged={info.launcherPackaged} working={updating} busy={busy} onCheck={onCheckUpdate} onInstall={onInstallUpdate} onRestart={onRestartUpdate}
                 onOpenLogs={() => onOpenDir('updates')} />
               <p role="status" className="break-words px-4 pb-4 text-[11.5px] leading-relaxed text-ink-2">{status}</p>
