@@ -77,7 +77,6 @@
       "network.MixinS0CPacketSpawnPlayer",
       "network.MixinS14PacketEntity",
       "network.MixinS3FPacketCustomPayload",
-      "optifine.MixinLightMap",
       "render.MixinAmbientOcclusionFace",
       "render.MixinBlockModelRenderer",
       "render.MixinEntityRenderer",
