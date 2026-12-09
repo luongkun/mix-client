@@ -41,7 +41,11 @@ fs.rmSync(dist, { recursive: true, force: true });
 const updateUrl = source.updateUrl;
 fs.writeFileSync(bakedConfig, JSON.stringify(source, null, 2) + '\n');
 if (process.platform === 'win32') {
-  run('cmd.exe', ['/d', '/c', 'gradlew.bat dist --no-parallel --max-workers=1' + (flags.has('--offline') ? ' --offline' : '')], root);
+  /* Use the full path: some shells set NoDefaultCurrentDirectoryInExePath,
+     and cmd.exe then does not find a bare `gradlew.bat` in the working dir.
+     Separate arguments avoid the quote escaping that cmd.exe reads literally. */
+  run('cmd.exe', ['/d', '/c', 'call', path.join(root, 'gradlew.bat'), 'dist', '--no-parallel', '--max-workers=1',
+    ...(flags.has('--offline') ? ['--offline'] : [])], root);
 } else {
   run('./gradlew', ['dist', '--no-parallel', '--max-workers=1', ...(flags.has('--offline') ? ['--offline'] : [])], root);
 }
