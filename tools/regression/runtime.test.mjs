@@ -172,8 +172,11 @@ test('bundled Java resolution prefers the settings path, then the bundled JRE, t
     platform: 'linux', existsSync: only(linuxJava) }), linuxJava);
   assert.equal(resolveJavaExecutable({ configured: '', resourcesPath: resources, platform: 'win32',
     existsSync: only(windowsJava) }), windowsJava);
+  /* path.join: on Windows the resolver builds backslash paths too, so a
+     POSIX literal expectation never matches the existsSync probe there. */
+  const jdk8Java = path.join('/opt/jdk8', 'bin', 'java');
   assert.equal(resolveJavaExecutable({ configured: '', resourcesPath: resources, javaHome: '/opt/jdk8',
-    platform: 'linux', existsSync: only('/opt/jdk8/bin/java') }), '/opt/jdk8/bin/java');
+    platform: 'linux', existsSync: only(jdk8Java) }), jdk8Java);
   assert.equal(resolveJavaExecutable({ configured: '', resourcesPath: null, javaHome: null,
     platform: 'linux', existsSync: () => false }), 'java');
 });
