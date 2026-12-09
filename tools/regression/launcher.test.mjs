@@ -369,7 +369,7 @@ async function renderer(api, page = 'home') {
       useRef: value => ({ current: value }),
       useState: initial => {
         const slot = index++;
-        states[slot] = slot === 0 ? page : slot === 1 ? { activeProfile: 'Default', ramMb: 2048, loader: 'forge' } : initial;
+        states[slot] = slot === 0 ? page : slot === 1 ? { activeProfile: 'Default', ramMb: 2048 } : initial;
         return [states[slot], value => { states[slot] = typeof value === 'function' ? value(states[slot]) : value; }];
       }
     },
@@ -397,7 +397,7 @@ test('renderer leaves the loading screen and reports an initial state IPC failur
   fixture.effects[2](); /* state-load effect: color-mode and badge-refresh effects run first */
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(fixture.states[1]);
-  assert.equal(fixture.states[1].loader, 'forge');
+  assert.equal(fixture.states[1].activeProfile, 'Default');
   assert.equal(fixture.states[8].tone, 'error');
   assert.match(fixture.states[8].text, /State unavailable/);
 });

@@ -11,28 +11,20 @@ const LOGO = (name: string) => `./assets/loaders/${name}`;
 type Props = {
   version: string;
   branch: string;
-  loader: string;
   launching: boolean;
   onVersion: (id: string) => void;
   onBranch: (branch: string) => void;
-  onLoader: (loader: Loader) => void;
   onLaunch: () => void;
 };
-
-/* Forge is the only loader: it runs full Mix Client + OptiFine + 1.8.9 Forge
-   mods on Java 8. The Fabric/Ornithe loader was retired. */
-type Loader = 'forge';
 
 const BRANCHES = ['RELEASE 1.8.0', 'BETA 3.1', 'DEV BUILD'];
 
 export default function VersionsView({
   version,
   branch,
-  loader,
   launching,
   onVersion,
   onBranch,
-  onLoader,
   onLaunch
 }: Props) {
   const [query, setQuery] = useState('');
@@ -172,10 +164,14 @@ export default function VersionsView({
             <span className="font-display text-[10px] font-bold uppercase tracking-wider text-ink-3">
               Loader
             </span>
-            <div className="grid grid-cols-2 gap-2">
-              <LoaderButton active={loader === 'forge'} onClick={() => onLoader('forge')} label="Forge" hint="Mix Client + Mods">
+            <div className="flex h-[54px] items-center gap-2.5 rounded-xl border-[1.5px] border-accent bg-elevated px-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]">
+              <span className="grid h-7 w-7 flex-none place-items-center">
                 <img src={LOGO('forge.svg')} alt="" className="h-6 w-6 object-contain" draggable={false} />
-              </LoaderButton>
+              </span>
+              <span className="flex min-w-0 flex-col">
+                <b className="truncate font-display text-[12px] font-extrabold uppercase tracking-wide text-white">Forge</b>
+                <small className="truncate text-[10.5px] text-ink-3">Mix Client + Mods</small>
+              </span>
             </div>
           </div>
         </div>
@@ -191,39 +187,5 @@ export default function VersionsView({
         </button>
       </section>
     </div>
-  );
-}
-
-function LoaderButton({
-  active,
-  onClick,
-  label,
-  hint,
-  children
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  hint: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      title={`${label} — ${hint}`}
-      className={`flex h-[54px] min-w-0 items-center gap-2.5 rounded-xl px-2.5 text-left transition ${
-        active
-          ? 'border-[1.5px] border-accent bg-elevated shadow-[0_8px_28px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.06)]'
-          : 'border border-line bg-surface opacity-55 hover:opacity-90'
-      }`}
-    >
-      <span className="grid h-7 w-7 flex-none place-items-center">{children}</span>
-      <span className="flex min-w-0 flex-col">
-        <b className="truncate font-display text-[12px] font-extrabold uppercase tracking-wide text-white">{label}</b>
-        <small className="truncate text-[10.5px] text-ink-3">{hint}</small>
-      </span>
-    </button>
   );
 }

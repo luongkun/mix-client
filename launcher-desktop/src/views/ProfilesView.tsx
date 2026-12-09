@@ -11,8 +11,7 @@ const FIELDS = [
   { key: 'javaPath', label: 'Java executable', type: 'text' },
   { key: 'width', label: 'Window width', type: 'number', min: 640, max: 7680 },
   { key: 'height', label: 'Window height', type: 'number', min: 480, max: 4320 },
-  { key: 'fullscreen', label: 'Fullscreen', type: 'boolean' },
-  { key: 'loader', label: 'Loader', type: 'loader' }
+  { key: 'fullscreen', label: 'Fullscreen', type: 'boolean' }
 ];
 
 export default function ProfilesView(props: Props) {
@@ -50,7 +49,7 @@ function ProfileEditor({ profile, defaults, busy, run }: any) {
   const [runtime, setRuntime] = useState({ ...profile.runtime });
   const [note, setNote] = useState(profile.note ?? '');
   const [name, setName] = useState(profile.name);
-  const fallback = { ramMb: 2048, javaPath: 'java', width: 1600, height: 900, fullscreen: false, loader: 'forge', ...defaults };
+  const fallback = { ramMb: 2048, javaPath: 'java', width: 1600, height: 900, fullscreen: false, ...defaults };
   return <section className="rounded-card border border-line bg-surface p-5">
     <h2 className="text-[15px] font-semibold text-ink">{profile.name}</h2>
     <p className="mt-2 text-[11.5px] leading-relaxed text-ink-3">{profile.instance === 'isolated' ? 'Separate worlds, options, configs, HUD and mod JARs. Libraries/assets stay shared.' : 'Separate Mix HUD; Minecraft keybind/video options, worlds and mod files remain shared.'}</p>
@@ -61,7 +60,7 @@ function ProfileEditor({ profile, defaults, busy, run }: any) {
         const id = `runtime-${item.key}`;
         return <div key={item.key} className="min-w-0 rounded-control border border-line bg-canvas/30 p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><label htmlFor={id} className="text-[12px] font-medium text-ink">{item.label}</label><label className="flex cursor-pointer items-center gap-1.5 text-[10.5px] text-ink-3"><input type="checkbox" aria-label={`Override ${item.label}`} disabled={busy} checked={override} onChange={event => setRuntime((previous: any) => { const next = { ...previous }; if (event.target.checked) next[item.key] = fallback[item.key]; else delete next[item.key]; return next; })} className="accent-accent" />Override</label></div>
-          {item.type === 'boolean' || item.type === 'loader' ? <select id={id} disabled={busy || !override} value={String(value)} onChange={event => setRuntime((previous: any) => ({ ...previous, [item.key]: item.type === 'boolean' ? event.target.value === 'true' : event.target.value }))} className={field}>{(item.type === 'boolean' ? [['false', 'Windowed'], ['true', 'Fullscreen']] : [['forge', 'Forge']]).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
+          {item.type === 'boolean' ? <select id={id} disabled={busy || !override} value={String(value)} onChange={event => setRuntime((previous: any) => ({ ...previous, [item.key]: event.target.value === 'true' }))} className={field}>{[['false', 'Windowed'], ['true', 'Fullscreen']].map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select>
             : <input id={id} type={item.type} min={item.min} max={item.max} required disabled={busy || !override} value={value} onChange={event => setRuntime((previous: any) => ({ ...previous, [item.key]: item.type === 'number' ? Number(event.target.value) : event.target.value }))} className={field} />}
           <p className="mt-1.5 text-[10.5px] text-ink-3">{override ? 'Saved for this profile only' : 'Inherited from launcher defaults'}</p>
         </div>;

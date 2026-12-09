@@ -3,7 +3,7 @@ import SkinAvatar from './SkinAvatar';
 import BadgeChip from './BadgeChip';
 
 /* Launcher destinations, in the order they sit in the bar. Versions is a
-   first-class tab now: it is where the loader and the game build are picked,
+   first-class tab now: it is where the Minecraft game build is picked,
    so it should not be buried behind a menu. The pack editor lives in Mods, the
    recovery points in Backup & Restore, and Launch Center is reached from the
    Home footer while a job is running. */

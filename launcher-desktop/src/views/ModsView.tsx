@@ -93,7 +93,6 @@ type Props = {
   onSearchModrinth?: (payload: { query: string; sort: string; offset: number; limit: number }) => Promise<ModrinthSearchResult>;
   onInstallModrinth?: (payload: { projectId: string; versionId?: string }) => Promise<ModrinthInstallResult>;
   onOpenUrl?: (url: string) => void;
-  loader: string;
 };
 
 const PAGE_SIZE = 8;
@@ -124,8 +123,7 @@ export default function ModsView({
   onCheck,
   onSearchModrinth,
   onInstallModrinth,
-  onOpenUrl,
-  loader
+  onOpenUrl
 }: Props) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -208,7 +206,7 @@ export default function ModsView({
   useEffect(() => {
     if (mode !== 'modrinth' || !onSearchModrinth) return;
     void loadModrinth(mrSubmitted, mrSort, mrPage);
-  }, [mode, mrSubmitted, mrSort, mrPage, loader]);
+  }, [mode, mrSubmitted, mrSort, mrPage]);
 
   async function handleInstall(hit: { id: string; title: string }, versionId?: string) {
     if (!onInstallModrinth || busy || installingId) return;

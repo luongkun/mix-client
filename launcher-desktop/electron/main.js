@@ -229,8 +229,7 @@ function backups() {
 }
 function backupContext(state = readState(), profile = selectedProfile(state)) {
   const gameDir = activeGameDir(state, profile);
-  const loader = activeLoader(state, profile);
-  return { profile, gameDir, loader, defaults: state, mods: mods.list(gameDir, loader) };
+  return { profile, gameDir, loader: 'forge', defaults: state, mods: mods.list(gameDir, 'forge') };
 }
 async function mutateData(action) {
   if (gameBusy() || autoUpdateRunning || updateApplying || restarting || quittingForUpdate || autoRestartPending) throw new Error('Close Minecraft and wait for other tasks before changing profiles, backups or mods.');
@@ -323,24 +322,14 @@ function initTray() {
   return trayController;
 }
 
-/* Collapse legacy standalone `optifine` / `forge-optifine` configs, old boolean
-   flags and the retired `fabric` loader into the single supported loader: `forge`. */
-function normalizeLoader(state) {
-  /* The Fabric/Ornithe loader was removed. Configs and profiles saved against it
-     are folded into Forge so nobody is left pointing at a loader that no longer
-     ships; their game folder and Forge mods are untouched. */
-  return 'forge';
-}
-
-function activeLoader(state = readState(), profile = selectedProfile(state)) {
-  return 'forge';
-}
-
 function readState() {
   try {
     const raw = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
     const merged = { ...DEFAULTS, ...raw };
-    merged.loader = normalizeLoader(raw);
+    /* Forge is the only loader. Configs saved against the retired `fabric` or
+       `optifine` loaders are folded into Forge, and the write-back below makes
+       the migration stick. Their game folder and Forge mods are untouched. */
+    merged.loader = 'forge';
     /* Old installs have no appearance mode; light is the new default. A stale or
        malformed value on disk must not replace the rest of the saved preferences. */
     merged.colorMode = VALID_COLOR_MODES.has(raw.colorMode) ? raw.colorMode : DEFAULTS.colorMode;
@@ -383,14 +372,13 @@ function writeState(patch) {
     if (!selected) throw new Error('That profile no longer exists.');
     if (selected.name !== previous.activeProfile) {
       if (gamePreparing || game || maintenanceController || autoUpdateRunning || updateApplying) throw new Error('Close Minecraft before switching profiles.');
-      previousMods = mods.list(activeGameDir(previous), activeLoader(previous)).mods.filter(entry => entry.enabled).map(entry => entry.name);
+      previousMods = mods.list(activeGameDir(previous), 'forge').mods.filter(entry => entry.enabled).map(entry => entry.name);
       next.profiles = next.profiles.map(entry => entry.name === previous.activeProfile && !Array.isArray(entry.mods)
         ? { ...entry, mods: previousMods } : entry);
       if (Array.isArray(selected.mods)) {
         targetDir = activeGameDir(next, selected);
-        const targetLoader = activeLoader(next, selected);
-        targetBefore = mods.list(targetDir, targetLoader).mods.filter(entry => entry.enabled).map(entry => entry.name);
-        mods.applySelection(selected.mods, targetDir, targetLoader);
+        targetBefore = mods.list(targetDir, 'forge').mods.filter(entry => entry.enabled).map(entry => entry.name);
+        mods.applySelection(selected.mods, targetDir, 'forge');
       }
     }
     next.activeProfile = selected.name;
@@ -401,7 +389,7 @@ function writeState(patch) {
     if (patch.activeProfile || patch.javaPath !== undefined || patch.profiles) lastJava = null;
   } catch (error) {
     if (targetBefore) {
-      try { mods.applySelection(targetBefore, targetDir, activeLoader(next)); } catch { logLine('Could not restore the destination mod selection after a settings write failure.'); }
+      try { mods.applySelection(targetBefore, targetDir, 'forge'); } catch { logLine('Could not restore the destination mod selection after a settings write failure.'); }
     }
     throw error;
   }
@@ -841,21 +829,16 @@ async function launchGame(options, { id, controller }) {
     if (update?.restartRequired) return { ok: false, updating: true, message: 'The launcher is updating and will reopen automatically. Press Play after it restarts.' };
   }
 
-  const loader = 'forge';
-  const useForge = loader === 'forge';
-  let java = null;
-  if (useForge) {
-    java = resolveJava(runtime.javaPath);
-    center().phase(id, 'java', 'Checking Java 8 x64');
-    lastJava = await inspectJava(java, { signal });
-    runtimeLog(id, `Java ${lastJava.version} · ${lastJava.arch}`);
-    signal.throwIfAborted();
-  }
+  const java = resolveJava(runtime.javaPath);
+  center().phase(id, 'java', 'Checking Java 8 x64');
+  lastJava = await inspectJava(java, { signal });
+  runtimeLog(id, `Java ${lastJava.version} · ${lastJava.arch}`);
+  signal.throwIfAborted();
   try {
-    const inventory = mods.list(gameDir, loader);
+    const inventory = mods.list(gameDir, 'forge');
     const wanted = Array.isArray(profile.mods) ? new Set(profile.mods.map(name => name.toLowerCase())) : null;
     const planned = wanted ? { ...inventory, mods: inventory.mods.map(mod => ({ ...mod, enabled: wanted.has(mod.name.toLowerCase()) })) } : inventory;
-    const compatibility = await inspectCompatibility(planned, { loader, locks: profile.modLocks ?? [] });
+    const compatibility = await inspectCompatibility(planned, { loader: 'forge', locks: profile.modLocks ?? [] });
     signal.throwIfAborted();
     const blocking = compatibility.issues.filter(issue => issue.severity === 'error'
       && ['changed-lock', 'missing-lock', 'folder'].includes(issue.kind));
@@ -874,7 +857,7 @@ async function launchGame(options, { id, controller }) {
       runtimeLog(id, 'Continuing after explicit confirmation of declared mod metadata conflicts.');
     }
     if (compatibility.warnings) runtimeLog(id, `Mod scan: ${compatibility.warnings} warnings; metadata checks do not prove runtime compatibility.`);
-    if (useForge && Array.isArray(profile.mods)) mods.applySelection(profile.mods, gameDir, 'forge');
+    if (Array.isArray(profile.mods)) mods.applySelection(profile.mods, gameDir, 'forge');
     runtimeProgress(id, { phase: 'client', done: 0, total: 1, label: 'Checking Minecraft 1.8.9…' });
     await minecraft.ensureInstalled({
       distDir: distDir(),
@@ -882,16 +865,14 @@ async function launchGame(options, { id, controller }) {
       onProgress: (progress) => runtimeProgress(id, progress)
     });
     signal.throwIfAborted();
-    if (useForge) {
-      await forge.ensure({ signal, onProgress: (progress) => runtimeProgress(id, progress) });
-      signal.throwIfAborted();
-      /* OptiFine is part of the Forge loader rather than a separate choice:
-         FML cannot take the bundled launchwrapper profile, so the launcher
-         drops the shipped jar into mods/ and Forge loads it as a mod. */
-      const optifineMod = mods.ensureOptiFine(distDir(), gameDir);
-      if (optifineMod) {
-        runtimeLog(id, `> optifine (forge mod): ${path.basename(optifineMod)}`);
-      }
+    await forge.ensure({ signal, onProgress: (progress) => runtimeProgress(id, progress) });
+    signal.throwIfAborted();
+    /* OptiFine is part of the Forge loader rather than a separate choice:
+       FML cannot take the bundled launchwrapper profile, so the launcher
+       drops the shipped jar into mods/ and Forge loads it as a mod. */
+    const optifineMod = mods.ensureOptiFine(distDir(), gameDir);
+    if (optifineMod) {
+      runtimeLog(id, `> optifine (forge mod): ${path.basename(optifineMod)}`);
     }
   } catch (error) {
     signal.throwIfAborted();
@@ -916,8 +897,8 @@ async function launchGame(options, { id, controller }) {
     gameDir,
     isolated: profile.instance === 'isolated',
     optifine: false,
-    forge: useForge,
-    loader,
+    forge: true,
+    loader: 'forge',
     smokeTest: false
   };
   if (state.syncThemeInGame !== false) {
@@ -1477,7 +1458,7 @@ ipcMain.handle('app:state', () => {
     javaRuntime: lastJava,
     runtime: center().snapshot(),
     forge: forge.status(),
-    mods: mods.list(activeGameDir(), activeLoader()),
+    mods: mods.list(activeGameDir(), 'forge'),
     launcherVersion: app.getVersion(),
     launcherPackaged: app.isPackaged,
     pendingLauncher: staged?.version ?? null,
@@ -1505,14 +1486,14 @@ ipcMain.handle('profiles:save', (_event, payload) => mutateData(async () => {
     const created = await profileService().change({ operation: 'duplicate', id: current.id, name, instance: current.instance });
     const profiles = created.profiles.map(profile => profile.name === name ? { ...profile, note: String(payload?.note ?? '').slice(0, 512) } : profile);
     const saved = writeState({ profiles, activeProfile: name });
-    return { state: saved, mods: mods.list(activeGameDir(saved), activeLoader(saved)) };
+    return { state: saved, mods: mods.list(activeGameDir(saved), 'forge') };
   }
   const currentDir = activeGameDir(state, current);
   const existingDir = activeGameDir(state, existing);
   if (existingDir !== currentDir) {
     throw new Error(`"${existing.name}" uses a different game folder. Switch to that profile first or choose a new name.`);
   }
-  const inventory = mods.list(currentDir, activeLoader(state, existing));
+  const inventory = mods.list(currentDir, 'forge');
   const profile = {
     ...existing,
     name: existing.name,
@@ -1522,13 +1503,13 @@ ipcMain.handle('profiles:save', (_event, payload) => mutateData(async () => {
   };
   const profiles = state.profiles.map(entry => entry.id === existing.id ? profile : entry);
   const saved = writeState({ profiles, activeProfile: profile.name });
-  return { state: saved, mods: mods.list(activeGameDir(saved), activeLoader(saved)) };
+  return { state: saved, mods: mods.list(activeGameDir(saved), 'forge') };
 }));
 ipcMain.handle('profiles:change', (_event, payload) => mutateData(async () => {
   const target = readState().profiles.find(profile => profile.id === payload?.id);
   await snapshotBefore('Before profile change', target);
   const state = await profileService().change(payload);
-  return { ok: true, state, mods: mods.list(activeGameDir(state), activeLoader(state)) };
+  return { ok: true, state, mods: mods.list(activeGameDir(state), 'forge') };
 }));
 ipcMain.handle('profiles:export', async (_event, id) => {
   const result = await dialog.showSaveDialog(win, { title: 'Export profile (no accounts or JARs)',
@@ -1544,7 +1525,7 @@ ipcMain.handle('profiles:open-folder', async (_event, id) => {
   const state = readState();
   const profile = state.profiles.find(profile => profile.id === id);
   if (!profile) throw new Error('That profile no longer exists.');
-  const dir = mods.modsDir(activeGameDir(state, profile), activeLoader(state, profile));
+  const dir = mods.modsDir(activeGameDir(state, profile), 'forge');
   fs.mkdirSync(dir, { recursive: true });
   const error = await shell.openPath(dir);
   if (error) throw new Error(error);
@@ -1557,7 +1538,7 @@ ipcMain.handle('profiles:import', async (_event, payload) => {
     const document = JSON.parse(readBounded(result.filePaths[0], 26 * 1024 * 1024).toString('utf8'));
     await snapshotBefore('Before profile import');
     const state = await profileService().change({ operation: 'import', document, name: payload?.name || undefined, instance: payload?.instance });
-    return { ok: true, state, mods: mods.list(activeGameDir(state), activeLoader(state)), message: 'Profile imported. Supply matching mod JARs before selecting it. Shared video/keybind options were not overwritten.' };
+    return { ok: true, state, mods: mods.list(activeGameDir(state), 'forge'), message: 'Profile imported. Supply matching mod JARs before selecting it. Shared video/keybind options were not overwritten.' };
   });
 });
 ipcMain.handle('backups:list', () => backups().list());
@@ -1585,7 +1566,7 @@ ipcMain.handle('backups:restore', (_event, id) => mutateData(async () => {
         ? { ...backup.profile, id: profile.id, name: profile.name, instance: profile.instance } : profile) });
     } catch (error) { mods.applySelection(selection, context.gameDir, context.loader); throw error; }
   });
-  return { ok: true, state, mods: mods.list(context.gameDir, activeLoader(state)), ...backups().list() };
+  return { ok: true, state, mods: mods.list(context.gameDir, 'forge'), ...backups().list() };
 }));
 ipcMain.handle('auth:begin', () => beginLogin());
 ipcMain.handle('auth:offline', (_event, username) => loginOffline(username));
@@ -1727,7 +1708,7 @@ ipcMain.handle('app:open-dir', (_event, target) => {
     return shell.openPath(updateWorkDir());
   }
   if (target === 'mods') {
-    const dir = mods.modsDir(activeGameDir(), activeLoader());
+    const dir = mods.modsDir(activeGameDir(), 'forge');
     fs.mkdirSync(dir, { recursive: true });
     return shell.openPath(dir);
   }
@@ -1736,18 +1717,16 @@ ipcMain.handle('app:open-dir', (_event, target) => {
 
 /* ---------------- mods ---------------- */
 
-ipcMain.handle('mods:list', () => mods.list(activeGameDir(), activeLoader()));
+ipcMain.handle('mods:list', () => mods.list(activeGameDir(), 'forge'));
 ipcMain.handle('mods:check', () => mutateData(async () => {
   const state = readState();
   const profile = selectedProfile(state);
-  const loader = activeLoader(state, profile);
-  const inventory = mods.list(activeGameDir(state), loader);
-  const compatibility = await inspectCompatibility(inventory, { loader, locks: profile.modLocks ?? [] });
+  const inventory = mods.list(activeGameDir(state), 'forge');
+  const compatibility = await inspectCompatibility(inventory, { loader: 'forge', locks: profile.modLocks ?? [] });
   return { ok: true, ...inventory, compatibility };
 }));
 ipcMain.handle('mods:add', async () => {
   if (gameBusy()) return { ok: false, message: 'Close Minecraft before changing mods.' };
-  const loader = activeLoader();
   const label = 'Forge';
   const result = await dialog.showOpenDialog(win, {
     title: `Add ${label} mods`,
@@ -1758,24 +1737,24 @@ ipcMain.handle('mods:add', async () => {
   if (result.canceled || result.filePaths.length === 0) {
     return { ok: false, canceled: true };
   }
-  return mutateData(async () => { await snapshotBefore('Before changing mods'); return mods.add(result.filePaths, activeGameDir(), activeLoader()); });
+  return mutateData(async () => { await snapshotBefore('Before changing mods'); return mods.add(result.filePaths, activeGameDir(), 'forge'); });
 });
 ipcMain.handle('mods:add-files', (_event, paths) => {
   if (!Array.isArray(paths) || paths.length === 0) return { ok: false, canceled: true };
   const cleaned = paths.filter(entry => typeof entry === 'string' && entry.trim()).slice(0, 50);
   if (!cleaned.length) return { ok: false, message: 'Drop one or more .jar mod files.' };
-  return mutateData(async () => { await snapshotBefore('Before changing mods'); return mods.add(cleaned, activeGameDir(), activeLoader()); });
+  return mutateData(async () => { await snapshotBefore('Before changing mods'); return mods.add(cleaned, activeGameDir(), 'forge'); });
 });
 ipcMain.handle('mods:toggle', (_event, payload) => mutateData(async () => {
   await snapshotBefore('Before changing mods');
-  return mods.setEnabled(payload?.file ?? '', payload?.enabled === true, activeGameDir(), activeLoader());
+  return mods.setEnabled(payload?.file ?? '', payload?.enabled === true, activeGameDir(), 'forge');
 }));
 ipcMain.handle('mods:remove', (_event, file) => mutateData(async () => {
   await snapshotBefore('Before changing mods');
-  return mods.remove(file, activeGameDir(), activeLoader());
+  return mods.remove(file, activeGameDir(), 'forge');
 }));
 ipcMain.handle('mods:reveal', (_event, file) => {
-  const full = path.join(mods.modsDir(activeGameDir(), activeLoader()), path.basename(file ?? ''));
+  const full = path.join(mods.modsDir(activeGameDir(), 'forge'), path.basename(file ?? ''));
   if (fs.existsSync(full)) {
     shell.showItemInFolder(full);
   }
@@ -1786,7 +1765,7 @@ ipcMain.handle('mods:modrinth-search', async (_event, payload) => {
       sort: payload?.sort,
       offset: payload?.offset,
       limit: payload?.limit,
-      loader: activeLoader()
+      loader: 'forge'
     });
   } catch (error) {
     return { ok: false, hits: [], totalHits: 0, message: String(error?.message ?? error) };
@@ -1794,7 +1773,7 @@ ipcMain.handle('mods:modrinth-search', async (_event, payload) => {
 });
 ipcMain.handle('mods:modrinth-versions', async (_event, payload) => {
   try {
-    const versions = await modrinth.projectVersions(payload?.projectId, { loader: activeLoader() });
+    const versions = await modrinth.projectVersions(payload?.projectId, { loader: 'forge' });
     return { ok: true, versions };
   } catch (error) {
     return { ok: false, versions: [], message: String(error?.message ?? error) };
@@ -1806,7 +1785,7 @@ ipcMain.handle('mods:modrinth-install', (_event, payload) => mutateData(async ()
     projectId: payload?.projectId,
     versionId: payload?.versionId,
     gameDir: activeGameDir(),
-    loader: activeLoader()
+    loader: 'forge'
   });
 }));
 

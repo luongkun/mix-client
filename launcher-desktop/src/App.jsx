@@ -22,8 +22,6 @@ const FALLBACK_STATE = {
   ramMb: 2048,
   javaPath: 'java',
   closeOnLaunch: false,
-  /* one loader per launch, picked in Versions; OptiFine ships inside the build */
-  loader: 'forge',
   activeProfile: 'Default',
   username: 'Player',
   msClientId: '9b19dce6-ef75-4294-8640-00ad95dd7e35',
@@ -425,7 +423,7 @@ export default function App() {
       if (revision !== preferenceRevision.current) return;
       setState(saved);
       if (patch.activeProfile || patch.javaPath !== undefined || patch.profiles) setInfo(previous => ({ ...previous, javaRuntime: null }));
-      if ((patch.activeProfile || patch.loader !== undefined) && api) {
+      if (patch.activeProfile && api) {
         await refreshMods();
         if (patch.activeProfile) {
           setStatus({ tone: 'ok', text: `Selected profile ${saved.activeProfile}` });
@@ -703,7 +701,7 @@ export default function App() {
 
   const openDir = (target) => api?.openDir(target);
   const activeProfile = state.profiles?.find(profile => profile.name === state.activeProfile);
-  const effective = { ramMb: state.ramMb, loader: state.loader, ...activeProfile?.runtime };
+  const effective = { ramMb: state.ramMb, ...activeProfile?.runtime };
 
   const runFileCheck = async (repair) => {
     if (!api?.runtime || fileOperationPending.current || busy) return;
@@ -797,7 +795,6 @@ export default function App() {
               version={state.version ?? '1.8.9'}
               ramMb={effective.ramMb}
               launching={launching}
-              loader={effective.loader ?? 'forge'}
               info={info}
               {...centerProps}
               status={status.text}
@@ -826,7 +823,6 @@ export default function App() {
               onSearchModrinth={searchModrinth}
               onInstallModrinth={installModrinth}
               onOpenUrl={(url) => api?.openUrl?.(url)}
-              loader={effective.loader ?? 'forge'}
             />
           ) : null}
 
@@ -834,11 +830,9 @@ export default function App() {
             <VersionsView
               version={state.version ?? '1.8.9'}
               branch={state.branch ?? 'RELEASE 1.8.0'}
-              loader={state.loader ?? 'forge'}
               launching={busy}
               onVersion={(id) => update({ version: id })}
               onBranch={(branchName) => update({ branch: branchName })}
-              onLoader={(kind) => update({ loader: kind })}
               onLaunch={launch}
             />
           ) : null}
