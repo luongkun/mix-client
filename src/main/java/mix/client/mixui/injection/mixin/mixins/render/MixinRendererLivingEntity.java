@@ -13,7 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import mix.client.mixui.injection.interfaces.IMixinRenderPlayer;
 import mix.client.mixui.management.event.impl.EventHitOverlay;
 import mix.client.mixui.management.event.impl.EventRendererLivingEntity;
-import mix.client.mixui.management.mods.impl.NametagMod;
 import mix.client.mixui.management.mods.impl.NametagsMod;
 import mix.client.mixui.management.mods.impl.Skin3DMod;
 import mix.client.mixui.Mix;
@@ -119,16 +118,6 @@ public abstract class MixinRendererLivingEntity <T extends EntityLivingBase> ext
 		if(event.isCancelled()) {
 			ci.cancel();
 		}
-	}
-	
-	@Redirect(method = "canRenderName", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/entity/RenderManager;livingPlayer:Lnet/minecraft/entity/Entity;"))
-	public Entity renderOwnName(RenderManager manager) {
-		
-		if(NametagMod.getInstance().isToggled()) {
-			return null;
-		}
-		
-		return manager.livingPlayer;
 	}
 	
     @Redirect(method = "renderName(Lnet/minecraft/entity/EntityLivingBase;DDD)V", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/entity/RenderManager;playerViewX:F"))

@@ -454,7 +454,6 @@ public class UiCapture {
                 mc.gameSettings.thirdPersonView = 2;
                 mc.thePlayer.rotationPitch = 0F;
                 mix.client.mixui.management.mods.impl.NametagsMod.getInstance().setToggled(false);
-                mix.client.mixui.management.mods.impl.NametagMod.getInstance().setToggled(true);
                 break;
             case 48:
                 shot("ui-badge-vanilla-nametag");

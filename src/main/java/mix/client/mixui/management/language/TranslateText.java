@@ -100,7 +100,7 @@ public enum TranslateText {
 	FPS_SPOOFER("text.fpsspoofer.name"), FPS_SPOOFER_DESCRIPTION("text.fpsspoorer.description"), MULTIPLIER("text.multiplier"),
 	HORSE_STATS("text.horsestats.name"), HORSE_STATS_DESCRIPTION("text.horsestats.description"), KILL_EFFECTS("text.killeffects.name"),
 	KILL_EFFECTS_DESCRIPTION("text.killeffects.description"), BLOOD("text.blood"), LIGHTING("text.lighting"), FLAMES("text.flames"),
-	CLOUD("text.cloud"), SOUND("text.sound"), EFFECT("text.effect"), NAMETAG("text.nametag.name"), NAMETAG_DESCRIPTION("text.nametag.description"),
+	CLOUD("text.cloud"), SOUND("text.sound"), EFFECT("text.effect"),
 	OVERLAY("text.overlay"),
 	APPEARANCE("text.appearance"), APPEARANCE_DESCRIPTION("text.appearance.description"), LANGUAGE_DESCRIPTION("text.language.description"),
 	KEYBINDS("text.keybinds"), KEYBINDS_DESCRIPTION("text.keybinds.description"), ACCENT_COLOR("text.accentcolor"), HUD_THEME("text.hudtheme"), HUD_STYLE("text.hudstyle"),

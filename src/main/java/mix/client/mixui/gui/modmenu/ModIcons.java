@@ -155,7 +155,6 @@ public final class ModIcons {
 		put("MechvibesMod", MaterialIcons.KEYBOARD);
 		put("NameDisplayMod", MaterialIcons.BADGE);
 		put("NameProtectMod", MaterialIcons.SHIELD);
-		put("NametagMod", MaterialIcons.LABEL);
 		put("NametagsMod", MaterialIcons.LABEL);
 		put("OverlayEditorMod", MaterialIcons.FILTER_FRAMES);
 		put("QuickSwitchMod", MaterialIcons.SWAP_HORIZ);

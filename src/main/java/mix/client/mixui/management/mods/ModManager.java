@@ -87,7 +87,6 @@ public class ModManager {
 		mods.add(new MouseStrokesMod());
 		mods.add(new NameDisplayMod());
 		mods.add(new NameProtectMod());
-		mods.add(new NametagMod());
 		mods.add(new NametagsMod());
 		mods.add(new NoJumpDelayMod());
 		mods.add(new OldAnimationsMod());
