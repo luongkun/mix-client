@@ -38,7 +38,9 @@ export default function TopBar({
         <span className="launcher-wordmark">MIX<span>CLIENT</span></span>
       </button>
 
-      <nav aria-label="Main navigation" className="launcher-navigation no-drag">
+      {/* No no-drag on the nav itself: its empty flex area is the main
+          window-drag surface. The link/utilities clusters opt out in CSS. */}
+      <nav aria-label="Main navigation" className="launcher-navigation">
         <div className="launcher-nav-links">
           {PAGES.map(item => (
             <button key={item.id} type="button" onClick={() => onNavigate(item.id)}

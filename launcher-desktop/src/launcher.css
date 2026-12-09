@@ -70,15 +70,20 @@
   gap: 12px;
   flex: 1;
   min-width: 0;
-  -webkit-app-region: no-drag;
 }
 
+/* Only the interactive clusters are no-drag. The nav box itself stays in
+   the header's drag region, so the empty stretches either side of the
+   centered links become grabbable window-move area; applying no-drag to
+   the whole flex:1 nav left only thin strips above/below the buttons,
+   inside the window's native resize zone at the top edge. */
 .launcher-nav-links {
   display: flex;
   align-items: center;
   gap: 2px;
   margin: 0 auto;
   min-width: 0;
+  -webkit-app-region: no-drag;
 }
 
 .launcher-nav-link {
@@ -199,6 +204,7 @@
   align-items: center;
   gap: 4px;
   flex: none;
+  -webkit-app-region: no-drag;
 }
 
 .launcher-account {
