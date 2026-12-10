@@ -55,6 +55,76 @@ import net.minecraft.util.Timer;
 @Mixin(Minecraft.class)
 public abstract class MixinMinecraft implements IMixinMinecraft {
 
+	/* Frame-time diagnostics: per-frame duration histogram flushed to
+	   logs/frametime.log every 600 frames. A healthy FPS average can hide
+	   alternating long/short frames (pacing, clock or tick-catch-up
+	   spikes); this records the distribution instead of the average. */
+	private long mixLastFrameNano;
+	private int mixFrameCount;
+	private double mixFrameSumMs;
+	private int mixFramesOver20;
+	private int mixFramesOver33;
+	private final int[] mixFrameRing = new int[600];
+	private int mixRingPos;
+	private java.io.PrintWriter mixFrameLog;
+
+	@Inject(method = "runGameLoop", at = @At("HEAD"))
+	public void mixMeasureFrame(CallbackInfo ci) {
+		try {
+			long now = System.nanoTime();
+			if (this.mixLastFrameNano != 0L) {
+				double ms = (now - this.mixLastFrameNano) / 1000000.0;
+				this.mixFrameCount++;
+				this.mixFrameSumMs += ms;
+				if (ms > 20.0D) {
+					this.mixFramesOver20++;
+				}
+				if (ms > 33.0D) {
+					this.mixFramesOver33++;
+				}
+				this.mixFrameRing[this.mixRingPos++] = (int) (ms * 100.0D);
+				if (this.mixRingPos >= this.mixFrameRing.length) {
+					this.mixRingPos = 0;
+					this.mixFlushFrameStats();
+				}
+			}
+			this.mixLastFrameNano = now;
+		} catch (Throwable ignored) {
+			/* diagnostics must never break the game loop */
+		}
+	}
+
+	private void mixFlushFrameStats() {
+		try {
+			if (this.mixFrameLog == null) {
+				java.io.File mcData = Minecraft.getMinecraft() == null ? null : Minecraft.getMinecraft().mcDataDir;
+				if (mcData == null) {
+					return;
+				}
+				java.io.File logs = new java.io.File(mcData, "logs");
+				if (!logs.exists()) {
+					logs.mkdirs();
+				}
+				this.mixFrameLog = new java.io.PrintWriter(new java.io.FileWriter(new java.io.File(logs, "frametime.log"), true));
+			}
+			int[] sorted = java.util.Arrays.copyOf(this.mixFrameRing, this.mixFrameRing.length);
+			java.util.Arrays.sort(sorted);
+			double avg = this.mixFrameSumMs / Math.max(1, this.mixFrameCount);
+			this.mixFrameLog.println(java.time.LocalDateTime.now() + " frames=" + this.mixFrameCount
+					+ " avgMs=" + String.format(java.util.Locale.US, "%.2f", avg)
+					+ " p50Ms=" + String.format(java.util.Locale.US, "%.2f", sorted[sorted.length / 2] / 100.0D)
+					+ " p95Ms=" + String.format(java.util.Locale.US, "%.2f", sorted[(int) (sorted.length * 0.95D)] / 100.0D)
+					+ " maxMs=" + String.format(java.util.Locale.US, "%.2f", sorted[sorted.length - 1] / 100.0D)
+					+ " over20=" + this.mixFramesOver20 + " over33=" + this.mixFramesOver33);
+			this.mixFrameLog.flush();
+		} catch (Throwable ignored) {
+		}
+		this.mixFrameCount = 0;
+		this.mixFrameSumMs = 0.0D;
+		this.mixFramesOver20 = 0;
+		this.mixFramesOver33 = 0;
+	}
+
 	@Shadow
     private Timer timer = new Timer(20.0F);
 	
