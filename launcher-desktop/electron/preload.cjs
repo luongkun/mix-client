@@ -12,24 +12,6 @@ function subscribe(channel, callback) {
 contextBridge.exposeInMainWorld('mixclient', {
   state: () => ipcRenderer.invoke('app:state'),
   save: (patch) => ipcRenderer.invoke('app:save', patch),
-  saveProfile: (profile) => ipcRenderer.invoke('profiles:save', profile),
-  backups: {
-    list: () => ipcRenderer.invoke('backups:list'),
-    create: () => ipcRenderer.invoke('backups:create'),
-    restore: (id) => ipcRenderer.invoke('backups:restore', id)
-  },
-  profiles: {
-    change: (payload) => ipcRenderer.invoke('profiles:change', payload),
-    openFolder: (id) => ipcRenderer.invoke('profiles:open-folder', id),
-    export: (id) => ipcRenderer.invoke('profiles:export', id),
-    import: (payload) => ipcRenderer.invoke('profiles:import', payload)
-  },
-  servers: {
-    list: () => ipcRenderer.invoke('servers:list'),
-    change: payload => ipcRenderer.invoke('servers:change', payload),
-    status: payload => ipcRenderer.invoke('servers:status', payload),
-    connect: payload => ipcRenderer.invoke('servers:connect', payload)
-  },
 
   beginLogin: () => ipcRenderer.invoke('auth:begin'),
   loginOffline: (username) => ipcRenderer.invoke('auth:offline', username),

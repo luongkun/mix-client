@@ -14,11 +14,9 @@ import * as launchCenter from '../../launcher-desktop/electron/launch-center.js'
 import * as logTail from '../../launcher-desktop/electron/log-tail.js';
 import * as backupModule from '../../launcher-desktop/electron/backups.js';
 import * as downloads from '../../launcher-desktop/electron/downloads.js';
-import * as profileService from '../../launcher-desktop/electron/profile-service.js';
 import * as safeFiles from '../../launcher-desktop/electron/safe-files.js';
 import * as compatibility from '../../launcher-desktop/electron/mod-compatibility.js';
 import * as portableModule from '../../launcher-desktop/electron/portable.js';
-import * as serversModule from '../../launcher-desktop/electron/servers.js';
 import * as serverStatusModule from '../../launcher-desktop/electron/server-status.js';
 import * as updatePolicy from '../../launcher-desktop/electron/update-policy.js';
 import * as updateModule from '../../launcher-desktop/electron/update.js';
@@ -151,11 +149,9 @@ async function launcher(t, overrides = {}) {
     './log-tail.js': logTail,
     './backups.js': backupModule,
     './downloads.js': downloads,
-    './profile-service.js': profileService,
     './safe-files.js': safeFiles,
     './mod-compatibility.js': compatibility,
     './portable.js': { ...portableModule, ...overrides.portable },
-    './servers.js': serversModule,
     './server-status.js': serverStatusModule,
     './java-runtime.js': { ...javaRuntime, inspectJava: async executable => ({ executable, version: '1.8.0_fixture', arch: 'amd64' }), ...overrides.java }
   });
@@ -225,31 +221,10 @@ test('a failed preparation releases the Play lock for retry', async t => {
   assert.equal((await fixture.api.launch()).ok, true);
 });
 
-test('Quick Connect uses saved profile/runtime and validated host/port through the standard launch path', async t => {
-  const f = await launcher(t);
-  const base = f.api.readState().profiles[0];
-  const created = await f.handlers.get('profiles:change')(null, { operation: 'duplicate', id: base.id, name: 'Server profile', instance: 'isolated' });
-  const profile = created.state.profiles.find(profile => profile.name === 'Server profile');
-  await f.handlers.get('profiles:change')(null, { operation: 'edit', id: profile.id, runtime: { ramMb: 4096, loader: 'forge' } });
-  const list = await f.handlers.get('servers:change')(null, { operation: 'save', name: 'Local QA', address: '[::1]:25566', profileId: profile.id });
-  const result = await f.handlers.get('servers:connect')(null, { id: list.favorites[0].id });
-  assert.equal(result.ok, true);
-  const config = JSON.parse(f.children[0].stdin.read().toString());
-  assert.equal(config.server, '::1');
-  assert.equal(config.port, 25566);
-  assert.equal(config.profile, 'Server profile');
-  assert.equal(config.ramMb, 4096);
-  assert.equal(config.isolated, true);
-  assert.equal(f.api.readState().activeProfile, profile.name);
-  assert.equal(f.api.center().snapshot().job.server, '[::1]:25566');
-  assert.equal((await f.handlers.get('servers:connect')(null, { id: list.favorites[0].id })).ok, false);
-});
-
 test('invalid Quick Connect requests fail before spawning Java or contacting an endpoint', async t => {
   const f = await launcher(t);
   assert.equal((await f.api.launch({ server: 'https://invalid.example' })).ok, false);
   assert.equal((await f.api.launch({ server: 'host', port: 0 })).ok, false);
-  assert.equal((await f.handlers.get('servers:connect')(null, { id: 'missing' })).ok, false);
   assert.equal(f.children.length, 0);
 });
 
@@ -432,19 +407,6 @@ test('a saved profile reaches the Java stdin configuration and retains configure
   assert.equal(config.ramMb, 4096);
   assert.deepEqual(selections.at(-1), ['fixture.jar']);
   assert.equal(fixture.api.readState().activeProfile, 'My Pack');
-});
-
-test('profile creation snapshots enabled mods and survives settings reload', async t => {
-  const fixture = await launcher(t, { mods: { list: dir => ({ dir: path.join(dir, 'mods'), mods: [
-    { name: 'enabled.jar', file: 'enabled.jar', enabled: true }, { name: 'disabled.jar', file: 'disabled.jar.disabled', enabled: false }
-  ] }) } });
-  fs.mkdirSync(path.join(fixture.work, 'game/mods'), { recursive: true });
-  fs.writeFileSync(path.join(fixture.work, 'game/mods/enabled.jar'), 'fixture-mod');
-  const result = await fixture.handlers.get('profiles:save')(null, { name: 'Pack One', note: 'Fixture summary' });
-  const stored = JSON.parse(JSON.stringify(result.state));
-  assert.deepEqual(stored.profiles.find(entry => entry.name === 'Pack One').mods, ['enabled.jar']);
-  assert.equal(fixture.api.readState().activeProfile, 'Pack One');
-  assert.equal(fixture.api.readState().profiles[1].note, 'Fixture summary');
 });
 
 test('invalid profile paths and memory are refused before downloading or spawning', async t => {
@@ -872,50 +834,6 @@ test('metadata conflicts can be explicitly overridden without treating that as a
   ] }) } });
   assert.equal((await f.api.launch({ loader: 'forge' })).ok, true);
   assert.ok(f.api.center().snapshot().job.logs.some(line => /explicit confirmation/.test(line.text)));
-});
-
-test('backup IPC creates a pre-change snapshot and refuses overlapping launch until the data lock releases', async t => {
-  const f = await launcher(t);
-  const result = await f.handlers.get('app:save')(null, { ramMb: 3072 });
-  assert.equal(result.ramMb, 3072);
-  const inventory = f.handlers.get('backups:list')();
-  assert.equal(inventory.backups.length, 1);
-  const id = inventory.backups[0].id;
-  const restored = await f.handlers.get('backups:restore')(null, id);
-  assert.equal(restored.state.ramMb, 2048);
-  assert.equal(restored.backups.some(entry => /recovery snapshot/.test(entry.reason)), true);
-  await f.api.launch();
-  await assert.rejects(f.handlers.get('backups:create')(), /Close Minecraft/);
-  await assert.rejects(f.handlers.get('profiles:change')(null, { operation: 'create', name: 'No' }), /Close Minecraft/);
-});
-
-test('profiles:save rejects overwriting a profile in a different game folder and preserves order within the same folder', async t => {
-  const f = await launcher(t, {
-    mods: {
-      list: dir => {
-        const modsDir = path.join(dir, 'mods');
-        if (!fs.existsSync(modsDir)) return { dir: modsDir, mods: [] };
-        const files = fs.readdirSync(modsDir).filter(name => name.endsWith('.jar'));
-        return { dir: modsDir, mods: files.map(name => ({ name, file: name, enabled: true })) };
-      }
-    }
-  });
-  fs.mkdirSync(path.join(f.work, 'game/mods'), { recursive: true });
-  fs.writeFileSync(path.join(f.work, 'game/mods/shared.jar'), 'shared-jar');
-  const base = f.api.readState().profiles[0];
-  await f.handlers.get('profiles:change')(null, { operation: 'create', name: 'SharedTwo', instance: 'shared' });
-  await f.handlers.get('profiles:change')(null, { operation: 'create', name: 'IsoPack', instance: 'isolated' });
-  const beforeIso = f.api.readState().profiles.find(p => p.name === 'IsoPack');
-  await assert.rejects(
-    f.handlers.get('profiles:save')(null, { name: 'IsoPack', note: 'Should not clobber' }),
-    /different game folder/
-  );
-  const afterIso = f.api.readState().profiles.find(p => p.name === 'IsoPack');
-  assert.deepEqual(afterIso.mods, beforeIso.mods);
-
-  const saved = await f.handlers.get('profiles:save')(null, { name: base.name, note: 'Updated note' });
-  assert.equal(saved.state.profiles[0].name, base.name, 'updating an existing profile must keep its position');
-  assert.equal(saved.state.profiles[0].note, 'Updated note');
 });
 
 test('portable manual launcher updates still apply client updates when parts is both', async t => {

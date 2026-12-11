@@ -43,6 +43,7 @@ public class ModManager {
 		mods.add(new CrosshairMod());
 		mods.add(new CustomHeldItemsMod());
 		mods.add(new DamageTintMod());
+		mods.add(new DamageTiltMod());
 		mods.add(new SpotifyMod());
 		mods.add(new DayCounterMod());
 		mods.add(new DiscordRPCMod());

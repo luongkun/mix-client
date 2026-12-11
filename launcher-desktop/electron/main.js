@@ -20,17 +20,13 @@ import * as updater from './update.js';
 import { createTrayController } from './tray.js';
 import { normalizeProfiles, profileName, profileGameDir, effectiveRuntime, runtimeSettings } from './profiles.js';
 import { createBackupStore } from './backups.js';
-import { fileDigest } from './downloads.js';
-import { createProfileService } from './profile-service.js';
-import { atomicBytes, readBounded } from './safe-files.js';
-import { inspectCompatibility, modLocks } from './mod-compatibility.js';
+import { inspectCompatibility } from './mod-compatibility.js';
 import { createSessionStorage } from './session-storage.js';
 import { createLaunchCenter } from './launch-center.js';
 import { createLogTail, readRecentCrashLogs } from './log-tail.js';
 import { bundledJavaHome as findBundledJavaHome, inspectJava, resolveJavaExecutable } from './java-runtime.js';
 import { configurePortable } from './portable.js';
-import { createServerStore } from './servers.js';
-import { createStatusService, parseServerAddress } from './server-status.js';
+import { parseServerAddress } from './server-status.js';
 
 const portable = configurePortable({ app });
 
@@ -121,11 +117,6 @@ let maintenanceController;
 let lastJava = null;
 let backupStore;
 let dataOperation = false;
-const serverStatus = createStatusService();
-function servers() {
-  return createServerStore({ file: path.join(app.getPath('userData'), 'servers.json'), profiles: () => readState().profiles });
-}
-
 const stateFile = () => path.join(app.getPath('userData'), 'launcher.json');
 const badgeFile = () => path.join(app.getPath('userData'), 'badge.json');
 
@@ -232,7 +223,7 @@ function backupContext(state = readState(), profile = selectedProfile(state)) {
   return { profile, gameDir, loader: 'forge', defaults: state, mods: mods.list(gameDir, 'forge') };
 }
 async function mutateData(action) {
-  if (gameBusy() || autoUpdateRunning || updateApplying || restarting || quittingForUpdate || autoRestartPending) throw new Error('Close Minecraft and wait for other tasks before changing profiles, backups or mods.');
+  if (gameBusy() || autoUpdateRunning || updateApplying || restarting || quittingForUpdate || autoRestartPending) throw new Error('Close Minecraft and wait for other tasks before changing settings or mods.');
   dataOperation = true;
   try { return await action(); }
   finally {
@@ -244,12 +235,6 @@ async function mutateData(action) {
 async function snapshotBefore(reason, profile) {
   return backups().create(backupContext(readState(), profile), reason, { automatic: true });
 }
-function profileService() {
-  return createProfileService({ dataDir: minecraft.dataDir(), sharedGame: minecraft.gameDir(), readState,
-    commitState: next => { Object.assign(next, normalizeProfiles(next)); writeJson(stateFile(), next); lastJava = null; return next; },
-    listMods: dir => mods.list(dir) });
-}
-
 function runtimeLog(id, text, source = 'launcher') {
   center().log(id, text, source);
   send('game:log', center().redact(text));
@@ -1485,98 +1470,6 @@ ipcMain.handle('app:save', (_event, patch) => mutateData(async () => {
   if (['activeProfile', 'profiles', 'ramMb', 'javaPath', 'loader', 'width', 'height', 'fullscreen'].some(key => Object.hasOwn(patch ?? {}, key))) await snapshotBefore('Before changing settings or profile');
   return writeState(patch ?? {});
 }));
-ipcMain.handle('profiles:save', (_event, payload) => mutateData(async () => {
-  await snapshotBefore('Before saving mod profile');
-  const name = profileName(payload?.name);
-  const state = readState();
-  const current = selectedProfile(state);
-  const existing = state.profiles.find(entry => entry.name.toLowerCase() === name.toLowerCase());
-  if (!existing) {
-    const created = await profileService().change({ operation: 'duplicate', id: current.id, name, instance: current.instance });
-    const profiles = created.profiles.map(profile => profile.name === name ? { ...profile, note: String(payload?.note ?? '').slice(0, 512) } : profile);
-    const saved = writeState({ profiles, activeProfile: name });
-    return { state: saved, mods: mods.list(activeGameDir(saved), 'forge') };
-  }
-  const currentDir = activeGameDir(state, current);
-  const existingDir = activeGameDir(state, existing);
-  if (existingDir !== currentDir) {
-    throw new Error(`"${existing.name}" uses a different game folder. Switch to that profile first or choose a new name.`);
-  }
-  const inventory = mods.list(currentDir, 'forge');
-  const profile = {
-    ...existing,
-    name: existing.name,
-    note: String(payload?.note ?? '').slice(0, 512),
-    mods: inventory.mods.filter(entry => entry.enabled).map(entry => entry.name),
-    modLocks: await modLocks(inventory)
-  };
-  const profiles = state.profiles.map(entry => entry.id === existing.id ? profile : entry);
-  const saved = writeState({ profiles, activeProfile: profile.name });
-  return { state: saved, mods: mods.list(activeGameDir(saved), 'forge') };
-}));
-ipcMain.handle('profiles:change', (_event, payload) => mutateData(async () => {
-  const target = readState().profiles.find(profile => profile.id === payload?.id);
-  await snapshotBefore('Before profile change', target);
-  const state = await profileService().change(payload);
-  return { ok: true, state, mods: mods.list(activeGameDir(state), 'forge') };
-}));
-ipcMain.handle('profiles:export', async (_event, id) => {
-  const result = await dialog.showSaveDialog(win, { title: 'Export profile (no accounts or JARs)',
-    defaultPath: 'mixclient-profile.json', filters: [{ name: 'Mix Client profile', extensions: ['json'] }] });
-  if (result.canceled || !result.filePath) return { canceled: true };
-  return mutateData(async () => {
-    const document = await profileService().exportProfile(id);
-    atomicBytes(result.filePath, Buffer.from(JSON.stringify(document, null, 2)));
-    return { ok: true, message: 'Profile exported without accounts, JARs or a machine-local Java path.' };
-  });
-});
-ipcMain.handle('profiles:open-folder', async (_event, id) => {
-  const state = readState();
-  const profile = state.profiles.find(profile => profile.id === id);
-  if (!profile) throw new Error('That profile no longer exists.');
-  const dir = mods.modsDir(activeGameDir(state, profile), 'forge');
-  fs.mkdirSync(dir, { recursive: true });
-  const error = await shell.openPath(dir);
-  if (error) throw new Error(error);
-  return { ok: true, message: `Opened ${profile.name}'s mods folder. Add matching JARs here, then select the profile.` };
-});
-ipcMain.handle('profiles:import', async (_event, payload) => {
-  const result = await dialog.showOpenDialog(win, { title: 'Import Mix Client profile', properties: ['openFile'], filters: [{ name: 'Mix Client profile', extensions: ['json'] }] });
-  if (result.canceled || !result.filePaths[0]) return { canceled: true };
-  return mutateData(async () => {
-    const document = JSON.parse(readBounded(result.filePaths[0], 26 * 1024 * 1024).toString('utf8'));
-    await snapshotBefore('Before profile import');
-    const state = await profileService().change({ operation: 'import', document, name: payload?.name || undefined, instance: payload?.instance });
-    return { ok: true, state, mods: mods.list(activeGameDir(state), 'forge'), message: 'Profile imported. Supply matching mod JARs before selecting it. Shared video/keybind options were not overwritten.' };
-  });
-});
-ipcMain.handle('backups:list', () => backups().list());
-ipcMain.handle('backups:create', () => mutateData(async () => {
-  const entry = await backups().create(backupContext());
-  return { ok: true, id: entry.id, ...backups().list() };
-}));
-ipcMain.handle('backups:restore', (_event, id) => mutateData(async () => {
-  const context = backupContext();
-  const plan = backups().prepare(id, context);
-  for (const lock of plan.backup.profile.modLocks ?? []) {
-    const mod = context.mods.mods.find(mod => mod.name.toLowerCase() === lock.name.toLowerCase());
-    if (!mod || await fileDigest(path.join(context.mods.dir, mod.file), 'sha256') !== lock.sha256) throw new Error(`Restore needs the original ${lock.name}. Re-add the exact JAR before restoring; no settings were changed.`);
-  }
-  const result = await dialog.showMessageBox(win, { type: 'warning', title: 'Restore snapshot?', buttons: ['Cancel', 'Restore'], defaultId: 0, cancelId: 0,
-    message: `Restore ${context.profile.name}?`, detail: 'This replaces its HUD profile, shared keybind/video options and saved runtime/mod selection. Accounts, worlds and mod JAR contents are not replaced. A recovery snapshot is created first.' });
-  if (result.response !== 1) return { ok: false, canceled: true };
-  await backups().create(context, 'Before restore — recovery snapshot', { protect: [id] });
-  const previous = readState();
-  const selection = context.mods.mods.filter(mod => mod.enabled).map(mod => mod.name);
-  const state = backups().restore(plan, context, backup => {
-    try {
-      mods.applySelection(backup.profile.mods ?? [], context.gameDir, context.loader);
-      return writeState({ ...backup.defaults, profiles: previous.profiles.map(profile => profile.id === context.profile.id
-        ? { ...backup.profile, id: profile.id, name: profile.name, instance: profile.instance } : profile) });
-    } catch (error) { mods.applySelection(selection, context.gameDir, context.loader); throw error; }
-  });
-  return { ok: true, state, mods: mods.list(context.gameDir, 'forge'), ...backups().list() };
-}));
 ipcMain.handle('auth:begin', () => beginLogin());
 ipcMain.handle('auth:offline', (_event, username) => loginOffline(username));
 ipcMain.handle('accounts:list', () => accountsView());
@@ -1629,30 +1522,6 @@ ipcMain.handle('update:restart', async () => {
   } catch (error) {
     return { ok: false, message: String(error.message ?? error) };
   }
-});
-
-ipcMain.handle('servers:list', () => servers().list());
-ipcMain.handle('servers:change', (_event, payload) => mutateData(async () => servers().change(payload)));
-ipcMain.handle('servers:status', (_event, payload) => {
-  if (payload?.id) {
-    const entry = servers().list().favorites.find(entry => entry.id === payload.id);
-    if (!entry) throw new Error('That saved server no longer exists.');
-    return serverStatus.check(entry.address);
-  }
-  return serverStatus.check(payload?.address);
-});
-ipcMain.handle('servers:connect', async (_event, payload) => {
-  try {
-    const connection = servers().connection(payload);
-    if (connection.profile && connection.profile !== readState().activeProfile) {
-      await mutateData(async () => {
-        await snapshotBefore('Before Quick Connect profile switch');
-        writeState({ activeProfile: connection.profile });
-      });
-    }
-    return await launch(connection);
-  }
-  catch (error) { return { ok: false, message: error.message }; }
 });
 
 /* ---------------- wardrobe ---------------- */

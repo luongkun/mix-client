@@ -6,8 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { testProfileSuite } from './electron-profile-suite.mjs';
-import { testServerSuite } from './electron-server-suite.mjs';
+
 
 const file = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(file), '../..');
@@ -113,8 +112,6 @@ if (!process.versions.electron) {
       fs.mkdirSync(out, { recursive: true });
       fs.writeFileSync(path.join(out, 'electron-runtime.json'), JSON.stringify(result, null, 2));
       console.log('ELECTRON LAUNCH CENTER OK: real preload IPC, Java preflight/spawn, live file tail, secret redaction, crash diagnosis, history and original exit code');
-      await testServerSuite({ window, work, root, secret });
-      await testProfileSuite({ window, dialog, shell, work, root, secret });
       clearTimeout(deadline);
       for (const win of BrowserWindow.getAllWindows()) win.destroy();
       app.exit(0);
